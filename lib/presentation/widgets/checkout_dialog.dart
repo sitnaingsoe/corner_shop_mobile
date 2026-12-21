@@ -1,0 +1,601 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/entities/cart_entities.dart';
+import '../../domain/entities/pos_enums.dart';
+import '../../domain/entities/shop_entities.dart';
+import '../theme/pos_theme.dart';
+import '../utils/formatters.dart';
+
+class CheckoutOutcome {
+  const CheckoutOutcome({required this.payments, this.customer});
+
+  final List<PaymentEntry> payments;
+  final Customer? customer;
+}
+
+class CheckoutDialog extends StatefulWidget {
+  const CheckoutDialog({
+    super.key,
+    required this.totalDue,
+    required this.isSubmitting,
+    this.customers = const [],
+    this.initialCustomer,
+  });
+
+  final int totalDue;
+  final bool isSubmitting;
+  final List<Customer> customers;
+  final Customer? initialCustomer;
+
+  @override
+  State<CheckoutDialog> createState() => _CheckoutDialogState();
+}
+
+class _CheckoutDialogState extends State<CheckoutDialog> {
+  PaymentMethod _selectedMethod = PaymentMethod.cash;
+  late final TextEditingController _amountController;
+  final TextEditingController _referenceController = TextEditingController();
+  final List<PaymentEntry> _splitPayments = [];
+  Customer? _selectedCustomer;
+
+  @override
+  void initState() {
+    super.initState();
+    _selectedCustomer = widget.initialCustomer;
+    _amountController = TextEditingController(text: widget.totalDue.toString());
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _referenceController.dispose();
+    super.dispose();
+  }
+
+  int get _enteredAmount => int.tryParse(_amountController.text.trim()) ?? 0;
+
+  int get _alreadySplitTotal =>
+      _splitPayments.fold<int>(0, (sum, p) => sum + p.amount);
+
+  int get _splitCashTotal => _splitPayments
+      .where((p) => p.method == PaymentMethod.cash)
+      .fold<int>(0, (sum, p) => sum + p.amount);
+
+  int get _splitNonCashTotal => _splitPayments
+      .where((p) => p.method != PaymentMethod.cash)
+      .fold<int>(0, (sum, p) => sum + p.amount);
+
+  int get _cashTotalPreview =>
+      _splitCashTotal +
+      (_selectedMethod == PaymentMethod.cash ? _enteredAmount : 0);
+
+  int get _nonCashTotalPreview =>
+      _splitNonCashTotal +
+      (_selectedMethod != PaymentMethod.cash ? _enteredAmount : 0);
+
+  bool get _hasNonCashOverpayment => _nonCashTotalPreview > widget.totalDue;
+
+  int get _totalPaidPreview => _alreadySplitTotal + _enteredAmount;
+
+  int get _remainingDue =>
+      (widget.totalDue - _totalPaidPreview).clamp(0, widget.totalDue);
+
+  int get _changeDue {
+    if (_cashTotalPreview <= 0 || _hasNonCashOverpayment) return 0;
+    final diff = _totalPaidPreview - widget.totalDue;
+    return diff > 0 ? diff : 0;
+  }
+
+  bool get _hasCreditPayment =>
+      _selectedMethod == PaymentMethod.credit ||
+      _splitPayments.any((p) => p.method == PaymentMethod.credit);
+
+  void _setAmount(int value) {
+    _amountController.text = value.toString();
+    setState(() {});
+  }
+
+  void _addSplitPayment() {
+    final amount = _enteredAmount;
+    if (amount <= 0) return;
+    if (_selectedMethod != PaymentMethod.cash &&
+        _splitNonCashTotal + amount > widget.totalDue) {
+      return;
+    }
+
+    setState(() {
+      _splitPayments.add(
+        PaymentEntry(
+          method: _selectedMethod,
+          amount: amount,
+          referenceNo: _referenceController.text.trim().isEmpty
+              ? null
+              : _referenceController.text.trim(),
+        ),
+      );
+      _referenceController.clear();
+      final stillOwed = (widget.totalDue - _alreadySplitTotal).clamp(
+        0,
+        widget.totalDue,
+      );
+      _amountController.text = stillOwed > 0 ? stillOwed.toString() : '';
+    });
+  }
+
+  void _applyPartialAndPutRestOnCredit() {
+    final amount = _enteredAmount;
+    if (amount <= 0 || _selectedMethod == PaymentMethod.credit) return;
+    final stillOwedBefore = (widget.totalDue - _alreadySplitTotal).clamp(
+      0,
+      widget.totalDue,
+    );
+    if (amount >= stillOwedBefore) return;
+
+    setState(() {
+      _splitPayments.add(
+        PaymentEntry(
+          method: _selectedMethod,
+          amount: amount,
+          referenceNo: _referenceController.text.trim().isEmpty
+              ? null
+              : _referenceController.text.trim(),
+        ),
+      );
+      _referenceController.clear();
+      _selectedMethod = PaymentMethod.credit;
+      final remainingForCredit = (widget.totalDue - _alreadySplitTotal).clamp(
+        0,
+        widget.totalDue,
+      );
+      _amountController.text = remainingForCredit.toString();
+    });
+  }
+
+  void _completePayment() {
+    final payments = List<PaymentEntry>.from(_splitPayments);
+    if (_enteredAmount > 0) {
+      payments.add(
+        PaymentEntry(
+          method: _selectedMethod,
+          amount: _enteredAmount,
+          referenceNo: _referenceController.text.trim().isEmpty
+              ? null
+              : _referenceController.text.trim(),
+        ),
+      );
+    }
+
+    final totalPaid = payments.fold<int>(0, (sum, p) => sum + p.amount);
+    if (totalPaid < widget.totalDue) return;
+
+    final nonCashTotal = payments
+        .where((p) => p.method != PaymentMethod.cash)
+        .fold<int>(0, (sum, p) => sum + p.amount);
+    if (nonCashTotal > widget.totalDue) return;
+
+    final usesCredit = payments.any((p) => p.method == PaymentMethod.credit);
+    if (usesCredit && _selectedCustomer == null) return;
+
+    Navigator.of(context)
+        .pop(CheckoutOutcome(payments: payments, customer: _selectedCustomer));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final needsCustomer = _hasCreditPayment && _selectedCustomer == null;
+    final canComplete =
+        _totalPaidPreview >= widget.totalDue &&
+        !_hasNonCashOverpayment &&
+        (_enteredAmount > 0 || _splitPayments.isNotEmpty) &&
+        !needsCustomer;
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 480),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'ငွေပေးချေမှု အတည်ပြုရန်',
+                      style: TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w700,
+                        color: PosColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: PosColors.primaryLight,
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                child: Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'စုစုပေါင်း ကျသင့်ငွေ',
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: PosColors.primary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      formatMmk(widget.totalDue),
+                      style: const TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: PosColors.primary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'ငွေပေးချေမည့် နည်းလမ်း',
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: PosColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: PaymentMethod.values.map((method) {
+                  final selected = _selectedMethod == method;
+                  return ChoiceChip(
+                    key: Key('pay_method_${method.apiValue}'),
+                    avatar: Icon(iconForPaymentMethod(method), size: 17),
+                    label: Text(method.label),
+                    selected: selected,
+                    onSelected: (_) {
+                      setState(() {
+                        _selectedMethod = method;
+                        if (method != PaymentMethod.cash) {
+                          final remaining =
+                              (widget.totalDue - _alreadySplitTotal).clamp(
+                                0,
+                                widget.totalDue,
+                              );
+                          if (_enteredAmount > remaining) {
+                            _amountController.text = remaining > 0
+                                ? remaining.toString()
+                                : '';
+                          }
+                        }
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              if (_hasCreditPayment) ...[
+                const SizedBox(height: 14),
+                DropdownButtonFormField<Customer>(
+                  key: const Key('credit_customer_dropdown'),
+                  initialValue: _selectedCustomer,
+                  isExpanded: true,
+                  decoration: InputDecoration(
+                    labelText: 'အကြွေးဝယ်သူ ရွေးချယ်ပါ',
+                    errorText: needsCustomer
+                        ? 'အကြွေးရောင်းရန် ဝယ်သူရွေးချယ်ပါ'
+                        : null,
+                  ),
+                  items: widget.customers
+                      .map(
+                        (c) => DropdownMenuItem(
+                          value: c,
+                          child: Text(
+                            '${c.name}${c.phone != null ? ' (${c.phone})' : ''}'
+                            ' • ကျန် ${formatMmk(c.creditBalance)}'
+                            '${c.creditLimit > 0 ? ' / ${formatMmk(c.creditLimit)}' : ''}',
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  onChanged: (value) =>
+                      setState(() => _selectedCustomer = value),
+                ),
+                if (_selectedCustomer != null) ...[
+                  const SizedBox(height: 6),
+                  Builder(
+                    builder: (context) {
+                      final c = _selectedCustomer!;
+                      final creditPortion =
+                          _splitPayments
+                              .where((p) => p.method == PaymentMethod.credit)
+                              .fold<int>(0, (s, p) => s + p.amount) +
+                          (_selectedMethod == PaymentMethod.credit
+                              ? _enteredAmount
+                              : 0);
+                      final projected = c.creditBalance + creditPortion;
+                      final overLimit =
+                          c.creditLimit > 0 && projected > c.creditLimit;
+                      return Text(
+                        overLimit
+                            ? 'သတိပေးချက်: အကြွေးကန့်သတ်ချက် (${formatMmk(c.creditLimit)}) ကျော်လွန်နေပါသည်!'
+                            : 'လက်ရှိအကြွေး: ${formatMmk(c.creditBalance)} → ပြီးနောက်: ${formatMmk(projected)}',
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: overLimit
+                              ? PosColors.danger
+                              : PosColors.textSecondary,
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+              const SizedBox(height: 16),
+              TextField(
+                key: const Key('payment_amount_field'),
+                controller: _amountController,
+                keyboardType: TextInputType.number,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(
+                  labelText: 'ပေးချေငွေ ပမာဏ (ကျပ်)',
+                  prefixIcon: Icon(Icons.attach_money),
+                ),
+              ),
+              if (_selectedMethod == PaymentMethod.cash) ...[
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    ActionChip(
+                      label: const Text('အတိ'),
+                      onPressed: () => _setAmount(
+                        (widget.totalDue - _alreadySplitTotal).clamp(
+                          0,
+                          widget.totalDue,
+                        ),
+                      ),
+                    ),
+                    if (_splitPayments.isEmpty && widget.totalDue > 1)
+                      ActionChip(
+                        key: const Key('split_half_chip'),
+                        label: const Text('တစ်ဝက် (50%)'),
+                        onPressed: () => _setAmount(widget.totalDue ~/ 2),
+                      ),
+                    for (final preset in [5000, 10000, 20000, 50000])
+                      ActionChip(
+                        label: Text(formatMmk(preset)),
+                        onPressed: () => _setAmount(preset),
+                      ),
+                  ],
+                ),
+              ] else if (_selectedMethod != PaymentMethod.credit) ...[
+                if (_selectedMethod == PaymentMethod.mobileWallet ||
+                    _selectedMethod == PaymentMethod.bankTransfer) ...[
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      for (final wallet in [
+                        'KBZPay',
+                        'WavePay',
+                        'CB Pay',
+                        'AYA Pay',
+                      ])
+                        ActionChip(
+                          key: Key(
+                            'digital_wallet_${wallet.replaceAll(' ', '')}',
+                          ),
+                          label: Text(wallet),
+                          onPressed: () {
+                            _referenceController.text = wallet;
+                            setState(() {});
+                          },
+                        ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
+                TextField(
+                  key: const Key('payment_reference_field'),
+                  controller: _referenceController,
+                  decoration: const InputDecoration(
+                    labelText: 'ပြေစာ/လွှဲပြောင်းအမှတ် (ထည့်လိုပါက)',
+                    hintText: 'ဥပမာ - KBZPay / 849201',
+                    prefixIcon: Icon(Icons.tag),
+                  ),
+                ),
+              ],
+              if (_splitPayments.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                const Text(
+                  'ခွဲ၍ပေးချေထားသော စာရင်း',
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: PosColors.textSecondary,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                ...List.generate(_splitPayments.length, (i) {
+                  final p = _splitPayments[i];
+                  return ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(iconForPaymentMethod(p.method), size: 18),
+                    title: Text(p.method.label),
+                    subtitle: p.referenceNo != null
+                        ? Text('အမှတ်စဉ်: ${p.referenceNo}')
+                        : null,
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          formatMmk(p.amount),
+                          style: const TextStyle(fontWeight: FontWeight.w600),
+                        ),
+                        IconButton(
+                          icon: const Icon(Icons.close, size: 16),
+                          onPressed: () {
+                            setState(() {
+                              _splitPayments.removeAt(i);
+                              final stillOwed =
+                                  (widget.totalDue - _alreadySplitTotal).clamp(
+                                    0,
+                                    widget.totalDue,
+                                  );
+                              _amountController.text = stillOwed > 0
+                                  ? stillOwed.toString()
+                                  : '';
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
+              const SizedBox(height: 14),
+              Container(
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: PosColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: PosColors.border),
+                ),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        _hasNonCashOverpayment
+                            ? 'ငွေသားပေးချေမှုအတွက်သာ အမ်းငွေတွက်ချက်နိုင်ပါသည်'
+                            : _remainingDue > 0
+                            ? 'ပေးရန်ကျန်ငွေ'
+                            : _changeDue > 0
+                            ? 'ပြန်အမ်းငွေ (ငွေသား)'
+                            : 'ပြန်အမ်းငွေ',
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: (_hasNonCashOverpayment || _remainingDue > 0)
+                              ? PosColors.danger
+                              : PosColors.success,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      formatMmk(
+                        _hasNonCashOverpayment
+                            ? (_nonCashTotalPreview - widget.totalDue)
+                            : _remainingDue > 0
+                            ? _remainingDue
+                            : _changeDue,
+                      ),
+                      key: const Key('checkout_balance_or_change_value'),
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w800,
+                        color: (_hasNonCashOverpayment || _remainingDue > 0)
+                            ? PosColors.danger
+                            : PosColors.success,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 16),
+              if (_selectedMethod != PaymentMethod.credit &&
+                  _enteredAmount > 0 &&
+                  _remainingDue > 0) ...[
+                OutlinedButton.icon(
+                  key: const Key('partial_credit_button'),
+                  onPressed: _applyPartialAndPutRestOnCredit,
+                  icon: const Icon(Icons.receipt_long_outlined, size: 17),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: PosColors.warning,
+                    side: BorderSide(
+                      color: PosColors.warning.withValues(alpha: 0.65),
+                    ),
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                  ),
+                  label: Text(
+                    'တစ်စိတ်တစ်ပိုင်းပေး + ကျန် ${formatMmk(_remainingDue)} အကြွေးမှတ်',
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
+              Row(
+                children: [
+                  if (_enteredAmount > 0 && _remainingDue > 0)
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('add_split_payment_button'),
+                        onPressed: _addSplitPayment,
+                        icon: const Icon(Icons.add, size: 18),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        label: const Text('ခွဲပေးထည့်မည်'),
+                      ),
+                    ),
+                  if (_enteredAmount > 0 && _remainingDue > 0)
+                    const SizedBox(width: 10),
+                  Expanded(
+                    flex: 2,
+                    child: FilledButton(
+                      key: const Key('confirm_payment_button'),
+                      onPressed: canComplete && !widget.isSubmitting
+                          ? _completePayment
+                          : null,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: PosColors.primary,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      child: const Text(
+                        'အရောင်းအတည်ပြုမည်',
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,134 @@
+import 'pos_enums.dart';
+
+class ProductVariantInfo {
+  const ProductVariantInfo({
+    this.groupId,
+    this.groupName,
+    this.color,
+    this.size,
+    this.flavor,
+  });
+
+  final String? groupId;
+  final String? groupName;
+  final String? color;
+  final String? size;
+  final String? flavor;
+
+  bool get hasAttributes =>
+      (color?.trim().isNotEmpty ?? false) ||
+      (size?.trim().isNotEmpty ?? false) ||
+      (flavor?.trim().isNotEmpty ?? false);
+
+  String get summaryLabel {
+    final parts = <String>[
+      if (color != null && color!.trim().isNotEmpty) color!.trim(),
+      if (size != null && size!.trim().isNotEmpty) size!.trim(),
+      if (flavor != null && flavor!.trim().isNotEmpty) flavor!.trim(),
+    ];
+    return parts.join(' • ');
+  }
+}
+
+class ProductUnit {
+  const ProductUnit({
+    required this.id,
+    required this.unitName,
+    required this.conversionToBase,
+    required this.isBase,
+    required this.retailPrice,
+    required this.wholesalePrice,
+  });
+
+  final String id;
+  final String unitName;
+  final double conversionToBase;
+  final bool isBase;
+  final int retailPrice;
+  final int wholesalePrice;
+
+  int priceFor(PriceTier tier) {
+    return tier == PriceTier.wholesale ? wholesalePrice : retailPrice;
+  }
+}
+
+class Product {
+  const Product({
+    required this.id,
+    required this.sku,
+    required this.name,
+    required this.categoryId,
+    required this.baseUnitName,
+    required this.barcodes,
+    required this.stockOnHand,
+    required this.units,
+    this.costPrice = 0,
+    this.lowStockThreshold = 10.0,
+    this.visualKey = 'default',
+    this.photoBase64,
+    this.trackInventory = true,
+    this.variant,
+  });
+
+  final String id;
+  final String sku;
+  final String name;
+  final String? categoryId;
+  final String baseUnitName;
+  final List<String> barcodes;
+  final double stockOnHand;
+  final int costPrice;
+  final double lowStockThreshold;
+  final List<ProductUnit> units;
+  final String visualKey;
+  final String? photoBase64;
+  final bool trackInventory;
+  final ProductVariantInfo? variant;
+
+  bool get isLowStock => trackInventory && stockOnHand <= lowStockThreshold;
+  bool get isOutOfStock => trackInventory && stockOnHand <= 0;
+
+  bool get isVariant =>
+      variant != null &&
+      ((variant!.groupId?.trim().isNotEmpty ?? false) ||
+          variant!.hasAttributes);
+
+  String get groupKey => (variant?.groupId?.trim().isNotEmpty ?? false)
+      ? variant!.groupId!.trim()
+      : id;
+
+  String get displayGroupName =>
+      (variant?.groupName?.trim().isNotEmpty ?? false)
+      ? variant!.groupName!.trim()
+      : name;
+
+  String get variantLabel => variant?.summaryLabel ?? '';
+
+  ProductUnit get defaultUnit {
+    return units.firstWhere((u) => u.isBase, orElse: () => units.first);
+  }
+
+  Product copyWith({
+    double? stockOnHand,
+    int? costPrice,
+    double? lowStockThreshold,
+    ProductVariantInfo? variant,
+  }) {
+    return Product(
+      id: id,
+      sku: sku,
+      name: name,
+      categoryId: categoryId,
+      baseUnitName: baseUnitName,
+      barcodes: barcodes,
+      stockOnHand: stockOnHand ?? this.stockOnHand,
+      costPrice: costPrice ?? this.costPrice,
+      lowStockThreshold: lowStockThreshold ?? this.lowStockThreshold,
+      units: units,
+      visualKey: visualKey,
+      photoBase64: photoBase64,
+      trackInventory: trackInventory,
+      variant: variant ?? this.variant,
+    );
+  }
+}

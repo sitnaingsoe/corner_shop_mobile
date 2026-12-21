@@ -1,0 +1,2478 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../domain/entities/barcode_label_entities.dart';
+import '../../domain/entities/pos_enums.dart';
+import '../../domain/entities/product_entities.dart';
+import '../../domain/entities/purchase_entities.dart';
+import '../../domain/usecases/calculate_weighted_average_cost_usecase.dart';
+import '../providers/auth_provider.dart';
+import '../providers/catalog_provider.dart';
+import '../providers/purchase_provider.dart';
+import '../theme/pos_theme.dart';
+import '../utils/formatters.dart';
+import 'barcode_label_print_dialog.dart';
+import 'date_filter_bar.dart';
+
+enum _PoFilter { all, open, received }
+
+final ButtonStyle _compactOutlinedActionStyle = OutlinedButton.styleFrom(
+  visualDensity: VisualDensity.compact,
+  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+  minimumSize: const Size(0, 36),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+);
+
+final ButtonStyle _compactTonalActionStyle = FilledButton.styleFrom(
+  backgroundColor: PosColors.primaryLight,
+  foregroundColor: PosColors.primaryDark,
+  visualDensity: VisualDensity.compact,
+  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+  minimumSize: const Size(0, 36),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+);
+
+final ButtonStyle _compactDangerActionStyle = FilledButton.styleFrom(
+  backgroundColor: PosColors.danger,
+  foregroundColor: Colors.white,
+  visualDensity: VisualDensity.compact,
+  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+  minimumSize: const Size(0, 36),
+  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+  textStyle: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+);
+
+class _PurchaseEmptyState extends StatelessWidget {
+  const _PurchaseEmptyState({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      children: [
+        Container(
+          width: 52,
+          height: 52,
+          decoration: const BoxDecoration(
+            color: PosColors.surfaceMuted,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(icon, size: 26, color: PosColors.textMuted),
+        ),
+        const SizedBox(height: 10),
+        Text(
+          text,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: PosColors.textSecondary,
+            fontSize: 13.5,
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _InfoPill extends StatelessWidget {
+  const _InfoPill({
+    required this.icon,
+    required this.text,
+    this.color = PosColors.textSecondary,
+  });
+
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+      decoration: BoxDecoration(
+        color: PosColors.surface,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 12, color: color),
+          const SizedBox(width: 4),
+          Flexible(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class PurchaseOrdersSection extends ConsumerStatefulWidget {
+  const PurchaseOrdersSection({super.key});
+
+  @override
+  ConsumerState<PurchaseOrdersSection> createState() =>
+      _PurchaseOrdersSectionState();
+}
+
+class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
+  _PoFilter _filter = _PoFilter.all;
+  DateFilterSelection _dateFilter = const DateFilterSelection.all();
+  String _search = '';
+
+  void _showToast(String msg, {bool isError = false}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? PosColors.danger : PosColors.primary,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _openCreatePoDialog() async {
+    final created = await showDialog<PurchaseOrder>(
+      context: context,
+      builder: (_) => const CreatePurchaseOrderDialog(),
+    );
+    if (!mounted || created == null) return;
+    _showToast(
+      created.status == PurchaseOrderStatus.received
+          ? '${created.poNumber} ဖွင့်ပြီး Stock & ပျမ်းမျှအရင်း Update လုပ်ပြီးပါပြီ'
+          : '${created.poNumber} အဝယ်အော်ဒါ ဖွင့်ပြီးပါပြီ',
+    );
+  }
+
+  Future<void> _openReceiveDialog(PurchaseOrder order) async {
+    final res =
+        await showDialog<
+          ({PurchaseOrder order, List<CostUpdateSummary> costUpdates})
+        >(
+          context: context,
+          builder: (_) => ReceivePurchaseOrderDialog(order: order),
+        );
+    if (!mounted || res == null) return;
+    final cogsText = res.costUpdates
+        .map((c) => '${c.productName}: ${formatMmk(c.newWeightedCostPrice)}')
+        .take(2)
+        .join(', ');
+    _showToast(
+      '${res.order.poNumber} ကုန်အဝင်လက်ခံပြီး • COGS Update: $cogsText',
+    );
+  }
+
+  Future<void> _openPayApDialog(PurchaseOrder order) async {
+    final suppliers = ref.read(purchaseNotifierProvider).suppliers;
+    final supplier = suppliers.cast<Supplier?>().firstWhere(
+      (s) => s?.id == order.supplierId,
+      orElse: () => null,
+    );
+    if (supplier == null) return;
+    final entry = await showDialog<SupplierLedgerEntry>(
+      context: context,
+      builder: (_) =>
+          RecordSupplierPaymentDialog(supplier: supplier, initialOrder: order),
+    );
+    if (!mounted || entry == null) return;
+    _showToast(
+      '${supplier.name} သို့ ${formatMmk(entry.amount)} ပေးချေပြီးပါပြီ',
+    );
+  }
+
+  Future<void> _openPrintLabelsForPo(PurchaseOrder order) async {
+    final products = ref.read(catalogNotifierProvider).products;
+    final byId = {for (final p in products) p.id: p};
+    final batch = <BarcodeLabelItem>[];
+    for (final item in order.items) {
+      final p = byId[item.productId];
+      if (p == null) continue;
+      final qtyBase =
+          (item.receivedQty > 0 ? item.receivedQty : item.orderedQty) *
+          item.conversionToBase;
+      final copies = qtyBase.round().clamp(1, 100);
+      final barcode =
+          p.barcodes.isNotEmpty && p.barcodes.first.trim().isNotEmpty
+          ? p.barcodes.first.trim()
+          : p.sku;
+      batch.add(
+        BarcodeLabelItem(
+          productId: p.id,
+          productName: p.name,
+          sku: p.sku,
+          barcodeValue: barcode,
+          unitName: p.defaultUnit.unitName,
+          retailPrice: p.defaultUnit.retailPrice,
+          wholesalePrice: p.defaultUnit.wholesalePrice,
+          copies: copies,
+        ),
+      );
+    }
+    if (batch.isEmpty) return;
+    await showBarcodeLabelPrintDialog(context, initialBatch: batch);
+  }
+
+  Future<void> _cancelPo(PurchaseOrder order) async {
+    final err = await ref
+        .read(purchaseNotifierProvider.notifier)
+        .cancelPurchaseOrder(purchaseOrderId: order.id);
+    if (!mounted) return;
+    if (err != null) {
+      _showToast(err, isError: true);
+    } else {
+      _showToast('${order.poNumber} ကို ပယ်ဖျက်ပြီးပါပြီ');
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final purchaseState = ref.watch(purchaseNotifierProvider);
+    final role = ref.watch(authNotifierProvider.select((s) => s.session?.role));
+    final canManage = role?.canManageSuppliersAndPurchases ?? false;
+    final canPay = role?.canRecordSupplierPayment ?? false;
+
+    final orders = purchaseState.purchaseOrders.where((po) {
+      if (!_dateFilter.matches(po.createdAt)) return false;
+      if (_filter == _PoFilter.open && !po.canReceive) return false;
+      if (_filter == _PoFilter.received &&
+          po.status != PurchaseOrderStatus.received) {
+        return false;
+      }
+      if (_search.trim().isEmpty) return true;
+      final q = _search.trim().toLowerCase();
+      return po.poNumber.toLowerCase().contains(q) ||
+          po.supplierName.toLowerCase().contains(q) ||
+          po.items.any((i) => i.productName.toLowerCase().contains(q));
+    }).toList();
+
+    return Column(
+      children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 280,
+                    child: TextField(
+                      onChanged: (v) => setState(() => _search = v),
+                      decoration: const InputDecoration(
+                        hintText:
+                            'PO နံပါတ်၊ Supplier သို့မဟုတ် ပစ္စည်းရှာရန်...',
+                        prefixIcon: Icon(Icons.search),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  if (canManage)
+                    FilledButton.icon(
+                      key: const Key('create_po_button'),
+                      onPressed: _openCreatePoDialog,
+                      icon: const Icon(Icons.add_shopping_cart),
+                      label: const Text('အဝယ်အော်ဒါ (PO) အသစ်'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: PosColors.primary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 14,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 6,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  ChoiceChip(
+                    avatar: const Icon(Icons.list_alt_rounded, size: 16),
+                    label: Text(
+                      'အားလုံး (${purchaseState.purchaseOrders.length})',
+                    ),
+                    selected: _filter == _PoFilter.all,
+                    onSelected: (_) => setState(() => _filter = _PoFilter.all),
+                  ),
+                  ChoiceChip(
+                    avatar: const Icon(
+                      Icons.pending_actions_outlined,
+                      size: 16,
+                    ),
+                    label: Text('လက်ခံရန်ကျန် (${purchaseState.openPoCount})'),
+                    selected: _filter == _PoFilter.open,
+                    onSelected: (_) => setState(() => _filter = _PoFilter.open),
+                  ),
+                  ChoiceChip(
+                    avatar: const Icon(Icons.task_alt_rounded, size: 16),
+                    label: const Text('လက်ခံပြီး'),
+                    selected: _filter == _PoFilter.received,
+                    onSelected: (_) =>
+                        setState(() => _filter = _PoFilter.received),
+                  ),
+                  if (purchaseState.totalPayable > 0)
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: PosColors.danger.withValues(alpha: 0.1),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        'ပေးရန်ကျန် (AP): ${formatMmk(purchaseState.totalPayable)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: PosColors.danger,
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              DateFilterBar(
+                keyPrefix: 'po_date',
+                value: _dateFilter,
+                onChanged: (next) => setState(() => _dateFilter = next),
+              ),
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: PosColors.border),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () =>
+                ref.read(purchaseNotifierProvider.notifier).refreshPurchases(),
+            child: orders.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 60),
+                      _PurchaseEmptyState(
+                        icon: Icons.shopping_cart_checkout,
+                        text: 'အဝယ်အော်ဒါ (PO) မှတ်တမ်း မရှိသေးပါ။\n"အဝယ်အော်ဒါ (PO) အသစ်" မှ စတင်ဖွင့်နိုင်ပါသည်။',
+                      ),
+                    ],
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(14),
+                    itemCount: orders.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) {
+                      final po = orders[index];
+                      return _PurchaseOrderCard(
+                        order: po,
+                        canManage: canManage,
+                        canPay: canPay,
+                        onReceive: () => _openReceiveDialog(po),
+                        onPayAp: () => _openPayApDialog(po),
+                        onPrintLabels: () => _openPrintLabelsForPo(po),
+                        onCancel: () => _cancelPo(po),
+                      );
+                    },
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PurchaseOrderCard extends StatelessWidget {
+  const _PurchaseOrderCard({
+    required this.order,
+    required this.canManage,
+    required this.canPay,
+    required this.onReceive,
+    required this.onPayAp,
+    required this.onPrintLabels,
+    required this.onCancel,
+  });
+
+  final PurchaseOrder order;
+  final bool canManage;
+  final bool canPay;
+  final VoidCallback onReceive;
+  final VoidCallback onPayAp;
+  final VoidCallback onPrintLabels;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final statusColor = switch (order.status) {
+      PurchaseOrderStatus.ordered => PosColors.primary,
+      PurchaseOrderStatus.partiallyReceived => PosColors.warning,
+      PurchaseOrderStatus.received => PosColors.success,
+      PurchaseOrderStatus.cancelled => PosColors.textSecondary,
+    };
+
+    final isOpen = order.canReceive;
+    final hasActions =
+        (canManage && order.canReceive) ||
+        (canPay && order.balanceDue > 0) ||
+        order.receivedAmount > 0 ||
+        (canManage && order.canCancel);
+
+    return Container(
+      key: Key('po_card_${order.poNumber}'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: isOpen ? statusColor.withValues(alpha: 0.4) : PosColors.border,
+        ),
+        boxShadow: PosShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  order.poNumber,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w800,
+                    color: PosColors.textPrimary,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: statusColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  order.status.label,
+                  style: TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 5,
+            children: [
+              _InfoPill(
+                icon: Icons.local_shipping_outlined,
+                text: order.supplierName,
+              ),
+              _InfoPill(
+                icon: Icons.schedule_rounded,
+                text: formatDateTime(order.createdAt),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...order.items.map(
+            (item) => Container(
+              margin: const EdgeInsets.only(bottom: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              decoration: BoxDecoration(
+                color: PosColors.surface,
+                borderRadius: BorderRadius.circular(10),
+                border: Border.all(color: PosColors.border),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.productName,
+                    style: const TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: PosColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      _InfoPill(
+                        icon: Icons.inventory_2_outlined,
+                        text:
+                            '${formatQty(item.receivedQty)}/${formatQty(item.orderedQty)} ${item.unitName}',
+                      ),
+                      const SizedBox(width: 6),
+                      Expanded(
+                        child: Text(
+                          '${formatMmk(item.unitCost)} / ${item.unitName}',
+                          textAlign: TextAlign.right,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: PosColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 2),
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            decoration: BoxDecoration(
+              color: PosColors.surface,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Text(
+                  'အော်ဒါတန်ဖိုး: ${formatMmk(order.orderedTotalAmount)}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: PosColors.textPrimary,
+                  ),
+                ),
+                if (order.receivedAmount > 0)
+                  Text(
+                    'လက်ခံ: ${formatMmk(order.receivedAmount)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: PosColors.textSecondary,
+                    ),
+                  ),
+                if (order.receivedAmount > 0)
+                  Text(
+                    'ပေးပြီး: ${formatMmk(order.paidAmount)}',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: PosColors.success,
+                    ),
+                  ),
+                if (order.receivedAmount > 0)
+                  Text(
+                    'ပေးရန်ကျန် (AP): ${formatMmk(order.balanceDue)}',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: order.balanceDue > 0
+                          ? PosColors.danger
+                          : PosColors.success,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (hasActions) ...[
+            const SizedBox(height: 10),
+            const Divider(height: 1, color: PosColors.border),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                if (canManage && order.canReceive)
+                  FilledButton.tonalIcon(
+                    key: Key('receive_po_${order.poNumber}'),
+                    onPressed: onReceive,
+                    icon: const Icon(Icons.move_to_inbox_outlined, size: 16),
+                    label: const Text('ကုန်အဝင်လက်ခံ'),
+                    style: _compactTonalActionStyle,
+                  ),
+                if (canPay && order.balanceDue > 0)
+                  FilledButton.icon(
+                    key: Key('pay_po_${order.poNumber}'),
+                    onPressed: onPayAp,
+                    icon: const Icon(Icons.payments_outlined, size: 16),
+                    label: const Text('AP ငွေချေ'),
+                    style: _compactDangerActionStyle,
+                  ),
+                if (order.receivedAmount > 0)
+                  OutlinedButton.icon(
+                    key: Key('print_po_labels_${order.poNumber}'),
+                    onPressed: onPrintLabels,
+                    icon: const Icon(Icons.qr_code_2, size: 16),
+                    label: const Text('Barcode ထုတ်'),
+                    style: _compactOutlinedActionStyle,
+                  ),
+                if (canManage && order.canCancel)
+                  TextButton(
+                    onPressed: onCancel,
+                    style: TextButton.styleFrom(
+                      foregroundColor: PosColors.danger,
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 10,
+                      ),
+                      minimumSize: const Size(0, 36),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      textStyle: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    child: const Text('ပယ်ဖျက်'),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class SuppliersSection extends ConsumerStatefulWidget {
+  const SuppliersSection({super.key});
+
+  @override
+  ConsumerState<SuppliersSection> createState() => _SuppliersSectionState();
+}
+
+class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
+  int _tabIndex = 0;
+  String _search = '';
+  bool _payableOnly = false;
+  DateFilterSelection _ledgerDateFilter = const DateFilterSelection.all();
+
+  void _showToast(String msg, {bool isError = false}) {
+    final messenger = ScaffoldMessenger.of(context);
+    messenger.hideCurrentSnackBar();
+    messenger.showSnackBar(
+      SnackBar(
+        content: Text(msg),
+        backgroundColor: isError ? PosColors.danger : PosColors.primary,
+        behavior: SnackBarBehavior.floating,
+      ),
+    );
+  }
+
+  Future<void> _openSupplierForm([Supplier? existing]) async {
+    final saved = await showDialog<Supplier>(
+      context: context,
+      builder: (_) => SupplierFormDialog(existing: existing),
+    );
+    if (!mounted || saved == null) return;
+    _showToast('Supplier "${saved.name}" သိမ်းဆည်းပြီးပါပြီ');
+  }
+
+  Future<void> _openPaySupplier(Supplier supplier) async {
+    final entry = await showDialog<SupplierLedgerEntry>(
+      context: context,
+      builder: (_) => RecordSupplierPaymentDialog(supplier: supplier),
+    );
+    if (!mounted || entry == null) return;
+    _showToast(
+      '${supplier.name} သို့ ${formatMmk(entry.amount)} ပေးချေပြီး (ကျန် ${formatMmk(entry.balanceAfter)})',
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final state = ref.watch(purchaseNotifierProvider);
+    final role = ref.watch(authNotifierProvider.select((s) => s.session?.role));
+    final canManage = role?.canManageSuppliersAndPurchases ?? false;
+    final canPay = role?.canRecordSupplierPayment ?? false;
+
+    final filteredSuppliers = state.suppliers.where((s) {
+      if (_payableOnly && s.payableBalance <= 0) return false;
+      if (_search.trim().isEmpty) return true;
+      final q = _search.trim().toLowerCase();
+      return s.name.toLowerCase().contains(q) ||
+          (s.phone?.toLowerCase().contains(q) ?? false) ||
+          (s.address?.toLowerCase().contains(q) ?? false);
+    }).toList();
+
+    final filteredLedger = state.supplierLedger.where((e) {
+      if (!_ledgerDateFilter.matches(e.createdAt)) return false;
+      if (_search.trim().isEmpty) return true;
+      final q = _search.trim().toLowerCase();
+      return e.supplierName.toLowerCase().contains(q) ||
+          (e.poNumber?.toLowerCase().contains(q) ?? false) ||
+          (e.note?.toLowerCase().contains(q) ?? false);
+    }).toList();
+
+    return Column(
+      children: [
+        Container(
+          color: Colors.white,
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'ပစ္စည်းပေးသွင်းသူများ & ပေးရန်ကျန်ငွေ (Accounts Payable)',
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: PosColors.textPrimary,
+                        height: 1.3,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  if (canManage)
+                    FilledButton.icon(
+                      key: const Key('add_supplier_button'),
+                      onPressed: () => _openSupplierForm(),
+                      icon: const Icon(Icons.add_business_outlined, size: 18),
+                      label: const Text('Supplier အသစ်'),
+                      style: FilledButton.styleFrom(
+                        backgroundColor: PosColors.primary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 12,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'စုစုပေါင်း ပေးရန်ကျန် (AP): ${formatMmk(state.totalPayable)} • ${state.indebtedSupplierCount} ဦး',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: state.totalPayable > 0
+                      ? PosColors.danger
+                      : PosColors.success,
+                ),
+              ),
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      key: const Key('suppliers_tab_list'),
+                      avatar: const Icon(
+                        Icons.local_shipping_outlined,
+                        size: 16,
+                      ),
+                      label: Text(
+                        'Supplier စာရင်း (${state.suppliers.length})',
+                      ),
+                      selected: _tabIndex == 0,
+                      onSelected: (_) => setState(() => _tabIndex = 0),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      key: const Key('suppliers_tab_ledger'),
+                      avatar: const Icon(Icons.receipt_long_outlined, size: 16),
+                      label: Text(
+                        'AP ငွေစာရင်းမှတ်တမ်း (${state.supplierLedger.length})',
+                      ),
+                      selected: _tabIndex == 1,
+                      onSelected: (_) => setState(() => _tabIndex = 1),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  SizedBox(
+                    width: 280,
+                    child: TextField(
+                      onChanged: (v) => setState(() => _search = v),
+                      decoration: const InputDecoration(
+                        hintText: 'Supplier အမည်၊ ဖုန်း သို့မဟုတ် PO ရှာရန်...',
+                        prefixIcon: Icon(Icons.search),
+                        isDense: true,
+                      ),
+                    ),
+                  ),
+                  if (_tabIndex == 0)
+                    FilterChip(
+                      avatar: const Icon(
+                        Icons.account_balance_wallet_outlined,
+                        size: 16,
+                      ),
+                      label: const Text('ပေးရန်ကျန်သာ'),
+                      selected: _payableOnly,
+                      onSelected: (v) => setState(() => _payableOnly = v),
+                    ),
+                ],
+              ),
+              if (_tabIndex == 1) ...[
+                const SizedBox(height: 8),
+                DateFilterBar(
+                  keyPrefix: 'ap_ledger_date',
+                  value: _ledgerDateFilter,
+                  onChanged: (next) => setState(() => _ledgerDateFilter = next),
+                ),
+              ],
+            ],
+          ),
+        ),
+        const Divider(height: 1, color: PosColors.border),
+        Expanded(
+          child: RefreshIndicator(
+            onRefresh: () =>
+                ref.read(purchaseNotifierProvider.notifier).refreshPurchases(),
+            child: _tabIndex == 0
+                ? filteredSuppliers.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: const [
+                            SizedBox(height: 60),
+                            _PurchaseEmptyState(
+                              icon: Icons.local_shipping_outlined,
+                              text: 'Supplier စာရင်း မရှိသေးပါ။',
+                            ),
+                          ],
+                        )
+                      : ListView.separated(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(14),
+                          itemCount: filteredSuppliers.length,
+                          separatorBuilder: (_, _) =>
+                              const SizedBox(height: 10),
+                          itemBuilder: (context, index) {
+                            final s = filteredSuppliers[index];
+                            return _SupplierCard(
+                              supplier: s,
+                              canManage: canManage,
+                              canPay: canPay,
+                              onEdit: () => _openSupplierForm(s),
+                              onPay: () => _openPaySupplier(s),
+                            );
+                          },
+                        )
+                : filteredLedger.isEmpty
+                ? ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [
+                      SizedBox(height: 60),
+                      _PurchaseEmptyState(
+                        icon: Icons.receipt_long_outlined,
+                        text: 'AP ငွေစာရင်းမှတ်တမ်း မရှိသေးပါ။',
+                      ),
+                    ],
+                  )
+                : ListView.separated(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    padding: const EdgeInsets.all(14),
+                    itemCount: filteredLedger.length,
+                    separatorBuilder: (_, _) => const SizedBox(height: 10),
+                    itemBuilder: (context, index) =>
+                        _LedgerEntryTile(entry: filteredLedger[index]),
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _SupplierCard extends StatelessWidget {
+  const _SupplierCard({
+    required this.supplier,
+    required this.canManage,
+    required this.canPay,
+    required this.onEdit,
+    required this.onPay,
+  });
+
+  final Supplier supplier;
+  final bool canManage;
+  final bool canPay;
+  final VoidCallback onEdit;
+  final VoidCallback onPay;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = supplier;
+    final hasPayable = s.hasPayable;
+    final balanceColor = hasPayable ? PosColors.danger : PosColors.success;
+    final hasActions = canManage || (canPay && hasPayable);
+
+    return Container(
+      key: Key('supplier_card_${s.id}'),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(
+          color: hasPayable
+              ? PosColors.danger.withValues(alpha: 0.35)
+              : PosColors.border,
+        ),
+        boxShadow: PosShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Text(
+                  s.name,
+                  style: const TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w700,
+                    color: PosColors.textPrimary,
+                    height: 1.3,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 5,
+                ),
+                decoration: BoxDecoration(
+                  color: balanceColor.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  formatMmk(s.payableBalance),
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w800,
+                    color: balanceColor,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 5,
+            children: [
+              if (s.phone != null && s.phone!.trim().isNotEmpty)
+                _InfoPill(icon: Icons.phone_outlined, text: s.phone!),
+              if (s.address != null && s.address!.trim().isNotEmpty)
+                _InfoPill(icon: Icons.location_on_outlined, text: s.address!),
+              _InfoPill(
+                icon: Icons.account_balance_wallet_outlined,
+                text: 'ပေးရန်ကျန်ငွေ (AP): ${formatMmk(s.payableBalance)}',
+                color: balanceColor,
+              ),
+            ],
+          ),
+          if (hasActions) ...[
+            const SizedBox(height: 10),
+            const Divider(height: 1, color: PosColors.border),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 6,
+              alignment: WrapAlignment.end,
+              children: [
+                if (canManage)
+                  OutlinedButton.icon(
+                    onPressed: onEdit,
+                    icon: const Icon(Icons.edit_outlined, size: 16),
+                    label: const Text('ပြင်မည်'),
+                    style: _compactOutlinedActionStyle,
+                  ),
+                if (canPay && hasPayable)
+                  FilledButton.icon(
+                    key: Key('pay_supplier_${s.id}'),
+                    onPressed: onPay,
+                    icon: const Icon(Icons.payments_outlined, size: 16),
+                    label: const Text('ငွေချေမည်'),
+                    style: _compactDangerActionStyle,
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _LedgerEntryTile extends StatelessWidget {
+  const _LedgerEntryTile({required this.entry});
+
+  final SupplierLedgerEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final e = entry;
+    final isIncrease = e.increasesPayable;
+    final color = isIncrease ? PosColors.danger : PosColors.success;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: PosColors.border),
+        boxShadow: PosShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  e.type.label,
+                  style: TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: color,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  formatDateTime(e.createdAt),
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: PosColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Text(
+            e.supplierName,
+            style: const TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: PosColors.textPrimary,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            '${e.poNumber ?? e.paymentMethod?.label ?? ''} • ${e.actorName}'
+            '${e.note != null ? ' • ${e.note}' : ''}',
+            style: const TextStyle(
+              fontSize: 11.5,
+              color: PosColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 6),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'ကျန် ${formatMmk(e.balanceAfter)}',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    color: PosColors.textSecondary,
+                  ),
+                ),
+              ),
+              Text(
+                '${isIncrease ? '+' : '-'}${formatMmk(e.amount)}',
+                style: TextStyle(
+                  fontSize: 13.5,
+                  fontWeight: FontWeight.w800,
+                  color: color,
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _PoDraftLine {
+  _PoDraftLine({
+    required this.product,
+    required this.unit,
+    required double qty,
+    required int unitCost,
+  }) : qtyController = TextEditingController(text: formatQty(qty)),
+       costController = TextEditingController(text: unitCost.toString());
+
+  final Product product;
+  ProductUnit unit;
+  final TextEditingController qtyController;
+  final TextEditingController costController;
+
+  double get qty => double.tryParse(qtyController.text.trim()) ?? 0;
+  int get unitCost => int.tryParse(costController.text.trim()) ?? 0;
+  int get lineTotal => (qty * unitCost).round();
+
+  void dispose() {
+    qtyController.dispose();
+    costController.dispose();
+  }
+}
+
+class CreatePurchaseOrderDialog extends ConsumerStatefulWidget {
+  const CreatePurchaseOrderDialog({super.key});
+
+  @override
+  ConsumerState<CreatePurchaseOrderDialog> createState() =>
+      _CreatePurchaseOrderDialogState();
+}
+
+class _CreatePurchaseOrderDialogState
+    extends ConsumerState<CreatePurchaseOrderDialog> {
+  static const _wac = CalculateWeightedAverageCostUseCase();
+
+  String? _supplierId;
+  final List<_PoDraftLine> _lines = [];
+  bool _receiveImmediately = true;
+  final _paidNowController = TextEditingController(text: '0');
+  PaymentMethod _paymentMethod = PaymentMethod.cash;
+  final _refController = TextEditingController();
+  final _noteController = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final suppliers = ref.read(purchaseNotifierProvider).suppliers;
+    if (suppliers.isNotEmpty) {
+      _supplierId = suppliers.first.id;
+    }
+    final products = ref.read(catalogNotifierProvider).products;
+    if (products.isNotEmpty) {
+      _addProduct(products.first);
+    }
+  }
+
+  @override
+  void dispose() {
+    for (final line in _lines) {
+      line.dispose();
+    }
+    _paidNowController.dispose();
+    _refController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  void _addProduct(Product p) {
+    final unit = p.defaultUnit;
+    final defaultCost = (p.costPrice * unit.conversionToBase).round();
+    _lines.add(
+      _PoDraftLine(product: p, unit: unit, qty: 10, unitCost: defaultCost),
+    );
+  }
+
+  int get _grandTotal => _lines.fold<int>(0, (sum, l) => sum + l.lineTotal);
+
+  Future<void> _quickAddSupplier() async {
+    final created = await showDialog<Supplier>(
+      context: context,
+      builder: (_) => const SupplierFormDialog(),
+    );
+    if (created != null && mounted) {
+      setState(() => _supplierId = created.id);
+    }
+  }
+
+  Future<void> _submit() async {
+    if (_supplierId == null) {
+      setState(() => _error = 'Supplier ရွေးချယ်ပါ။');
+      return;
+    }
+    if (_lines.isEmpty) {
+      setState(() => _error = 'ပစ္စည်း အနည်းဆုံး ၁ မျိုး ထည့်သွင်းပါ။');
+      return;
+    }
+    final inputs = <CreatePurchaseOrderItemInput>[];
+    for (final l in _lines) {
+      if (l.qty <= 0) {
+        setState(() => _error = '${l.product.name} အရေအတွက် 0 ထက် ကြီးရပါမည်။');
+        return;
+      }
+      if (l.unitCost < 0) {
+        setState(() => _error = '${l.product.name} အရင်းဈေး 0 ထက် မနည်းရပါ။');
+        return;
+      }
+      inputs.add(
+        CreatePurchaseOrderItemInput(
+          productId: l.product.id,
+          unitId: l.unit.id,
+          qty: l.qty,
+          unitCost: l.unitCost,
+        ),
+      );
+    }
+
+    final paidNow = _receiveImmediately
+        ? (int.tryParse(_paidNowController.text.trim()) ?? 0)
+        : 0;
+    if (paidNow < 0 || (_receiveImmediately && paidNow > _grandTotal)) {
+      setState(
+        () => _error =
+            'ပေးငွေသည် စုစုပေါင်း (${formatMmk(_grandTotal)}) ထက် မကျော်ရပါ။',
+      );
+      return;
+    }
+
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    final res = await ref
+        .read(purchaseNotifierProvider.notifier)
+        .createPurchaseOrder(
+          supplierId: _supplierId!,
+          items: inputs,
+          note: _noteController.text.trim(),
+          receiveImmediately: _receiveImmediately,
+          paidNow: paidNow,
+          paymentMethod: _paymentMethod,
+          referenceNo: _refController.text.trim(),
+        );
+
+    if (!mounted) return;
+    if (res.error != null) {
+      setState(() {
+        _submitting = false;
+        _error = res.error;
+      });
+      return;
+    }
+    Navigator.of(context).pop(res.order);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final suppliers = ref.watch(purchaseNotifierProvider).suppliers;
+    final products = ref.watch(catalogNotifierProvider).products;
+    final total = _grandTotal;
+    final paidNow = int.tryParse(_paidNowController.text.trim()) ?? 0;
+    final apIncrease = (total - paidNow).clamp(0, total);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 720),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'အဝယ်အော်ဒါ (Purchase Order) အသစ်',
+                      style: TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<String>(
+                            key: const Key('po_supplier_dropdown'),
+                            initialValue: _supplierId,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'Supplier (ပစ္စည်းပေးသွင်းသူ)',
+                            ),
+                            items: suppliers
+                                .map(
+                                  (s) => DropdownMenuItem(
+                                    value: s.id,
+                                    child: Text(
+                                      s.name,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) => setState(() => _supplierId = v),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        IconButton.filledTonal(
+                          tooltip: 'Supplier အသစ်ထည့်',
+                          onPressed: _quickAddSupplier,
+                          icon: const Icon(Icons.add_business_outlined),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 12),
+                    Row(
+                      children: [
+                        const Expanded(
+                          child: Text(
+                            'ဝယ်ယူမည့် ပစ္စည်းများ',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 14,
+                            ),
+                          ),
+                        ),
+                        if (products.isNotEmpty)
+                          SizedBox(
+                            width: 230,
+                            child: DropdownButtonFormField<String>(
+                              key: const Key('po_add_product_dropdown'),
+                              initialValue: null,
+                              isExpanded: true,
+                              hint: const Text(
+                                '+ ပစ္စည်းထပ်ထည့်ရန်',
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                              isDense: true,
+                              items: products
+                                  .map(
+                                    (p) => DropdownMenuItem(
+                                      value: p.id,
+                                      child: Text(
+                                        p.name,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (id) {
+                                if (id == null) return;
+                                final p = products.firstWhere(
+                                  (x) => x.id == id,
+                                );
+                                setState(() => _addProduct(p));
+                              },
+                            ),
+                          ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    ...List.generate(_lines.length, (idx) {
+                      final line = _lines[idx];
+                      final recvBase = line.qty * line.unit.conversionToBase;
+                      final previewCost = _wac.execute(
+                        currentStockBase: line.product.stockOnHand,
+                        currentCostPrice: line.product.costPrice,
+                        receivedBaseQty: recvBase,
+                        totalIncomingCostMmk: line.lineTotal,
+                      );
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: PosColors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: PosColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Text(
+                                    '${line.product.name} (${line.product.sku})',
+                                    style: const TextStyle(
+                                      fontWeight: FontWeight.w700,
+                                      fontSize: 13.5,
+                                    ),
+                                  ),
+                                ),
+                                if (_lines.length > 1)
+                                  IconButton(
+                                    visualDensity: VisualDensity.compact,
+                                    onPressed: () {
+                                      setState(() {
+                                        _lines.removeAt(idx).dispose();
+                                      });
+                                    },
+                                    icon: const Icon(
+                                      Icons.delete_outline,
+                                      color: PosColors.danger,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  flex: 3,
+                                  child: DropdownButtonFormField<String>(
+                                    initialValue: line.unit.id,
+                                    isExpanded: true,
+                                    isDense: true,
+                                    decoration: const InputDecoration(
+                                      labelText: 'ယူနစ်',
+                                    ),
+                                    items: line.product.units
+                                        .map(
+                                          (u) => DropdownMenuItem(
+                                            value: u.id,
+                                            child: Text(
+                                              u.unitName,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
+                                          ),
+                                        )
+                                        .toList(),
+                                    onChanged: (unitId) {
+                                      if (unitId == null) return;
+                                      final nextUnit = line.product.units
+                                          .firstWhere((u) => u.id == unitId);
+                                      setState(() {
+                                        line.unit = nextUnit;
+                                        line.costController.text =
+                                            (line.product.costPrice *
+                                                    nextUnit.conversionToBase)
+                                                .round()
+                                                .toString();
+                                      });
+                                    },
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 2,
+                                  child: TextField(
+                                    key: Key('po_line_qty_$idx'),
+                                    controller: line.qtyController,
+                                    onChanged: (_) => setState(() {}),
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                    decoration: const InputDecoration(
+                                      labelText: 'အရေအတွက်',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  flex: 3,
+                                  child: TextField(
+                                    key: Key('po_line_cost_$idx'),
+                                    controller: line.costController,
+                                    onChanged: (_) => setState(() {}),
+                                    keyboardType: TextInputType.number,
+                                    decoration: const InputDecoration(
+                                      labelText: 'တစ်ယူနစ် အရင်း (ကျပ်)',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'သင့်ငွေ: ${formatMmk(line.lineTotal)} • ပျမ်းမျှအရင်း (COGS): ${formatMmk(line.product.costPrice)} → ${formatMmk(previewCost)} / ${line.product.baseUnitName}',
+                              style: const TextStyle(
+                                fontSize: 11.5,
+                                fontWeight: FontWeight.w600,
+                                color: PosColors.primary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                    }),
+
+                    const SizedBox(height: 6),
+                    SwitchListTile.adaptive(
+                      key: const Key('po_receive_immediately_switch'),
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'ပစ္စည်းတစ်ခါတည်း Stock ထဲ လက်ခံမည်',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                      subtitle: const Text(
+                        'ဖွင့်ထားပါက Stock တိုးပြီး ပျမ်းမျှအရင်းဈေး (COGS) ကို အလိုအလျောက် Update လုပ်ပါမည်',
+                        style: TextStyle(fontSize: 12),
+                      ),
+                      value: _receiveImmediately,
+                      onChanged: (v) => setState(() => _receiveImmediately = v),
+                    ),
+
+                    if (_receiveImmediately) ...[
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: TextField(
+                              key: const Key('po_paid_now_field'),
+                              controller: _paidNowController,
+                              onChanged: (_) => setState(() {}),
+                              keyboardType: TextInputType.number,
+                              decoration: const InputDecoration(
+                                labelText: 'ယခုပေးချေငွေ (ကျပ်)',
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          ActionChip(
+                            label: const Text('အပြည့်ပေး'),
+                            onPressed: () {
+                              _paidNowController.text = total.toString();
+                              setState(() {});
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          ActionChip(
+                            label: const Text('အကြွေး (0)'),
+                            onPressed: () {
+                              _paidNowController.text = '0';
+                              setState(() {});
+                            },
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 10),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: DropdownButtonFormField<PaymentMethod>(
+                              initialValue: _paymentMethod,
+                              isExpanded: true,
+                              decoration: const InputDecoration(
+                                labelText: 'ပေးချေမှုနည်းလမ်း',
+                                isDense: true,
+                              ),
+                              items: PaymentMethod.values
+                                  .where((m) => m != PaymentMethod.credit)
+                                  .map(
+                                    (m) => DropdownMenuItem(
+                                      value: m,
+                                      child: Text(
+                                        m.label,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  )
+                                  .toList(),
+                              onChanged: (v) {
+                                if (v != null) {
+                                  setState(() => _paymentMethod = v);
+                                }
+                              },
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: TextField(
+                              controller: _refController,
+                              decoration: const InputDecoration(
+                                labelText: 'Ref / ပြေစာအမှတ်',
+                                isDense: true,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: PosColors.primaryLight.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Wrap(
+                          alignment: WrapAlignment.spaceBetween,
+                          spacing: 12,
+                          runSpacing: 4,
+                          children: [
+                            Text(
+                              'စုစုပေါင်း: ${formatMmk(total)}',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            Text(
+                              'AP ပေးရန်ကျန်တိုးမည်: ${formatMmk(apIncrease)}',
+                              style: TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: apIncrease > 0
+                                    ? PosColors.danger
+                                    : PosColors.success,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _noteController,
+                      decoration: const InputDecoration(
+                        labelText: 'မှတ်ချက် (ထည့်လိုပါက)',
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: PosColors.danger,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _submitting
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('မလုပ်တော့ပါ'),
+                  ),
+                  FilledButton(
+                    key: const Key('submit_po_button'),
+                    onPressed: _submitting ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primary,
+                    ),
+                    child: Text(
+                      _submitting
+                          ? 'သိမ်းဆည်းနေသည်...'
+                          : _receiveImmediately
+                          ? 'PO ဖွင့်ပြီး ကုန်အဝင်လက်ခံမည်'
+                          : 'အဝယ်အော်ဒါ တင်မည်',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class ReceivePurchaseOrderDialog extends ConsumerStatefulWidget {
+  const ReceivePurchaseOrderDialog({super.key, required this.order});
+
+  final PurchaseOrder order;
+
+  @override
+  ConsumerState<ReceivePurchaseOrderDialog> createState() =>
+      _ReceivePurchaseOrderDialogState();
+}
+
+class _ReceivePurchaseOrderDialogState
+    extends ConsumerState<ReceivePurchaseOrderDialog> {
+  static const _wac = CalculateWeightedAverageCostUseCase();
+
+  late final Map<String, TextEditingController> _qtyControllers;
+  late final Map<String, TextEditingController> _costControllers;
+  final _paidNowController = TextEditingController(text: '0');
+  PaymentMethod _paymentMethod = PaymentMethod.cash;
+  final _refController = TextEditingController();
+  final _noteController = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _qtyControllers = {
+      for (final item in widget.order.items)
+        item.id: TextEditingController(text: formatQty(item.remainingQty)),
+    };
+    _costControllers = {
+      for (final item in widget.order.items)
+        item.id: TextEditingController(text: item.unitCost.toString()),
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final c in _qtyControllers.values) {
+      c.dispose();
+    }
+    for (final c in _costControllers.values) {
+      c.dispose();
+    }
+    _paidNowController.dispose();
+    _refController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  int get _batchValue {
+    var total = 0;
+    for (final item in widget.order.items) {
+      final qty = double.tryParse(_qtyControllers[item.id]!.text.trim()) ?? 0;
+      final cost = int.tryParse(_costControllers[item.id]!.text.trim()) ?? 0;
+      if (qty > 0 && cost >= 0) {
+        total += (qty * cost).round();
+      }
+    }
+    return total;
+  }
+
+  Future<void> _submit() async {
+    final inputs = <ReceivePurchaseItemInput>[];
+    for (final item in widget.order.items) {
+      if (item.isFullyReceived) continue;
+      final qty = double.tryParse(_qtyControllers[item.id]!.text.trim()) ?? 0;
+      final cost = int.tryParse(_costControllers[item.id]!.text.trim()) ?? 0;
+      if (qty <= 0) continue;
+      if (qty > item.remainingQty + 0.0001) {
+        setState(
+          () => _error =
+              '${item.productName} လက်ခံအရေအတွက်သည် ကျန် (${formatQty(item.remainingQty)}) ထက် မကျော်ရပါ။',
+        );
+        return;
+      }
+      inputs.add(
+        ReceivePurchaseItemInput(
+          purchaseOrderItemId: item.id,
+          receiveQty: qty,
+          unitCostOverride: cost,
+        ),
+      );
+    }
+    if (inputs.isEmpty) {
+      setState(() => _error = 'လက်ခံမည့် ပစ္စည်းအရေအတွက် ထည့်သွင်းပါ။');
+      return;
+    }
+
+    final paidNow = int.tryParse(_paidNowController.text.trim()) ?? 0;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    final res = await ref
+        .read(purchaseNotifierProvider.notifier)
+        .receivePurchaseOrder(
+          purchaseOrderId: widget.order.id,
+          items: inputs,
+          paidNow: paidNow,
+          paymentMethod: _paymentMethod,
+          referenceNo: _refController.text.trim(),
+          note: _noteController.text.trim(),
+        );
+    if (!mounted) return;
+    if (res.error != null || res.order == null) {
+      setState(() {
+        _submitting = false;
+        _error = res.error ?? 'ကုန်အဝင်လက်ခံမှု မအောင်မြင်ပါ။';
+      });
+      return;
+    }
+    Navigator.of(context)
+        .pop((order: res.order!, costUpdates: res.costUpdates));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final products = ref.watch(catalogNotifierProvider).products;
+    final byId = {for (final p in products) p.id: p};
+    final batchTotal = _batchValue;
+    final paidNow = int.tryParse(_paidNowController.text.trim()) ?? 0;
+    final apIncrease = (batchTotal - paidNow).clamp(0, batchTotal);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 600, maxHeight: 700),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${widget.order.poNumber} ကုန်အဝင်လက်ခံရန်',
+                          style: const TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        Text(
+                          widget.order.supplierName,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            color: PosColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(18),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ...widget.order.items.where((i) => !i.isFullyReceived).map((
+                      item,
+                    ) {
+                      final product = byId[item.productId];
+                      final qty =
+                          double.tryParse(
+                            _qtyControllers[item.id]!.text.trim(),
+                          ) ??
+                          0;
+                      final unitCost =
+                          int.tryParse(
+                            _costControllers[item.id]!.text.trim(),
+                          ) ??
+                          0;
+                      final recvBase = qty * item.conversionToBase;
+                      final incomingTotal = (qty * unitCost).round();
+                      final newCost = product == null
+                          ? unitCost
+                          : _wac.execute(
+                              currentStockBase: product.stockOnHand,
+                              currentCostPrice: product.costPrice,
+                              receivedBaseQty: recvBase,
+                              totalIncomingCostMmk: incomingTotal,
+                            );
+
+                      return Container(
+                        margin: const EdgeInsets.only(bottom: 10),
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: PosColors.surface,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: PosColors.border),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${item.productName} (ကျန်: ${formatQty(item.remainingQty)} ${item.unitName})',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: TextField(
+                                    key: Key('receive_qty_${item.sku}'),
+                                    controller: _qtyControllers[item.id],
+                                    onChanged: (_) => setState(() {}),
+                                    keyboardType:
+                                        const TextInputType.numberWithOptions(
+                                          decimal: true,
+                                        ),
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          'လက်ခံအရေအတွက် (${item.unitName})',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Expanded(
+                                  child: TextField(
+                                    key: Key('receive_cost_${item.sku}'),
+                                    controller: _costControllers[item.id],
+                                    onChanged: (_) => setState(() {}),
+                                    keyboardType: TextInputType.number,
+                                    decoration: InputDecoration(
+                                      labelText: 'အရင်းဈေး / ${item.unitName}',
+                                      isDense: true,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            if (product != null) ...[
+                              const SizedBox(height: 6),
+                              Text(
+                                'COGS ပျမ်းမျှအရင်း: ${formatMmk(product.costPrice)} → ${formatMmk(newCost)} / ${product.baseUnitName}',
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: PosColors.primary,
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      );
+                    }),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            key: const Key('receive_paid_now_field'),
+                            controller: _paidNowController,
+                            onChanged: (_) => setState(() {}),
+                            keyboardType: TextInputType.number,
+                            decoration: const InputDecoration(
+                              labelText: 'ယခုပေးချေငွေ (ကျပ်)',
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        ActionChip(
+                          label: const Text('အပြည့်ပေး'),
+                          onPressed: () {
+                            _paidNowController.text = batchTotal.toString();
+                            setState(() {});
+                          },
+                        ),
+                        const SizedBox(width: 6),
+                        ActionChip(
+                          label: const Text('အကြွေး (0)'),
+                          onPressed: () {
+                            _paidNowController.text = '0';
+                            setState(() {});
+                          },
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: DropdownButtonFormField<PaymentMethod>(
+                            initialValue: _paymentMethod,
+                            isExpanded: true,
+                            decoration: const InputDecoration(
+                              labelText: 'ပေးချေမှုနည်းလမ်း',
+                              isDense: true,
+                            ),
+                            items: PaymentMethod.values
+                                .where((m) => m != PaymentMethod.credit)
+                                .map(
+                                  (m) => DropdownMenuItem(
+                                    value: m,
+                                    child: Text(
+                                      m.label,
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                )
+                                .toList(),
+                            onChanged: (v) {
+                              if (v != null) {
+                                setState(() => _paymentMethod = v);
+                              }
+                            },
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: TextField(
+                            controller: _refController,
+                            decoration: const InputDecoration(
+                              labelText: 'Ref / ပြေစာအမှတ်',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: _noteController,
+                      decoration: const InputDecoration(
+                        labelText: 'မှတ်ချက် (ထည့်လိုပါက)',
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Container(
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: PosColors.primaryLight.withValues(alpha: 0.45),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Wrap(
+                        alignment: WrapAlignment.spaceBetween,
+                        spacing: 12,
+                        runSpacing: 4,
+                        children: [
+                          Text(
+                            'လက်ခံတန်ဖိုး: ${formatMmk(batchTotal)}',
+                            style: const TextStyle(fontWeight: FontWeight.w700),
+                          ),
+                          Text(
+                            'AP ပေးရန်ကျန်: ${formatMmk(apIncrease)}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              color: apIncrease > 0
+                                  ? PosColors.danger
+                                  : PosColors.success,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        _error!,
+                        style: const TextStyle(
+                          color: PosColors.danger,
+                          fontSize: 12.5,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _submitting
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('မလုပ်တော့ပါ'),
+                  ),
+                  FilledButton(
+                    key: const Key('confirm_receive_po_button'),
+                    onPressed: _submitting ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primary,
+                    ),
+                    child: Text(
+                      _submitting
+                          ? 'လက်ခံနေသည်...'
+                          : 'ကုန်အဝင်လက်ခံ & COGS Update',
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SupplierFormDialog extends ConsumerStatefulWidget {
+  const SupplierFormDialog({super.key, this.existing});
+
+  final Supplier? existing;
+
+  @override
+  ConsumerState<SupplierFormDialog> createState() => _SupplierFormDialogState();
+}
+
+class _SupplierFormDialogState extends ConsumerState<SupplierFormDialog> {
+  late final TextEditingController _nameController;
+  late final TextEditingController _phoneController;
+  late final TextEditingController _addressController;
+  late final TextEditingController _noteController;
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameController = TextEditingController(text: widget.existing?.name ?? '');
+    _phoneController = TextEditingController(
+      text: widget.existing?.phone ?? '',
+    );
+    _addressController = TextEditingController(
+      text: widget.existing?.address ?? '',
+    );
+    _noteController = TextEditingController(text: widget.existing?.note ?? '');
+  }
+
+  @override
+  void dispose() {
+    _nameController.dispose();
+    _phoneController.dispose();
+    _addressController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+    final res = await ref
+        .read(purchaseNotifierProvider.notifier)
+        .saveSupplier(
+          id: widget.existing?.id,
+          name: _nameController.text,
+          phone: _phoneController.text,
+          address: _addressController.text,
+          note: _noteController.text,
+        );
+    if (!mounted) return;
+    if (res.error != null || res.supplier == null) {
+      setState(() {
+        _saving = false;
+        _error = res.error ?? 'သိမ်းဆည်းမှု မအောင်မြင်ပါ။';
+      });
+      return;
+    }
+    Navigator.of(context).pop(res.supplier);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                widget.existing == null
+                    ? 'Supplier အသစ်ထည့်ရန်'
+                    : 'Supplier အချက်အလက် ပြင်ဆင်ရန်',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                key: const Key('supplier_name_field'),
+                controller: _nameController,
+                decoration: const InputDecoration(labelText: 'Supplier အမည် *'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('supplier_phone_field'),
+                controller: _phoneController,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'ဖုန်းနံပါတ်'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('supplier_address_field'),
+                controller: _addressController,
+                decoration: const InputDecoration(labelText: 'လိပ်စာ'),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _noteController,
+                decoration: const InputDecoration(labelText: 'မှတ်ချက်'),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: PosColors.danger,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('မလုပ်တော့ပါ'),
+                  ),
+                  FilledButton(
+                    key: const Key('save_supplier_button'),
+                    onPressed: _saving ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primary,
+                    ),
+                    child: Text(_saving ? 'သိမ်းနေသည်...' : 'သိမ်းဆည်းမည်'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class RecordSupplierPaymentDialog extends ConsumerStatefulWidget {
+  const RecordSupplierPaymentDialog({
+    super.key,
+    required this.supplier,
+    this.initialOrder,
+  });
+
+  final Supplier supplier;
+  final PurchaseOrder? initialOrder;
+
+  @override
+  ConsumerState<RecordSupplierPaymentDialog> createState() =>
+      _RecordSupplierPaymentDialogState();
+}
+
+class _RecordSupplierPaymentDialogState
+    extends ConsumerState<RecordSupplierPaymentDialog> {
+  late final TextEditingController _amountController;
+  PaymentMethod _paymentMethod = PaymentMethod.cash;
+  final _refController = TextEditingController();
+  final _noteController = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    final defaultAmount =
+        widget.initialOrder?.balanceDue ?? widget.supplier.payableBalance;
+    _amountController = TextEditingController(text: defaultAmount.toString());
+  }
+
+  @override
+  void dispose() {
+    _amountController.dispose();
+    _refController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final amount = int.tryParse(_amountController.text.trim()) ?? 0;
+    if (amount <= 0) {
+      setState(() => _error = 'ပေးချေငွေပမာဏ ထည့်သွင်းပါ။');
+      return;
+    }
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    final res = await ref
+        .read(purchaseNotifierProvider.notifier)
+        .recordSupplierPayment(
+          supplierId: widget.supplier.id,
+          amount: amount,
+          paymentMethod: _paymentMethod,
+          purchaseOrderId: widget.initialOrder?.id,
+          referenceNo: _refController.text.trim(),
+          note: _noteController.text.trim(),
+        );
+    if (!mounted) return;
+    if (res.error != null || res.entry == null) {
+      setState(() {
+        _submitting = false;
+        _error = res.error ?? 'ငွေပေးချေမှု မအောင်မြင်ပါ။';
+      });
+      return;
+    }
+    Navigator.of(context).pop(res.entry);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Supplier ပေးရန်ကျန် (AP) ပေးချေမှု',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                '${widget.supplier.name} • ပေးရန်ကျန်: ${formatMmk(widget.supplier.payableBalance)}'
+                '${widget.initialOrder != null ? '\n(${widget.initialOrder!.poNumber} ကျန်: ${formatMmk(widget.initialOrder!.balanceDue)})' : ''}',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w600,
+                  color: PosColors.danger,
+                ),
+              ),
+              const SizedBox(height: 14),
+              TextField(
+                key: const Key('supplier_payment_amount_field'),
+                controller: _amountController,
+                keyboardType: TextInputType.number,
+                decoration: const InputDecoration(
+                  labelText: 'ပေးချေငွေ (ကျပ်)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              DropdownButtonFormField<PaymentMethod>(
+                initialValue: _paymentMethod,
+                isExpanded: true,
+                decoration: const InputDecoration(
+                  labelText: 'ပေးချေမှုနည်းလမ်း',
+                ),
+                items: PaymentMethod.values
+                    .where((m) => m != PaymentMethod.credit)
+                    .map(
+                      (m) => DropdownMenuItem(
+                        value: m,
+                        child: Text(m.label, overflow: TextOverflow.ellipsis),
+                      ),
+                    )
+                    .toList(),
+                onChanged: (v) {
+                  if (v != null) setState(() => _paymentMethod = v);
+                },
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _refController,
+                decoration: const InputDecoration(
+                  labelText: 'Ref / ပြေစာအမှတ် (ထည့်လိုပါက)',
+                ),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                controller: _noteController,
+                decoration: const InputDecoration(labelText: 'မှတ်ချက်'),
+              ),
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: PosColors.danger,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _submitting
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('မလုပ်တော့ပါ'),
+                  ),
+                  FilledButton(
+                    key: const Key('confirm_supplier_payment_button'),
+                    onPressed: _submitting ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primary,
+                    ),
+                    child: Text(_submitting ? 'သိမ်းနေသည်...' : 'ပေးချေမည်'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,35 @@
+name: corner_shop_mobile
+description: "Corner Shop POS mobile application."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.14.2
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_riverpod: ^2.6.1
+  dio: ^5.7.0
+  drift: ">=2.22.1 <2.24.0"
+  sqlite3_flutter_libs: ^0.5.26
+  path_provider: ^2.1.5
+  path: ^1.9.0
+  material_ui: ^1.1.0
+  mobile_scanner: ^7.5.1
+  shared_preferences: ^2.3.3
+  cupertino_icons: ^1.0.8
+  encrypt: ^5.0.3
+  crypto: ^3.0.8
+  pointycastle: ^3.9.1
+  share_plus: ^13.3.1
+  file_picker: ^13.6.3
+  flutter_secure_storage: ^11.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true

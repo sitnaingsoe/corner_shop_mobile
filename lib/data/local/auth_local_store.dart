@@ -1,0 +1,248 @@
+import 'dart:convert';
+
+import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../domain/entities/account_entities.dart';
+import '../../domain/entities/pos_enums.dart';
+import '../../domain/entities/shop_entities.dart';
+
+class AuthSessionData {
+  const AuthSessionData({required this.token, this.tenantId, this.counterId});
+
+  final String token;
+  final String? tenantId;
+  final String? counterId;
+}
+
+/// Local storage for auth session and cached Platform Admin account/license.
+/// Separate from POS data and from app settings in [SessionPreferences].
+///
+/// Token, session snapshot, cached account/license and the last verified time
+/// are kept in encrypted platform storage (Keychain / Keystore), not in
+/// SharedPreferences. Values saved by older versions in SharedPreferences are
+/// moved to secure storage on first read.
+class AuthLocalStore {
+  AuthLocalStore({this.enabled = true, FlutterSecureStorage? secureStorage})
+    : _secureStorage = secureStorage ?? const FlutterSecureStorage();
+
+  final bool enabled;
+  final FlutterSecureStorage _secureStorage;
+
+  // Keep the existing key names so saved sessions survive the split.
+  static const _keyToken = 'cs_auth_token';
+  static const _keyTenantId = 'cs_tenant_id';
+  static const _keyCounterId = 'cs_branch_id';
+  static const _keyCachedAccount = 'cs_platform_account';
+  static const _keyCachedLicense = 'cs_platform_license';
+  static const _keyLastVerifiedAt = 'cs_platform_last_verified_at';
+  static const _keyUserSession = 'cs_auth_user_session';
+
+  AuthSessionData? _memorySession;
+  UserSession? _memoryUserSession;
+  PlatformAccount? _memoryAccount;
+  ShopLicense? _memoryLicense;
+  DateTime? _memoryLastVerifiedAt;
+
+  Future<AuthSessionData?> loadSession() async {
+    if (!enabled) return _memorySession;
+    final token = await _readValue(_keyToken);
+    if (token == null || token.isEmpty) return null;
+    return AuthSessionData(
+      token: token,
+      tenantId: await _readValue(_keyTenantId),
+      counterId: await _readValue(_keyCounterId),
+    );
+  }
+
+  Future<void> saveSession({
+    required String token,
+    required String tenantId,
+    String? counterId,
+  }) async {
+    _memorySession = AuthSessionData(
+      token: token,
+      tenantId: tenantId,
+      counterId: counterId,
+    );
+    if (!enabled) return;
+    await _writeValue(_keyToken, token);
+    await _writeValue(_keyTenantId, tenantId);
+    await _writeValue(_keyCounterId, counterId);
+  }
+
+  Future<void> clearSession() async {
+    _memorySession = null;
+    _memoryUserSession = null;
+    if (!enabled) return;
+    await _deleteValue(_keyToken);
+    await _deleteValue(_keyTenantId);
+    await _deleteValue(_keyCounterId);
+    await _deleteValue(_keyUserSession);
+  }
+
+  /// Full session snapshot used when the app starts offline in live mode.
+  Future<UserSession?> loadUserSession() async {
+    if (!enabled) return _memoryUserSession;
+    final raw = await _readValue(_keyUserSession);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map<String, dynamic>) return null;
+      final shop = json['shop'] as Map<String, dynamic>?;
+      final counter = json['counter'] as Map<String, dynamic>?;
+      if (shop == null || counter == null) return null;
+      return UserSession(
+        userId: json['userId'] as String? ?? '',
+        email: json['email'] as String? ?? '',
+        fullName: json['fullName'] as String? ?? '',
+        role: UserRole.fromApi(json['role'] as String? ?? 'CASHIER'),
+        token: json['token'] as String? ?? '',
+        shop: ShopInfo(
+          id: shop['id'] as String? ?? '',
+          name: shop['name'] as String? ?? '',
+          slug: shop['slug'] as String? ?? '',
+          currencyCode: shop['currencyCode'] as String? ?? 'MMK',
+          phone: shop['phone'] as String?,
+          address: shop['address'] as String?,
+        ),
+        counter: CounterInfo(
+          id: counter['id'] as String? ?? '',
+          code: counter['code'] as String? ?? '',
+          name: counter['name'] as String? ?? '',
+          phone: counter['phone'] as String?,
+          address: counter['address'] as String?,
+          allowNegativeStock: counter['allowNegativeStock'] as bool? ?? false,
+        ),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveUserSession(UserSession session) async {
+    _memoryUserSession = session;
+    if (!enabled) return;
+    await _writeValue(
+      _keyUserSession,
+      jsonEncode({
+        'userId': session.userId,
+        'email': session.email,
+        'fullName': session.fullName,
+        'role': session.role.apiValue,
+        'token': session.token,
+        'shop': {
+          'id': session.shop.id,
+          'name': session.shop.name,
+          'slug': session.shop.slug,
+          'currencyCode': session.shop.currencyCode,
+          'phone': session.shop.phone,
+          'address': session.shop.address,
+        },
+        'counter': {
+          'id': session.counter.id,
+          'code': session.counter.code,
+          'name': session.counter.name,
+          'phone': session.counter.phone,
+          'address': session.counter.address,
+          'allowNegativeStock': session.counter.allowNegativeStock,
+        },
+      }),
+    );
+  }
+
+  Future<PlatformAccount?> loadCachedAccount() async {
+    if (!enabled) return _memoryAccount;
+    final raw = await _readValue(_keyCachedAccount);
+    return _decode(raw, PlatformAccount.fromJson);
+  }
+
+  Future<void> saveCachedAccount(PlatformAccount? account) async {
+    _memoryAccount = account;
+    await _saveJson(_keyCachedAccount, account?.toJson());
+  }
+
+  Future<ShopLicense?> loadCachedLicense() async {
+    if (!enabled) return _memoryLicense;
+    final raw = await _readValue(_keyCachedLicense);
+    return _decode(raw, ShopLicense.fromJson);
+  }
+
+  Future<void> saveCachedLicense(ShopLicense? license) async {
+    _memoryLicense = license;
+    await _saveJson(_keyCachedLicense, license?.toJson());
+  }
+
+  Future<DateTime?> loadLastVerifiedAt() async {
+    if (!enabled) return _memoryLastVerifiedAt;
+    final raw = await _readValue(_keyLastVerifiedAt);
+    return raw == null ? null : DateTime.tryParse(raw);
+  }
+
+  Future<void> saveLastVerifiedAt(DateTime? verifiedAt) async {
+    _memoryLastVerifiedAt = verifiedAt;
+    if (!enabled) return;
+    await _writeValue(_keyLastVerifiedAt, verifiedAt?.toIso8601String());
+  }
+
+  Future<void> clearPlatformCache() async {
+    _memoryAccount = null;
+    _memoryLicense = null;
+    _memoryLastVerifiedAt = null;
+    if (!enabled) return;
+    await _deleteValue(_keyCachedAccount);
+    await _deleteValue(_keyCachedLicense);
+    await _deleteValue(_keyLastVerifiedAt);
+  }
+
+  T? _decode<T>(String? raw, T Function(Map<String, dynamic> json) parser) {
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map<String, dynamic>) return parser(decoded);
+    } catch (_) {
+      // Ignore corrupted cache.
+    }
+    return null;
+  }
+
+  Future<void> _saveJson(String key, Map<String, dynamic>? value) async {
+    if (!enabled) return;
+    await _writeValue(key, value == null ? null : jsonEncode(value));
+  }
+
+  /// Reads a value from secure storage. If it is not there yet, moves a value
+  /// left by an older version from SharedPreferences into secure storage.
+  Future<String?> _readValue(String key) async {
+    final secureValue = await _secureStorage.read(key: key);
+    if (secureValue != null) return secureValue;
+
+    final prefs = await SharedPreferences.getInstance();
+    final legacy = prefs.getString(key);
+    if (legacy == null) return null;
+    await _secureStorage.write(key: key, value: legacy);
+    await prefs.remove(key);
+    return legacy;
+  }
+
+  Future<void> _writeValue(String key, String? value) async {
+    if (value == null) {
+      await _deleteValue(key);
+      return;
+    }
+    await _secureStorage.write(key: key, value: value);
+    // Remove any legacy plain copy so it does not stay in SharedPreferences.
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.containsKey(key)) {
+      await prefs.remove(key);
+    }
+  }
+
+  Future<void> _deleteValue(String key) async {
+    await _secureStorage.delete(key: key);
+    final prefs = await SharedPreferences.getInstance();
+    if (prefs.containsKey(key)) {
+      await prefs.remove(key);
+    }
+  }
+}

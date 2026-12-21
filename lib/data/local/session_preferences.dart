@@ -1,0 +1,113 @@
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../domain/entities/pos_enums.dart';
+import '../../domain/entities/printer_entities.dart';
+import '../../domain/entities/shop_entities.dart';
+
+/// App settings storage (connection mode/URL, tax, printer).
+/// Auth session and Platform Admin account/license are in `AuthLocalStore`.
+class SessionPreferences {
+  SessionPreferences({this.enabled = true});
+
+  final bool enabled;
+
+  static const _keyUseLive = 'cs_use_live_server';
+  static const _keyBaseUrl = 'cs_base_url';
+  static const _keyTaxMode = 'cs_tax_mode';
+  static const _keyTaxRate = 'cs_tax_rate_percent';
+  static const _keyPrinterId = 'cs_printer_id';
+  static const _keyPrinterName = 'cs_printer_name';
+  static const _keyPrinterAddress = 'cs_printer_address';
+  static const _keyPrinterType = 'cs_printer_type';
+  static const _keyPrinterPaperWidth = 'cs_printer_paper_width_mm';
+
+  static const defaultBaseUrl = 'https://10.0.2.2:3000';
+
+  ConnectionConfig _memoryConfig = const ConnectionConfig(
+    useLiveServer: true,
+    baseUrl: defaultBaseUrl,
+  );
+  PrinterDevice? _memoryPrinter;
+
+  Future<ConnectionConfig> load() async {
+    if (!enabled) return _memoryConfig;
+    final prefs = await SharedPreferences.getInstance();
+    return ConnectionConfig(
+      useLiveServer: prefs.getBool(_keyUseLive) ?? true,
+      baseUrl: prefs.getString(_keyBaseUrl) ?? defaultBaseUrl,
+      taxMode: TaxMode.fromApi(prefs.getString(_keyTaxMode) ?? 'NONE'),
+      taxRatePercent: prefs.getDouble(_keyTaxRate) ?? 0,
+    );
+  }
+
+  Future<void> saveModeAndUrl({
+    required bool useLiveServer,
+    required String baseUrl,
+  }) async {
+    final normalized = baseUrl.trim().isEmpty ? defaultBaseUrl : baseUrl.trim();
+    _memoryConfig = ConnectionConfig(
+      useLiveServer: useLiveServer,
+      baseUrl: normalized,
+      taxMode: _memoryConfig.taxMode,
+      taxRatePercent: _memoryConfig.taxRatePercent,
+    );
+    if (!enabled) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyUseLive, useLiveServer);
+    await prefs.setString(_keyBaseUrl, normalized);
+  }
+
+  Future<void> saveTaxSettings({
+    required TaxMode taxMode,
+    required double taxRatePercent,
+  }) async {
+    _memoryConfig = ConnectionConfig(
+      useLiveServer: _memoryConfig.useLiveServer,
+      baseUrl: _memoryConfig.baseUrl,
+      taxMode: taxMode,
+      taxRatePercent: taxRatePercent,
+    );
+    if (!enabled) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyTaxMode, taxMode.apiValue);
+    await prefs.setDouble(_keyTaxRate, taxRatePercent);
+  }
+
+  Future<PrinterDevice?> loadSavedPrinter() async {
+    if (!enabled) return _memoryPrinter;
+    final prefs = await SharedPreferences.getInstance();
+    final id = prefs.getString(_keyPrinterId);
+    final name = prefs.getString(_keyPrinterName);
+    final address = prefs.getString(_keyPrinterAddress);
+    final typeRaw = prefs.getString(_keyPrinterType);
+    if (id == null || name == null || address == null || typeRaw == null) {
+      return null;
+    }
+    return PrinterDevice(
+      id: id,
+      name: name,
+      address: address,
+      connectionType: PrinterConnectionType.fromApi(typeRaw),
+      paperWidthMm: prefs.getInt(_keyPrinterPaperWidth) ?? 58,
+    );
+  }
+
+  Future<void> savePrinter(PrinterDevice? device) async {
+    _memoryPrinter = device;
+    if (!enabled) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (device == null) {
+      await prefs.remove(_keyPrinterId);
+      await prefs.remove(_keyPrinterName);
+      await prefs.remove(_keyPrinterAddress);
+      await prefs.remove(_keyPrinterType);
+      await prefs.remove(_keyPrinterPaperWidth);
+      return;
+    }
+    await prefs.setString(_keyPrinterId, device.id);
+    await prefs.setString(_keyPrinterName, device.name);
+    await prefs.setString(_keyPrinterAddress, device.address);
+    await prefs.setString(_keyPrinterType, device.connectionType.apiValue);
+    await prefs.setInt(_keyPrinterPaperWidth, device.paperWidthMm);
+  }
+}

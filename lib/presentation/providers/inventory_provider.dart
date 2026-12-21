@@ -1,0 +1,307 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../domain/entities/audit_entities.dart';
+import '../../domain/entities/inventory_entities.dart';
+import '../../domain/entities/pos_enums.dart';
+import '../../domain/entities/product_entities.dart';
+import '../../domain/entities/shop_entities.dart';
+import '../../domain/errors/pos_failure.dart';
+import '../../domain/repositories/inventory_repository.dart';
+import '../../domain/utils/uuid_generator.dart';
+import 'auth_provider.dart';
+import 'catalog_provider.dart';
+import 'di_providers.dart';
+
+class InventoryState {
+  const InventoryState({
+    this.inventorySnapshot,
+    this.dailySummary,
+    this.lowStockItems = const [],
+    this.auditLogs = const [],
+    this.reportDate,
+    this.reportEndDate,
+    this.profitUnlockedByManagerName,
+  });
+
+  final InventorySnapshot? inventorySnapshot;
+  final DailySalesSummary? dailySummary;
+  final List<LowStockItem> lowStockItems;
+  final List<AuditLogEntry> auditLogs;
+  final DateTime? reportDate;
+  final DateTime? reportEndDate;
+  final String? profitUnlockedByManagerName;
+
+  InventoryState copyWith({
+    Object? inventorySnapshot = _sentinel,
+    Object? dailySummary = _sentinel,
+    List<LowStockItem>? lowStockItems,
+    List<AuditLogEntry>? auditLogs,
+    Object? reportDate = _sentinel,
+    Object? reportEndDate = _sentinel,
+    Object? profitUnlockedByManagerName = _sentinel,
+  }) {
+    return InventoryState(
+      inventorySnapshot: identical(inventorySnapshot, _sentinel)
+          ? this.inventorySnapshot
+          : inventorySnapshot as InventorySnapshot?,
+      dailySummary: identical(dailySummary, _sentinel)
+          ? this.dailySummary
+          : dailySummary as DailySalesSummary?,
+      lowStockItems: lowStockItems ?? this.lowStockItems,
+      auditLogs: auditLogs ?? this.auditLogs,
+      reportDate: identical(reportDate, _sentinel)
+          ? this.reportDate
+          : reportDate as DateTime?,
+      reportEndDate: identical(reportEndDate, _sentinel)
+          ? this.reportEndDate
+          : reportEndDate as DateTime?,
+      profitUnlockedByManagerName:
+          identical(profitUnlockedByManagerName, _sentinel)
+          ? this.profitUnlockedByManagerName
+          : profitUnlockedByManagerName as String?,
+    );
+  }
+}
+
+const Object _sentinel = Object();
+
+final inventoryNotifierProvider =
+    NotifierProvider<InventoryNotifier, InventoryState>(InventoryNotifier.new);
+
+/// Manages stock snapshots, inventory adjustments, product creation, and daily reports.
+class InventoryNotifier extends Notifier<InventoryState> {
+  @override
+  InventoryState build() => const InventoryState();
+
+  InventoryRepository get _inventoryRepo =>
+      ref.read(inventoryRepositoryProvider);
+
+  Future<void> refreshLowStockAlerts({UserSession? session}) async {
+    final activeSession = session ?? ref.read(authNotifierProvider).session;
+    if (activeSession == null) return;
+    final lowStocks = await _inventoryRepo.fetchLowStockItems(
+      session: activeSession,
+    );
+    state = state.copyWith(lowStockItems: lowStocks);
+  }
+
+  Future<void> refreshInventory() async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return;
+    final results = await Future.wait([
+      _inventoryRepo.fetchInventory(session: session),
+      _inventoryRepo.fetchLowStockItems(session: session),
+    ]);
+    await ref
+        .read(catalogNotifierProvider.notifier)
+        .refreshCatalog(session: session);
+    state = state.copyWith(
+      inventorySnapshot: results[0] as InventorySnapshot,
+      lowStockItems: results[1] as List<LowStockItem>,
+    );
+  }
+
+  Future<void> refreshReports({
+    DateTime? date,
+    DateTime? endDate,
+    bool clearEndDate = false,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return;
+    final targetDate = date ?? state.reportDate;
+    final targetEndDate = clearEndDate
+        ? null
+        : (endDate ?? state.reportEndDate);
+    final results = await Future.wait([
+      _inventoryRepo.fetchDailySummary(
+        session: session,
+        date: targetDate,
+        endDate: targetEndDate,
+      ),
+      _inventoryRepo.fetchLowStockItems(session: session),
+      ref.read(auditRepositoryProvider).fetchAuditLogs(),
+    ]);
+    state = state.copyWith(
+      dailySummary: results[0] as DailySalesSummary,
+      lowStockItems: results[1] as List<LowStockItem>,
+      auditLogs: results[2] as List<AuditLogEntry>,
+      reportDate: targetDate,
+      reportEndDate: targetEndDate,
+    );
+  }
+
+  Future<void> setReportDate(DateTime date) async {
+    await refreshReports(date: date, clearEndDate: true);
+  }
+
+  Future<void> setReportRange(DateTime startDate, DateTime endDate) async {
+    await refreshReports(date: startDate, endDate: endDate);
+  }
+
+  Future<void> unlockProfitWithManagerPin(StaffMember approver) async {
+    if (!approver.role.canViewCostAndProfit) {
+      throw const PosException(
+        'အရင်းဈေးနှင့် အမြတ်အစွန်းကြည့်ရန် Manager/Owner PIN လိုအပ်ပါသည်။',
+      );
+    }
+    final session = ref.read(authNotifierProvider).session;
+    state = state.copyWith(profitUnlockedByManagerName: approver.fullName);
+    if (session != null) {
+      await ref
+          .read(auditRepositoryProvider)
+          .recordAuditLog(
+            AuditLogEntry(
+              id: UuidGenerator.v7(),
+              action: AuditActionType.costProfitUnlocked,
+              actorUserId: session.userId,
+              actorName: session.fullName,
+              actorRole: session.role,
+              approvedByUserId: approver.userId,
+              approvedByName: approver.fullName,
+              approvedByRole: approver.role,
+              details:
+                  '${session.fullName} အား ${approver.fullName} PIN ဖြင့် အရင်းဈေး/အမြတ် ကြည့်ခွင့်ပေးခဲ့သည်',
+              createdAt: DateTime.now(),
+            ),
+          );
+      await refreshReports();
+    }
+  }
+
+  void lockProfitView() {
+    if (state.profitUnlockedByManagerName != null) {
+      state = state.copyWith(profitUnlockedByManagerName: null);
+    }
+  }
+
+  Future<String?> adjustStock({
+    required String productId,
+    required StockAdjustmentType movementType,
+    required double qtyChange,
+    String? note,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return null;
+    try {
+      await ref
+          .read(adjustInventoryUseCaseProvider)
+          .execute(
+            session: session,
+            productId: productId,
+            movementType: movementType,
+            qtyChange: qtyChange,
+            note: note,
+          );
+      await refreshInventory();
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Stock ပြင်ဆင်မှု မအောင်မြင်ပါ။';
+    }
+  }
+
+  Future<String?> createNewProduct(CreateProductInput input) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return null;
+    try {
+      final existingProducts = ref.read(catalogNotifierProvider).products;
+      await ref
+          .read(createProductUseCaseProvider)
+          .execute(
+            session: session,
+            input: input,
+            existingProducts: existingProducts,
+          );
+      await refreshInventory();
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'ပစ္စည်းအသစ်ထည့်မှု မအောင်မြင်ပါ။';
+    }
+  }
+
+  Future<String?> addVariantToProduct({
+    required Product baseProduct,
+    required ProductVariantDraft variant,
+    String? baseProductColor,
+    String? baseProductSize,
+    String? baseProductFlavor,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return null;
+    try {
+      final existingProducts = ref.read(catalogNotifierProvider).products;
+      await ref
+          .read(createProductUseCaseProvider)
+          .addVariant(
+            session: session,
+            baseProduct: baseProduct,
+            variant: variant,
+            existingProducts: existingProducts,
+            baseProductColor: baseProductColor,
+            baseProductSize: baseProductSize,
+            baseProductFlavor: baseProductFlavor,
+          );
+      await refreshInventory();
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Variant ထည့်သွင်းမှု မအောင်မြင်ပါ။';
+    }
+  }
+
+  Future<String?> updateLowStockThreshold({
+    required String productId,
+    required double threshold,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return null;
+    if (!session.role.canManageCatalogAndStock) {
+      return 'Stock သတိပေးအဆင့် ပြင်ဆင်ခွင့် မရှိပါ။';
+    }
+    try {
+      await _inventoryRepo.updateLowStockThreshold(
+        session: session,
+        productId: productId,
+        lowStockThreshold: threshold,
+      );
+      await refreshInventory();
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Stock သတိပေးအဆင့် ပြင်ဆင်မှု မအောင်မြင်ပါ။';
+    }
+  }
+
+  Future<String?> updateCostPrice({
+    required String productId,
+    required int costPrice,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return null;
+    if (!session.role.canEditCostPrice) {
+      return 'အရင်းဈေး ပြင်ဆင်ရန် Manager/Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။';
+    }
+    try {
+      await _inventoryRepo.updateCostPrice(
+        session: session,
+        productId: productId,
+        costPrice: costPrice,
+      );
+      await refreshInventory();
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'အရင်းဈေး ပြင်ဆင်မှု မအောင်မြင်ပါ။';
+    }
+  }
+
+  void reset() {
+    state = const InventoryState();
+  }
+}

@@ -1,0 +1,58 @@
+import '../../domain/entities/credit_entities.dart';
+import '../../domain/entities/pos_enums.dart';
+import '../../domain/entities/shop_entities.dart';
+import '../../domain/repositories/credit_repository.dart';
+import '../local/pos_local_datasource.dart';
+
+class CreditRepositoryImpl implements CreditRepository {
+  CreditRepositoryImpl({required PosLocalDataSource localDataSource})
+    : _local = localDataSource;
+
+  final PosLocalDataSource _local;
+
+  @override
+  Future<List<Customer>> fetchCustomers({required UserSession session}) async {
+    return _local.getCustomers();
+  }
+
+  @override
+  Future<Customer> createCustomer({
+    required UserSession session,
+    required String name,
+    String? phone,
+    required int creditLimit,
+  }) async {
+    return _local.createLocalCustomer(
+      name: name,
+      phone: phone,
+      creditLimit: creditLimit,
+    );
+  }
+
+  @override
+  Future<List<CreditLedgerEntry>> fetchLedger({
+    String? customerId,
+    int limit = 100,
+  }) async {
+    return _local.getCreditLedger(customerId: customerId, limit: limit);
+  }
+
+  @override
+  Future<CreditLedgerEntry> recordRepayment({
+    required UserSession session,
+    required String customerId,
+    required int amount,
+    required PaymentMethod paymentMethod,
+    String? referenceNo,
+    String? note,
+  }) async {
+    return _local.recordCreditRepayment(
+      session: session,
+      customerId: customerId,
+      amount: amount,
+      paymentMethod: paymentMethod,
+      referenceNo: referenceNo,
+      note: note,
+    );
+  }
+}
