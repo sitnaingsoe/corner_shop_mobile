@@ -113,6 +113,7 @@ class AppDatabase extends GeneratedDatabase {
               low_stock_threshold REAL NOT NULL DEFAULT 10,
               track_inventory INTEGER NOT NULL DEFAULT 1,
               visual_key TEXT NOT NULL DEFAULT 'default',
+              photo_base64 TEXT,
               variant_group_id TEXT,
               variant_group_name TEXT,
               variant_color TEXT,

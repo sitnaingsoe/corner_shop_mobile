@@ -1,9 +1,10 @@
 import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
 
 import 'data/local/app_database.dart';
+import 'presentation/l10n/app_language.dart';
+import 'presentation/l10n/ui.dart';
 import 'presentation/providers/auth_provider.dart';
 import 'presentation/screens/login_screen.dart';
 import 'presentation/screens/pos_screen.dart';
@@ -25,6 +26,7 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
   void initState() {
     super.initState();
     Future.microtask(() {
+      ref.read(appLanguageProvider.notifier).load();
       ref.read(authNotifierProvider.notifier).initialize();
     });
   }
@@ -44,7 +46,9 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
       ),
     );
 
-    return MaterialApp(
+    return ValueListenableBuilder<AppLanguage>(
+      valueListenable: appLanguageListenable,
+      builder: (context, _, _) => MaterialApp(
       title: 'Corner Shop POS',
       debugShowCheckedModeBanner: false,
       theme: buildPosTheme(),
@@ -79,6 +83,7 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
 
           return Stack(fit: StackFit.expand, children: [content, ...overlays]);
         },
+      ),
       ),
     );
   }

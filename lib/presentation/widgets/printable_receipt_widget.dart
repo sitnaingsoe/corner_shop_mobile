@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/printer_entities.dart';
@@ -579,7 +579,7 @@ class PrintableShiftReportWidget extends StatelessWidget {
             const SizedBox(height: 6),
             Text(
               report.isZReport
-                  ? 'Z-REPORT (ဆိုင်းပိတ် စာရင်းချုပ်)'
+                  ? 'ဆိုင်းပိတ် စာရင်းချုပ်'
                   : 'X-REPORT (ဆိုင်းဖွင့်ဆဲ စာရင်း)',
               textAlign: TextAlign.center,
               style: TextStyle(

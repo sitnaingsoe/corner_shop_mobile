@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/pos_enums.dart';
 

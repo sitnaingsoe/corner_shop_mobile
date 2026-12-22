@@ -298,9 +298,6 @@ final autoSyncIntervalProvider = Provider<Duration?>(
 );
 
 /// How often the account/license is re-checked while the app stays open.
-///
-/// TODO(test): set to Duration(minutes: 5) again after the 3-minute test.
-/// 5 seconds so the warning shows right at the 3-minute offline limit.
 final licenseCheckIntervalProvider = Provider<Duration?>(
-  (_) => const Duration(seconds: 5),
+  (_) => const Duration(minutes: 5),
 );

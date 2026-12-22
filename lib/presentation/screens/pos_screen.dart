@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/app_language.dart';
+import '../l10n/ui.dart';
+import '../widgets/language_toggle.dart';
 
 import '../../data/local/app_database.dart';
 import '../../domain/entities/product_entities.dart';
@@ -30,14 +32,20 @@ import '../widgets/product_photo.dart';
 import '../widgets/shift_dialogs.dart';
 import '../widgets/sync_status_dialog.dart';
 import '../widgets/variant_picker_dialog.dart';
+import 'accounts_payable_screen.dart';
 import 'inventory_screen.dart';
+import 'purchase_orders_screen.dart';
 import 'reports_screen.dart';
 import 'sales_history_screen.dart';
+import 'suppliers_screen.dart';
 
 enum _PosTab {
   register('POS အရောင်း', Icons.point_of_sale_outlined),
   history('ပြေစာမှတ်တမ်း', Icons.receipt_long_outlined),
-  inventory('Stock / ပစ္စည်း', Icons.inventory_2_outlined),
+  inventory('ပစ္စည်း', Icons.inventory_2_outlined),
+  suppliers('Supplier များ', Icons.local_shipping_outlined),
+  purchaseOrders('အဝယ်အော်ဒါ (PO)', Icons.shopping_cart_checkout),
+  accountsPayable('ပေးရန်ကျန်ငွေ (AP)', Icons.request_quote_outlined),
   reports('အစီရင်ခံစာ', Icons.analytics_outlined),
   credit('အကြွေးစာရင်း', Icons.account_balance_wallet_outlined),
   shift('ဆိုင်းနှင့် ငွေသားအံဆွဲ', Icons.savings_outlined);
@@ -58,7 +66,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
     with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   _PosTab _activeTab = _PosTab.register;
-  InventorySection _inventorySection = InventorySection.stock;
 
   @override
   void initState() {
@@ -373,14 +380,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
-  void _selectTab(_PosTab tab, {InventorySection? inventorySection}) {
+  void _selectTab(_PosTab tab) {
     setState(() {
       _activeTab = tab;
-      if (inventorySection != null) {
-        _inventorySection = inventorySection;
-      } else if (tab == _PosTab.inventory) {
-        _inventorySection = InventorySection.stock;
-      }
     });
   }
 
@@ -415,13 +417,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
             (receivable: s.totalReceivable, indebted: s.indebtedCustomerCount),
       ),
     );
-    final purchaseSummary = ref.watch(
-      purchaseNotifierProvider.select(
-        (s) => (payable: s.totalPayable, openPos: s.openPoCount),
-      ),
-    );
     final authNotifier = ref.read(authNotifierProvider.notifier);
     final counter = session.counter;
+    final isEnglish = ref.watch(appLanguageProvider) == AppLanguage.en;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -566,7 +564,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                 16,
                               ),
                               children: [
-                                _drawerSectionLabel('အရောင်းနှင့် ဝန်ဆောင်မှု'),
+                                _drawerSectionLabel(
+                                  isEnglish ? 'Sales & Services' : 'အရောင်းနှင့် ဝန်ဆောင်မှု',
+                                ),
                                 _drawerTabTile(_PosTab.register),
                                 _drawerTabTile(_PosTab.history),
                                 _drawerTile(
@@ -574,8 +574,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                   icon: Icons.account_balance_wallet_outlined,
                                   iconColor: PosColors.primary,
                                   title: creditSummary.indebted > 0
-                                      ? 'အကြွေးစာရင်း (${formatMmk(creditSummary.receivable)})'
-                                      : 'အကြွေးစာရင်း (Credit)',
+                                      ? (isEnglish
+                                            ? 'Credit Ledger (${formatMmk(creditSummary.receivable)})'
+                                            : 'အကြွေးစာရင်း (${formatMmk(creditSummary.receivable)})')
+                                      : (isEnglish ? 'Credit Ledger' : 'အကြွေးစာရင်း'),
                                   onTap: () {
                                     Navigator.of(context).pop();
                                     _selectTab(_PosTab.credit);
@@ -586,62 +588,22 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                   child: Divider(),
                                 ),
                                 _drawerSectionLabel(
-                                  'ကုန်ပစ္စည်း စီမံခန့်ခွဲမှု',
+                                  isEnglish
+                                      ? 'Inventory Management'
+                                      : 'ကုန်ပစ္စည်း စီမံခန့်ခွဲမှု',
                                 ),
                                 _drawerTabTile(_PosTab.inventory),
-                                if (session
-                                    .role
-                                    .canManageSuppliersAndPurchases) ...[
-                                  _drawerTile(
-                                    key: const Key('drawer_purchase_orders'),
-                                    icon: Icons.shopping_cart_checkout,
-                                    iconColor: PosColors.primary,
-                                    title: purchaseSummary.openPos > 0
-                                        ? 'အဝယ်အော်ဒါ PO (${purchaseSummary.openPos})'
-                                        : 'အဝယ်အော်ဒါ (PO) & Supplier',
-                                    onTap: () {
-                                      Navigator.of(context).pop();
-                                      _selectTab(
-                                        _PosTab.inventory,
-                                        inventorySection:
-                                            InventorySection.purchaseOrders,
-                                      );
-                                    },
-                                  ),
-                                  _drawerTile(
-                                    key: const Key('drawer_barcode_labels'),
-                                    icon: Icons.qr_code_2,
-                                    title: 'Barcode စတစ်ကာ ထုတ်ရန်',
-                                    onTap: () {
-                                      Navigator.of(context).pop();
-                                      showBarcodeLabelPrintDialog(context);
-                                    },
-                                  ),
-                                ],
-                                _drawerTile(
-                                  key: const Key('drawer_low_stock_alerts'),
-                                  icon: Icons.warning_amber_rounded,
-                                  iconColor: lowStockCount > 0
-                                      ? PosColors.warning
-                                      : null,
-                                  title: lowStockCount > 0
-                                      ? 'Stock နည်းသတိပေးချက် ($lowStockCount)'
-                                      : 'Stock နည်းသတိပေးချက်',
-                                  onTap: () {
-                                    Navigator.of(context).pop();
-                                    showLowStockAlertDialog(
-                                      context,
-                                      onGoToInventory: () =>
-                                          _selectTab(_PosTab.inventory),
-                                    );
-                                  },
-                                ),
+                                _drawerTabTile(_PosTab.purchaseOrders),
+                                _drawerTabTile(_PosTab.suppliers),
+                                _drawerTabTile(_PosTab.accountsPayable),
                                 const Padding(
                                   padding: EdgeInsets.symmetric(vertical: 10),
                                   child: Divider(),
                                 ),
                                 _drawerSectionLabel(
-                                  'ငွေစာရင်းနှင့် အစီရင်ခံစာ',
+                                  isEnglish
+                                      ? 'Finance & Reports'
+                                      : 'ငွေစာရင်းနှင့် အစီရင်ခံစာ',
                                 ),
                                 _drawerTile(
                                   key: const Key('drawer_shift_drawer'),
@@ -652,8 +614,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                       ? PosColors.success
                                       : PosColors.warning,
                                   title: hasOpenShift
-                                      ? 'ဆိုင်းနှင့် ငွေသားအံဆွဲ (ဖွင့်ထား)'
-                                      : 'ဆိုင်ဖွင့်ရန် (Opening Cash)',
+                                      ? (isEnglish
+                                            ? 'Shift & Cash Drawer (Open)'
+                                            : 'ဆိုင်းနှင့် ငွေသားအံဆွဲ (ဖွင့်ထား)')
+                                      : (isEnglish
+                                            ? 'Open Shift (Opening Cash)'
+                                            : 'ဆိုင်ဖွင့်ရန် (Opening Cash)'),
                                   onTap: () {
                                     Navigator.of(context).pop();
                                     _selectTab(_PosTab.shift);
@@ -664,11 +630,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                   padding: EdgeInsets.symmetric(vertical: 10),
                                   child: Divider(),
                                 ),
-                                _drawerSectionLabel('စနစ် ဆက်တင်'),
+                                _drawerSectionLabel(
+                                  isEnglish ? 'System Settings' : 'စနစ် ဆက်တင်',
+                                ),
                                 _drawerTile(
                                   key: const Key('drawer_switch_staff_pin'),
                                   icon: Icons.pin_outlined,
-                                  title: 'PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်',
+                                  title: isEnglish
+                                      ? 'Switch staff by PIN'
+                                      : 'PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်',
                                   onTap: () {
                                     Navigator.of(context).pop();
                                     showStaffPinSwitchDialog(context);
@@ -694,6 +664,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                     },
                                   ),
                                 _drawerTile(
+                                  key: const Key('drawer_language_toggle'),
+                                  icon: Icons.translate_rounded,
+                                  title: isEnglish
+                                      ? 'Language: English'
+                                      : 'ဘာသာစကား: မြန်မာ',
+                                  onTap: () => ref
+                                      .read(appLanguageProvider.notifier)
+                                      .toggle(),
+                                ),
+                                _drawerTile(
                                   key: const Key('drawer_backup_restore'),
                                   icon: Icons.backup_outlined,
                                   title: 'Backup / Restore',
@@ -704,7 +684,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                 ),
                                 _drawerTile(
                                   icon: Icons.print_outlined,
-                                  title: 'Printer နှင့် အခွန်',
+                                  title: isEnglish ? 'Printer & Tax' : 'Printer နှင့် အခွန်',
                                   onTap: () {
                                     Navigator.of(context).pop();
                                     _openPrinterSettings();
@@ -871,6 +851,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                             ),
                     ),
                 ],
+                const Padding(
+                  padding: EdgeInsets.only(right: 2),
+                  child: LanguageToggleButton(),
+                ),
                 PopupMenuButton<String>(
                   key: const Key('pos_account_menu'),
                   tooltip: 'ဆက်လက်လုပ်ဆောင်ရန်',
@@ -885,15 +869,11 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     } else if (value == 'credit_ledger') {
                       _selectTab(_PosTab.credit);
                     } else if (value == 'purchase_orders') {
-                      _selectTab(
-                        _PosTab.inventory,
-                        inventorySection: InventorySection.purchaseOrders,
-                      );
+                      _selectTab(_PosTab.purchaseOrders);
                     } else if (value == 'suppliers_ap') {
-                      _selectTab(
-                        _PosTab.inventory,
-                        inventorySection: InventorySection.suppliers,
-                      );
+                      _selectTab(_PosTab.suppliers);
+                    } else if (value == 'accounts_payable') {
+                      _selectTab(_PosTab.accountsPayable);
                     } else if (value == 'barcode_labels') {
                       showBarcodeLabelPrintDialog(context);
                     } else if (value == 'shift_drawer') {
@@ -971,7 +951,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.account_balance_wallet_outlined),
-                        title: Text('အကြွေးစာရင်း (Credit / Debt)'),
+                                                  title: Text('အကြွေးစာရင်း'),
                       ),
                     ),
                     if (session.role.canManageSuppliersAndPurchases) ...[
@@ -990,7 +970,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
                           dense: true,
                           contentPadding: EdgeInsets.zero,
                           leading: Icon(Icons.local_shipping_outlined),
-                          title: Text('Supplier & ပေးရန်ကျန် (AP)'),
+                          title: Text('Supplier များ'),
+                        ),
+                      ),
+                      const PopupMenuItem(
+                        value: 'accounts_payable',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.request_quote_outlined),
+                          title: Text('ပေးရန်ကျန်ငွေ (AP)'),
                         ),
                       ),
                       const PopupMenuItem(
@@ -1027,7 +1016,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.swap_horiz_outlined),
-                        title: Text('Cash In / Out (အသေးသုံး)'),
+                                                  title: Text('ငွေသွင်း / ငွေထုတ် (အသေးသုံး)'),
                       ),
                     ),
                     const PopupMenuItem(
@@ -1086,8 +1075,12 @@ class _PosScreenState extends ConsumerState<PosScreen>
                             ),
                     _PosTab.history => const SalesHistoryView(),
                     _PosTab.inventory => InventoryView(
-                      initialSection: _inventorySection,
+                      initialSection: InventorySection.stock,
+                      showSections: isTabletLandscape,
                     ),
+                    _PosTab.suppliers => const SuppliersScreen(),
+                    _PosTab.purchaseOrders => const PurchaseOrdersScreen(),
+                    _PosTab.accountsPayable => const AccountsPayableScreen(),
                     _PosTab.reports => const ReportsView(),
                     _PosTab.credit => const CreditLedgerPage(),
                     _PosTab.shift => const ShiftHubView(),
@@ -1099,6 +1092,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 ? _MobileCartBar(
                     key: const Key('mobile_cart_bar'),
                     onTapCart: _openMobileCartSheet,
+                    onChargePressed: () => _openCheckout(),
                   )
                 : null,
           ),
@@ -1211,6 +1205,7 @@ class _CatalogToolbar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final catalogState = ref.watch(catalogNotifierProvider);
     final catalogNotifier = ref.read(catalogNotifierProvider.notifier);
+    final language = ref.watch(appLanguageProvider);
 
     return Container(
       color: Colors.white,
@@ -1225,7 +1220,10 @@ class _CatalogToolbar extends ConsumerWidget {
                   controller: searchController,
                   onChanged: catalogNotifier.setSearchQuery,
                   decoration: InputDecoration(
-                    hintText: 'ပစ္စည်းအမည်၊ SKU သို့မဟုတ် ဘားကုဒ် ရှာဖွေပါ...',
+                    hintText: trFor(
+                      language,
+                      'ပစ္စည်းအမည်၊ SKU သို့မဟုတ် ဘားကုဒ် ရှာဖွေပါ...',
+                    ),
                     prefixIcon: const Icon(Icons.search),
                     suffixIcon: catalogState.searchQuery.isNotEmpty
                         ? IconButton(
@@ -1361,7 +1359,7 @@ class _ProductGrid extends ConsumerWidget {
         crossAxisCount: crossAxisCount,
         mainAxisSpacing: 12,
         crossAxisSpacing: 12,
-        childAspectRatio: availableWidth < 400 ? 0.92 : 1.05,
+        childAspectRatio: availableWidth < 400 ? 0.78 : 0.85,
       ),
       itemCount: groups.length,
       itemBuilder: (context, index) {
@@ -1414,11 +1412,7 @@ class _ProductGrid extends ConsumerWidget {
               ? null
               : () async {
                   if (!isMulti) {
-                    if (inCart) {
-                      cartNotifier.removeProduct(product);
-                    } else {
-                      onTapProduct(product);
-                    }
+                    onTapProduct(product);
                     return;
                   }
                   final selected = await showVariantPickerDialog(
@@ -1456,24 +1450,32 @@ class _ProductGrid extends ConsumerWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        if (product.photoBase64 != null)
-                          ProductPhoto(photoBase64: product.photoBase64, size: 36)
-                        else
-                        Container(
-                          width: 36,
-                          height: 36,
-                          decoration: BoxDecoration(
-                            color: visual.$1.withValues(alpha: 0.12),
-                            borderRadius: BorderRadius.circular(10),
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          Positioned.fill(
+                            child: product.photoBase64 != null
+                                ? ProductPhoto(
+                                    key: Key('product_photo_${product.sku}'),
+                                    photoBase64: product.photoBase64,
+                                    size: null,
+                                    radius: 12,
+                                  )
+                                : Container(
+                                    decoration: BoxDecoration(
+                                      color: visual.$1.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(12),
+                                    ),
+                                    child: Icon(
+                                      visual.$2,
+                                      color: visual.$1,
+                                      size: 34,
+                                    ),
+                                  ),
                           ),
-                          child: Icon(visual.$2, color: visual.$1, size: 20),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Align(
-                            alignment: Alignment.centerRight,
+                          Positioned(
+                            top: 6,
+                            right: 6,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
@@ -1481,10 +1483,10 @@ class _ProductGrid extends ConsumerWidget {
                               ),
                               decoration: BoxDecoration(
                                 color: isOutOfStock
-                                    ? PosColors.danger.withValues(alpha: 0.1)
+                                    ? PosColors.danger.withValues(alpha: 0.9)
                                     : isLowStock
-                                    ? PosColors.warning.withValues(alpha: 0.12)
-                                    : PosColors.surface,
+                                    ? PosColors.warning.withValues(alpha: 0.92)
+                                    : Colors.white.withValues(alpha: 0.92),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -1496,29 +1498,25 @@ class _ProductGrid extends ConsumerWidget {
                                 style: TextStyle(
                                   fontSize: 11,
                                   fontWeight: FontWeight.w600,
-                                  color: isOutOfStock
-                                      ? PosColors.danger
-                                      : isLowStock
-                                      ? PosColors.warning
+                                  color: isOutOfStock || isLowStock
+                                      ? Colors.white
                                       : PosColors.textSecondary,
                                 ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 10),
-                    Expanded(
-                      child: Text(
-                        group.displayName,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          fontSize: 13.5,
-                          fontWeight: FontWeight.w600,
-                          color: PosColors.textPrimary,
-                        ),
+                    const SizedBox(height: 8),
+                    Text(
+                      group.displayName,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: PosColors.textPrimary,
                       ),
                     ),
                     Text(
@@ -1619,9 +1617,14 @@ class _ProductGrid extends ConsumerWidget {
 }
 
 class _MobileCartBar extends ConsumerWidget {
-  const _MobileCartBar({super.key, required this.onTapCart});
+  const _MobileCartBar({
+    super.key,
+    required this.onTapCart,
+    required this.onChargePressed,
+  });
 
   final VoidCallback onTapCart;
+  final VoidCallback onChargePressed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1629,8 +1632,19 @@ class _MobileCartBar extends ConsumerWidget {
     final heldCount = ref.watch(
       cartNotifierProvider.select((s) => s.heldBills.length),
     );
+    final isEnglish = ref.watch(appLanguageProvider) == AppLanguage.en;
     final count = totals.totalUnitCount;
     final hasItems = count > 0;
+
+    final summaryText = hasItems
+        ? (isEnglish
+              ? '$count ${count == 1 ? 'item' : 'items'}${heldCount > 0 ? ' • Held $heldCount' : ''}'
+              : '$count ခု${heldCount > 0 ? ' • ဆိုင်း $heldCount' : ''}')
+        : (heldCount > 0
+              ? (isEnglish
+                    ? 'Held bills ($heldCount)'
+                    : 'ဆိုင်းထားသော ဘောင်ချာ ($heldCount)')
+              : 'ဈေးခြင်းတောင်း လွတ်နေသည်');
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
@@ -1647,57 +1661,103 @@ class _MobileCartBar extends ConsumerWidget {
       ),
       child: SafeArea(
         top: false,
-        child: FilledButton(
-          key: const Key('mobile_view_cart_button'),
-          onPressed: onTapCart,
-          style: FilledButton.styleFrom(
-            backgroundColor: hasItems
-                ? PosColors.primary
-                : const Color(0xFF334155),
-            elevation: 0,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-          ),
-          child: Row(
-            children: [
-              Container(
-                width: 30,
-                height: 30,
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.18),
-                  borderRadius: BorderRadius.circular(9),
+        child: Row(
+          children: [
+            Expanded(
+              child: FilledButton(
+                key: const Key('mobile_view_cart_button'),
+                onPressed: onTapCart,
+                style: FilledButton.styleFrom(
+                  backgroundColor: hasItems
+                      ? PosColors.primaryDark
+                      : const Color(0xFF334155),
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                  ),
                 ),
-                child: const Icon(Icons.shopping_cart_outlined, size: 18),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 30,
+                      height: 30,
+                      decoration: BoxDecoration(
+                        color: Colors.white.withValues(alpha: 0.18),
+                        borderRadius: BorderRadius.circular(9),
+                      ),
+                      child: const Icon(Icons.shopping_cart_outlined, size: 18),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: hasItems
+                          ? Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  summaryText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.white.withValues(alpha: 0.88),
+                                    height: 1.2,
+                                  ),
+                                ),
+                                Text(
+                                  formatMmk(totals.grandTotal),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.25,
+                                  ),
+                                ),
+                              ],
+                            )
+                          : Text(
+                              summaryText,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 13.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.keyboard_arrow_up, size: 18),
+                  ],
+                ),
               ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  hasItems
-                      ? '$count ခု${heldCount > 0 ? ' • ဆိုင်း $heldCount' : ''}'
-                      : (heldCount > 0
-                            ? 'ဆိုင်းထားသော ဘောင်ချာ ($heldCount)'
-                            : 'ဈေးခြင်းတောင်း လွတ်နေသည်'),
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
+            ),
+            if (hasItems) ...[
+              const SizedBox(width: 8),
+              FilledButton.icon(
+                key: const Key('mobile_quick_charge_button'),
+                onPressed: onChargePressed,
+                icon: const Icon(Icons.payments_outlined, size: 18),
+                label: const Text('ငွေရှင်းမည်'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: PosColors.primary,
+                  elevation: 0,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 14,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
                   ),
                 ),
               ),
-              const SizedBox(width: 8),
-              Text(
-                formatMmk(totals.grandTotal),
-                style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w800,
-                ),
-              ),
-              const SizedBox(width: 6),
-              const Icon(Icons.keyboard_arrow_up, size: 20),
             ],
-          ),
+          ],
         ),
       ),
     );

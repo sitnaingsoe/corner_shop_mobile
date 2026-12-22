@@ -31,6 +31,11 @@ abstract class CatalogRepository {
     required CreateProductInput input,
   });
 
+  Future<String> updateProduct({
+    required UserSession session,
+    required UpdateProductInput input,
+  });
+
   Future<void> addVariantToProduct({
     required UserSession session,
     required String baseProductId,

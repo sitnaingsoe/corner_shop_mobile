@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
+import '../l10n/app_language.dart';
 import '../providers/auth_provider.dart';
 import '../theme/pos_theme.dart';
+import '../widgets/language_toggle.dart';
 import '../widgets/pin_dialogs.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -141,7 +143,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             ),
                             IconButton(
                               key: const Key('toggle_server_settings'),
-                              tooltip: 'Server ချိန်ညှိရန်',
+                              tooltip: tr('Server ချိန်ညှိရန်'),
                               onPressed: () {
                                 setState(() {
                                   _showServerSettings = !_showServerSettings;
@@ -156,6 +158,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                                     : PosColors.textSecondary,
                               ),
                             ),
+                            const LanguageToggleButton(),
                           ],
                         ),
                         if (_showServerSettings) ...[
@@ -277,13 +280,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           keyboardType: TextInputType.emailAddress,
                           textInputAction: TextInputAction.next,
                           decoration: InputDecoration(
-                            labelText: 'အီးမေးလ်',
+                            labelText: tr('အီးမေးလ်'),
                             hintText: 'name@example.com',
                             prefixIcon: const Icon(Icons.email_outlined),
                           ),
                           validator: (value) {
                             if (value == null || value.trim().isEmpty) {
-                              return 'အီးမေးလ် ထည့်သွင်းပါ';
+                              return tr('အီးမေးလ် ထည့်သွင်းပါ');
                             }
                             return null;
                           },
@@ -296,7 +299,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           textInputAction: TextInputAction.done,
                           onFieldSubmitted: (_) => _submit(),
                           decoration: InputDecoration(
-                            labelText: 'စကားဝှက်',
+                            labelText: tr('စကားဝှက်'),
                             prefixIcon: const Icon(Icons.lock_outline),
                             suffixIcon: IconButton(
                               onPressed: () {
@@ -313,7 +316,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ),
                           validator: (value) {
                             if (value == null || value.isEmpty) {
-                              return 'စကားဝှက် ထည့်သွင်းပါ';
+                              return tr('စကားဝှက် ထည့်သွင်းပါ');
                             }
                             return null;
                           },

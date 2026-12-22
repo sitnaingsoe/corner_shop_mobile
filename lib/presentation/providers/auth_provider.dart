@@ -185,11 +185,10 @@ final authNotifierProvider = NotifierProvider<AuthNotifier, AuthState>(
 class AuthNotifier extends Notifier<AuthState> {
   /// The longest time POS may stay open without a server license check.
   ///
-  /// TODO(test): set to Duration(days: 1) again after the 3-minute test.
-  static const offlineGracePeriod = Duration(minutes: 3);
+  static const offlineGracePeriod = Duration(days: 7);
 
   /// How long the warning stays on screen before POS closes.
-  static const accessWarningDuration = Duration(seconds: 10);
+  static const accessWarningDuration = Duration(seconds: 60);
 
   Timer? _licenseTimer;
   bool _accountCheckInFlight = false;

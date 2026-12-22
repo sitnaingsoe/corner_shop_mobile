@@ -167,6 +167,7 @@ enum AuditActionType {
   cashIn('CASH_IN', 'အံဆွဲထဲ ငွေသွင်းခြင်း (Cash In)'),
   cashOut('CASH_OUT', 'အသေးသုံး ငွေထုတ်ခြင်း (Cash Out)'),
   stockAdjusted('STOCK_ADJUSTED', 'Stock ပြင်ဆင်/ပျက်စီးနှုတ်ခြင်း'),
+  productUpdated('PRODUCT_UPDATED', 'ပစ္စည်းအချက်အလက် ပြင်ဆင်ခြင်း'),
   creditRepayment('CREDIT_REPAYMENT', 'အကြွေးပြန်ဆပ်မှတ်တမ်း'),
   costProfitUnlocked(
     'COST_PROFIT_UNLOCKED',

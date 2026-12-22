@@ -132,3 +132,33 @@ class Product {
     );
   }
 }
+
+class UpdateProductInput {
+  const UpdateProductInput({
+    required this.productId,
+    required this.name,
+    required this.sku,
+    required this.baseUnitName,
+    required this.retailPrice,
+    this.wholesalePrice,
+    this.costPrice,
+    this.categoryId,
+    this.barcodes = const [],
+    this.lowStockThreshold = 10,
+    this.photoBase64,
+    this.updatePhoto = false,
+  });
+
+  final String productId;
+  final String name;
+  final String sku;
+  final String baseUnitName;
+  final int retailPrice;
+  final int? wholesalePrice;
+  final int? costPrice;
+  final String? categoryId;
+  final List<String> barcodes;
+  final double lowStockThreshold;
+  final String? photoBase64;
+  final bool updatePhoto;
+}

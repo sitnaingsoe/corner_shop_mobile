@@ -301,7 +301,70 @@ class InventoryNotifier extends Notifier<InventoryState> {
     }
   }
 
+  Future<String?> updateProduct(UpdateProductInput input) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return null;
+    try {
+      final changesSummary = await ref
+          .read(catalogRepositoryProvider)
+          .updateProduct(session: session, input: input);
+      await ref
+          .read(auditRepositoryProvider)
+          .recordAuditLog(
+            AuditLogEntry(
+              id: UuidGenerator.v7(),
+              action: AuditActionType.productUpdated,
+              actorUserId: session.userId,
+              actorName: session.fullName,
+              actorRole: session.role,
+              targetId: input.productId,
+              details: changesSummary,
+              createdAt: DateTime.now(),
+            ),
+          );
+      await refreshInventory();
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'ပစ္စည်းအချက်အလက် ပြင်ဆင်မှု မအောင်မြင်ပါ။';
+    }
+  }
+
+  Future<ProductLogBundle> fetchProductLog({
+    required String productId,
+    required String sku,
+  }) async {
+    final local = ref.read(posLocalDataSourceProvider);
+    final results = await Future.wait([
+      local.getStockMovementsForProduct(productId),
+      ref.read(auditRepositoryProvider).fetchAuditLogs(limit: 300),
+    ]);
+    final movements = results[0] as List<StockMovement>;
+    final allAudits = results[1] as List<AuditLogEntry>;
+    final skuLower = sku.trim().toLowerCase();
+    final productAudits = allAudits.where((entry) {
+      if (entry.targetId == productId) return true;
+      if (skuLower.isNotEmpty &&
+          entry.details.toLowerCase().contains(skuLower)) {
+        return true;
+      }
+      return false;
+    }).toList();
+    return ProductLogBundle(movements: movements, auditLogs: productAudits);
+  }
+
   void reset() {
     state = const InventoryState();
   }
+}
+
+class ProductLogBundle {
+  const ProductLogBundle({
+    this.movements = const [],
+    this.auditLogs = const [],
+  });
+
+  final List<StockMovement> movements;
+  final List<AuditLogEntry> auditLogs;
 }

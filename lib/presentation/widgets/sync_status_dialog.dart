@@ -1,7 +1,7 @@
 // ignore_for_file: unused_import
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/sale_entities.dart';

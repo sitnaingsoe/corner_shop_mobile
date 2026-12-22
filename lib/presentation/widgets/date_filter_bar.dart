@@ -1,4 +1,5 @@
-import 'package:material_ui/material_ui.dart';
+import '../l10n/app_language.dart';
+import '../l10n/ui.dart';
 
 import '../theme/pos_theme.dart';
 
@@ -110,12 +111,29 @@ class DateFilterBar extends StatelessWidget {
     required this.onChanged,
     this.allowAll = true,
     this.keyPrefix,
+    this.english,
   });
 
   final DateFilterSelection value;
   final ValueChanged<DateFilterSelection> onChanged;
   final bool allowAll;
   final String? keyPrefix;
+  final bool? english;
+
+  bool get _isEnglish =>
+      english ?? (appLanguageListenable.value == AppLanguage.en);
+
+  String _presetLabel(DateFilterPreset preset) {
+    if (!_isEnglish) return preset.label;
+    return switch (preset) {
+      DateFilterPreset.all => 'All',
+      DateFilterPreset.today => 'Today',
+      DateFilterPreset.yesterday => 'Yesterday',
+      DateFilterPreset.last7Days => '7 days',
+      DateFilterPreset.last30Days => '30 days',
+      DateFilterPreset.custom => 'Pick dates',
+    };
+  }
 
   Key? _keyFor(String suffix) =>
       keyPrefix == null ? null : Key('${keyPrefix}_$suffix');
@@ -137,9 +155,9 @@ class DateFilterBar extends StatelessWidget {
         now.day,
       ).add(const Duration(days: 1)),
       initialDateRange: currentRange,
-      helpText: 'ရက်အပိုင်းအခြား ရွေးချယ်ရန်',
-      saveText: 'ရွေးမည်',
-      cancelText: 'မလုပ်တော့ပါ',
+      helpText: _isEnglish ? 'Pick a date range' : 'ရက်အပိုင်းအခြား ရွေးချယ်ရန်',
+      saveText: _isEnglish ? 'Select' : 'ရွေးမည်',
+      cancelText: _isEnglish ? 'Cancel' : 'မလုပ်တော့ပါ',
     );
     if (picked != null) {
       onChanged(DateFilterSelection.custom(picked));
@@ -186,7 +204,7 @@ class DateFilterBar extends StatelessWidget {
           for (final item in presets) ...[
             ChoiceChip(
               key: _keyFor(item.suffix),
-              label: Text(item.preset.label),
+              label: Text(_presetLabel(item.preset)),
               selected: value.preset == item.preset,
               onSelected: (_) => onChanged(item.selection),
             ),
@@ -200,7 +218,9 @@ class DateFilterBar extends StatelessWidget {
               color: isCustom ? PosColors.primaryDark : PosColors.textSecondary,
             ),
             label: Text(
-              isCustom ? value.displayLabel() : DateFilterPreset.custom.label,
+              isCustom
+                  ? value.displayLabel()
+                  : _presetLabel(DateFilterPreset.custom),
             ),
             selected: isCustom,
             onSelected: (_) => _pickCustomRange(context),

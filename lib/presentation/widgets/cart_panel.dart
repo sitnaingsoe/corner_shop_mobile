@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/app_language.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/cart_entities.dart';
 import '../../domain/entities/pos_enums.dart';
@@ -110,10 +111,45 @@ class CartPanel extends ConsumerWidget {
     }
   }
 
+  Future<void> _confirmClearCart(
+    BuildContext context,
+    CartNotifier notifier,
+    int itemCount,
+    bool isEnglish,
+  ) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('ဈေးခြင်းတောင်း ရှင်းမလား?'),
+        content: Text(
+          isEnglish
+              ? 'Remove all $itemCount items from the current sale?'
+              : 'လက်ရှိအရောင်းထဲရှိ ပစ္စည်း $itemCount ခုလုံးကို ဖယ်ရှားမည်လား?',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('မလုပ်တော့ပါ'),
+          ),
+          FilledButton(
+            key: const Key('confirm_clear_cart_button'),
+            style: FilledButton.styleFrom(backgroundColor: PosColors.danger),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('ရှင်းမည်'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true) {
+      notifier.clearCart();
+    }
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final state = ref.watch(cartNotifierProvider);
     final notifier = ref.read(cartNotifierProvider.notifier);
+    final isEnglish = ref.watch(appLanguageProvider) == AppLanguage.en;
     final useLive = ref.watch(
       authNotifierProvider.select((s) => s.useLiveServer),
     );
@@ -150,7 +186,9 @@ class CartPanel extends ConsumerWidget {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        'လက်ရှိအရောင်း (${totals.totalUnitCount})',
+                        isEnglish
+                            ? 'Current Sale (${totals.totalUnitCount})'
+                            : 'လက်ရှိအရောင်း (${totals.totalUnitCount})',
                         overflow: TextOverflow.ellipsis,
                         style: const TextStyle(
                           fontSize: 16,
@@ -187,7 +225,11 @@ class CartPanel extends ConsumerWidget {
                             Icons.pause_presentation_outlined,
                             size: 16,
                           ),
-                          label: Text('ဆိုင်း (${state.heldBills.length})'),
+                          label: Text(
+                            isEnglish
+                                ? 'Held (${state.heldBills.length})'
+                                : 'ဆိုင်း (${state.heldBills.length})',
+                          ),
                           style: FilledButton.styleFrom(
                             visualDensity: VisualDensity.compact,
                             padding: const EdgeInsets.symmetric(
@@ -221,7 +263,12 @@ class CartPanel extends ConsumerWidget {
                       if (items.isNotEmpty)
                         TextButton.icon(
                           key: const Key('clear_cart_button'),
-                          onPressed: notifier.clearCart,
+                          onPressed: () => _confirmClearCart(
+                            context,
+                            notifier,
+                            totals.totalUnitCount,
+                            isEnglish,
+                          ),
                           icon: const Icon(Icons.clear_all, size: 16),
                           label: const Text('ရှင်းမည်'),
                           style: TextButton.styleFrom(
@@ -302,7 +349,7 @@ class CartPanel extends ConsumerWidget {
           Expanded(
             child: items.isEmpty
                 ? const Center(
-                    child: Padding(
+                    child: SingleChildScrollView(
                       padding: EdgeInsets.all(24),
                       child: Column(
                         mainAxisSize: MainAxisSize.min,

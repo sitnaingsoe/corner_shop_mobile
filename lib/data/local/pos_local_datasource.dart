@@ -129,8 +129,9 @@ class PosLocalDataSource {
       INSERT OR REPLACE INTO products (
         id, sku, name, category_id, base_unit_name, barcodes_json, units_json,
         stock_on_hand, cost_price, low_stock_threshold, track_inventory, visual_key,
+        photo_base64,
         variant_group_id, variant_group_name, variant_color, variant_size, variant_flavor
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ''',
       [
         p.id,
@@ -145,6 +146,7 @@ class PosLocalDataSource {
         p.lowStockThreshold,
         p.trackInventory ? 1 : 0,
         p.visualKey,
+        p.photoBase64,
         p.variant?.groupId,
         p.variant?.groupName,
         p.variant?.color,
@@ -276,13 +278,24 @@ class PosLocalDataSource {
   Future<void> _assertUniqueSkuAndBarcodeInTx({
     required String sku,
     required List<String> barcodes,
+    String? excludeProductId,
   }) async {
-    final dupSku = await _db
-        .customSelect(
-          'SELECT id FROM products WHERE LOWER(sku) = ?',
-          variables: [Variable.withString(sku.trim().toLowerCase())],
-        )
-        .get();
+    final dupSku = excludeProductId == null
+        ? await _db
+              .customSelect(
+                'SELECT id FROM products WHERE LOWER(sku) = ?',
+                variables: [Variable.withString(sku.trim().toLowerCase())],
+              )
+              .get()
+        : await _db
+              .customSelect(
+                'SELECT id FROM products WHERE LOWER(sku) = ? AND id != ?',
+                variables: [
+                  Variable.withString(sku.trim().toLowerCase()),
+                  Variable.withString(excludeProductId),
+                ],
+              )
+              .get();
     if (dupSku.isNotEmpty) {
       throw const PosException(
         'ဤ SKU ဖြင့် ပစ္စည်းရှိပြီးသား ဖြစ်နေပါသည်။',
@@ -292,6 +305,7 @@ class PosLocalDataSource {
 
     final existingProducts = await getProducts();
     final usedBarcodes = existingProducts
+        .where((p) => excludeProductId == null || p.id != excludeProductId)
         .expand((p) => p.barcodes)
         .map((b) => b.trim().toLowerCase())
         .where((b) => b.isNotEmpty)
@@ -367,6 +381,172 @@ class PosLocalDataSource {
       'UPDATE products SET photo_base64 = ? WHERE id = ?',
       [photoBase64, productId],
     );
+  }
+
+  Future<String> updateLocalProduct(UpdateProductInput input) async {
+    return _db.transaction(() async {
+      final existingList = await getProducts();
+      final existing = existingList.cast<Product?>().firstWhere(
+        (p) => p?.id == input.productId,
+        orElse: () => null,
+      );
+      if (existing == null) {
+        throw const PosException('ပစ္စည်း မတွေ့ပါ။');
+      }
+
+      final name = input.name.trim();
+      final sku = input.sku.trim();
+      final baseUnitName = input.baseUnitName.trim();
+      if (name.isEmpty) {
+        throw const PosException('ပစ္စည်းအမည် ထည့်သွင်းပါ။');
+      }
+      if (sku.isEmpty) {
+        throw const PosException('SKU ထည့်သွင်းပါ။');
+      }
+      if (baseUnitName.isEmpty) {
+        throw const PosException('ယူနစ်အမည် ထည့်သွင်းပါ။');
+      }
+      if (input.retailPrice < 0) {
+        throw const PosException('လက်လီဈေး မှန်ကန်စွာ ထည့်သွင်းပါ။');
+      }
+
+      final cleanBarcodes = input.barcodes
+          .map((b) => b.trim())
+          .where((b) => b.isNotEmpty)
+          .toSet()
+          .toList();
+      final barcodes = cleanBarcodes.isEmpty ? [sku] : cleanBarcodes;
+
+      await _assertUniqueSkuAndBarcodeInTx(
+        sku: sku,
+        barcodes: barcodes,
+        excludeProductId: input.productId,
+      );
+
+      final wholesalePrice = input.wholesalePrice ?? input.retailPrice;
+      final updatedUnits = existing.units.map((u) {
+        if (u.isBase) {
+          return {
+            'id': u.id,
+            'unitName': baseUnitName,
+            'conversionToBase': u.conversionToBase,
+            'isBase': true,
+            'retailPrice': input.retailPrice,
+            'wholesalePrice': wholesalePrice,
+          };
+        }
+        return {
+          'id': u.id,
+          'unitName': u.unitName,
+          'conversionToBase': u.conversionToBase,
+          'isBase': false,
+          'retailPrice': u.retailPrice,
+          'wholesalePrice': u.wholesalePrice,
+        };
+      }).toList();
+
+      final newCostPrice = input.costPrice ?? existing.costPrice;
+      final newPhoto = input.updatePhoto
+          ? input.photoBase64
+          : existing.photoBase64;
+
+      await _db.customStatement(
+        '''
+        UPDATE products
+        SET sku = ?, name = ?, category_id = ?, base_unit_name = ?,
+            barcodes_json = ?, units_json = ?, cost_price = ?,
+            low_stock_threshold = ?, photo_base64 = ?
+        WHERE id = ?
+        ''',
+        [
+          sku,
+          name,
+          input.categoryId,
+          baseUnitName,
+          jsonEncode(barcodes),
+          jsonEncode(updatedUnits),
+          newCostPrice,
+          input.lowStockThreshold,
+          newPhoto,
+          input.productId,
+        ],
+      );
+
+      final changes = <String>[];
+      if (existing.name != name) {
+        changes.add('အမည်: "${existing.name}" → "$name"');
+      }
+      if (existing.sku != sku) {
+        changes.add('SKU: ${existing.sku} → $sku');
+      }
+      if (existing.baseUnitName != baseUnitName) {
+        changes.add('ယူနစ်: ${existing.baseUnitName} → $baseUnitName');
+      }
+      if (existing.defaultUnit.retailPrice != input.retailPrice) {
+        changes.add(
+          'လက်လီဈေး: ${existing.defaultUnit.retailPrice} → ${input.retailPrice}',
+        );
+      }
+      if (existing.defaultUnit.wholesalePrice != wholesalePrice) {
+        changes.add(
+          'လက်ကားဈေး: ${existing.defaultUnit.wholesalePrice} → $wholesalePrice',
+        );
+      }
+      if (existing.costPrice != newCostPrice) {
+        changes.add('အရင်းဈေး: ${existing.costPrice} → $newCostPrice');
+      }
+      if (existing.lowStockThreshold != input.lowStockThreshold) {
+        changes.add(
+          'Low-stock: ${existing.lowStockThreshold} → ${input.lowStockThreshold}',
+        );
+      }
+      if (existing.barcodes.join(',') != barcodes.join(',')) {
+        changes.add('Barcode: ${barcodes.join(', ')}');
+      }
+      if (existing.categoryId != input.categoryId) {
+        changes.add('အမျိုးအစား ပြောင်းလဲသည်');
+      }
+      if (input.updatePhoto && existing.photoBase64 != newPhoto) {
+        changes.add(newPhoto == null ? 'ပုံ ဖယ်ရှားသည်' : 'ပုံ ပြင်ဆင်သည်');
+      }
+
+      if (changes.isEmpty) {
+        return '$name ($sku) အချက်အလက် ပြန်လည်သိမ်းဆည်းသည်';
+      }
+      return '$name ($sku) — ${changes.join(' | ')}';
+    });
+  }
+
+  Future<List<StockMovement>> getStockMovementsForProduct(
+    String productId, {
+    int limit = 200,
+  }) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT * FROM stock_movements WHERE product_id = ? ORDER BY created_at DESC LIMIT ?',
+          variables: [
+            Variable.withString(productId),
+            Variable.withInt(limit),
+          ],
+        )
+        .get();
+    return rows
+        .map(
+          (r) => StockMovement(
+            id: r.read<String>('id'),
+            productName: r.read<String>('product_name'),
+            sku: r.read<String>('sku'),
+            baseUnitName: r.read<String>('base_unit_name'),
+            movementType: r.read<String>('movement_type'),
+            qtyChange: r.read<double>('qty_change'),
+            balanceAfter: r.read<double>('balance_after'),
+            note: r.readNullable<String>('note'),
+            createdBy: r.read<String>('created_by'),
+            syncStatus: SyncStatus.fromApi(r.read<String>('sync_status')),
+            createdAt: DateTime.parse(r.read<String>('created_at')),
+          ),
+        )
+        .toList();
   }
 
   Future<void> createLocalProduct(CreateProductInput input) async {

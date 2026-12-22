@@ -1,7 +1,7 @@
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/barcode_label_entities.dart';
 import '../../domain/entities/printer_entities.dart';

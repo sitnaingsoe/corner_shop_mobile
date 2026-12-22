@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 /// Buffers rapid HID keyboard scanner input ending with Enter into barcode strings.
 class BarcodeInputBuffer {

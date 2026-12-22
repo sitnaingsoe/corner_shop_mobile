@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/inventory_entities.dart';
 import '../providers/auth_provider.dart';

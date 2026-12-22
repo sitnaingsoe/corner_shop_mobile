@@ -1,10 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/audit_entities.dart';
 import '../../domain/entities/inventory_entities.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/shift_entities.dart';
+import '../l10n/app_language.dart';
 import '../providers/auth_provider.dart';
 import '../providers/inventory_provider.dart';
 import '../providers/shift_provider.dart';
@@ -127,6 +128,7 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
     final isCashier = ref.watch(
       authNotifierProvider.select((s) => s.session?.role == UserRole.cashier),
     );
+    final isEnglish = ref.watch(appLanguageProvider) == AppLanguage.en;
     final effectiveSection = isCashier && _section == ReportSection.auditTrail
         ? ReportSection.salesEod
         : _section;
@@ -172,8 +174,10 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
                     avatar: const Icon(Icons.policy_outlined, size: 16),
                     label: Text(
                       auditLogs.isNotEmpty
-                          ? 'Audit Trail (${auditLogs.length})'
-                          : 'Audit Trail',
+                          ? (isEnglish
+                              ? 'Audit Trail (${auditLogs.length})'
+                              : 'လုပ်ဆောင်ချက် (${auditLogs.length})')
+                          : (isEnglish ? 'Audit Trail' : 'လုပ်ဆောင်ချက်'),
                     ),
                     selected: _section == ReportSection.auditTrail,
                     onSelected: (_) =>
@@ -225,6 +229,7 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
                 onDateFilterChanged: (f) =>
                     setState(() => _auditDateFilter = f),
                 onRefresh: _load,
+                isEnglish: isEnglish,
               ),
             },
           ),
@@ -499,7 +504,7 @@ class _ZReportsTab extends StatelessWidget {
         _TabHeader(
           icon: Icons.fact_check_outlined,
           title:
-              'ဆိုင်းပိတ် စာရင်းချုပ် မှတ်တမ်း / Z-Reports (${filteredShifts.length})',
+              'ဆိုင်းပိတ် စာရင်းချုပ် မှတ်တမ်း (${filteredShifts.length})',
           loading: loading,
           onRefresh: onRefresh,
         ),
@@ -529,7 +534,7 @@ class _ZReportsTab extends StatelessWidget {
   }
 }
 
-class _AuditTrailTab extends StatelessWidget {
+class _AuditTrailTab extends ConsumerWidget {
   const _AuditTrailTab({
     required this.loading,
     required this.auditLogs,
@@ -538,6 +543,7 @@ class _AuditTrailTab extends StatelessWidget {
     required this.onFilterChanged,
     required this.onDateFilterChanged,
     required this.onRefresh,
+    required this.isEnglish,
   });
 
   final bool loading;
@@ -547,6 +553,7 @@ class _AuditTrailTab extends StatelessWidget {
   final ValueChanged<_AuditFilter> onFilterChanged;
   final ValueChanged<DateFilterSelection> onDateFilterChanged;
   final VoidCallback onRefresh;
+  final bool isEnglish;
 
   bool _matchesFilter(AuditActionType action) {
     return switch (filter) {
@@ -563,6 +570,7 @@ class _AuditTrailTab extends StatelessWidget {
             action == AuditActionType.cashOut,
       _AuditFilter.stockAndCost =>
         action == AuditActionType.stockAdjusted ||
+            action == AuditActionType.productUpdated ||
             action == AuditActionType.purchaseOrderCreated ||
             action == AuditActionType.purchaseStockReceived ||
             action == AuditActionType.supplierPayment ||
@@ -574,7 +582,7 @@ class _AuditTrailTab extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final filtered = auditLogs
         .where(
           (e) => _matchesFilter(e.action) && dateFilter.matches(e.createdAt),
@@ -587,7 +595,9 @@ class _AuditTrailTab extends StatelessWidget {
       children: [
         _TabHeader(
           icon: Icons.policy_outlined,
-          title: 'Audit Trail / လုပ်ဆောင်ချက် မှတ်တမ်း (${filtered.length})',
+          title: isEnglish
+              ? 'Audit Trail (${filtered.length})'
+              : 'လုပ်ဆောင်ချက် မှတ်တမ်း (${filtered.length})',
           loading: loading,
           onRefresh: onRefresh,
         ),
@@ -606,7 +616,7 @@ class _AuditTrailTab extends StatelessWidget {
               (_AuditFilter.all, 'အားလုံး', 'audit_filter_all'),
               (
                 _AuditFilter.salesVoidRefund,
-                'Void / Refund / အကြွေး',
+                'ပယ်ဖျက်/ပြန်အမ်း နှင့် အကြွေး',
                 'audit_filter_sales',
               ),
               (
@@ -616,7 +626,7 @@ class _AuditTrailTab extends StatelessWidget {
               ),
               (
                 _AuditFilter.stockAndCost,
-                'Stock / ဝယ်ယူမှု',
+                'ဝယ်ယူမှု',
                 'audit_filter_stock',
               ),
               (_AuditFilter.staffPin, 'PIN ပြောင်း', 'audit_filter_staff'),

@@ -1,5 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/barcode_label_entities.dart';
 import '../../domain/entities/pos_enums.dart';
@@ -661,18 +661,44 @@ class _PurchaseOrderCard extends StatelessWidget {
   }
 }
 
+enum SuppliersSectionMode { combined, suppliersOnly, accountsPayableOnly }
+
 class SuppliersSection extends ConsumerStatefulWidget {
-  const SuppliersSection({super.key});
+  const SuppliersSection({
+    super.key,
+    this.mode = SuppliersSectionMode.combined,
+  });
+
+  final SuppliersSectionMode mode;
 
   @override
   ConsumerState<SuppliersSection> createState() => _SuppliersSectionState();
 }
 
 class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
-  int _tabIndex = 0;
+  late int _tabIndex;
   String _search = '';
   bool _payableOnly = false;
   DateFilterSelection _ledgerDateFilter = const DateFilterSelection.all();
+
+  bool get _isApOnly =>
+      widget.mode == SuppliersSectionMode.accountsPayableOnly;
+  bool get _isSuppliersOnly =>
+      widget.mode == SuppliersSectionMode.suppliersOnly;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabIndex = _isApOnly ? 1 : 0;
+  }
+
+  @override
+  void didUpdateWidget(covariant SuppliersSection oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.mode != oldWidget.mode) {
+      _tabIndex = _isApOnly ? 1 : 0;
+    }
+  }
 
   void _showToast(String msg, {bool isError = false}) {
     final messenger = ScaffoldMessenger.of(context);
@@ -741,10 +767,14 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
             children: [
               Row(
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'ပစ္စည်းပေးသွင်းသူများ & ပေးရန်ကျန်ငွေ (Accounts Payable)',
-                      style: TextStyle(
+                      _isApOnly
+                          ? 'ပေးရန်ကျန်ငွေ (Accounts Payable)'
+                          : _isSuppliersOnly
+                          ? 'ပစ္စည်းပေးသွင်းသူများ (Suppliers)'
+                          : 'ပစ္စည်းပေးသွင်းသူများ & ပေးရန်ကျန်ငွေ (Accounts Payable)',
+                      style: const TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w700,
                         color: PosColors.textPrimary,
@@ -783,36 +813,49 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                       : PosColors.success,
                 ),
               ),
-              const SizedBox(height: 10),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ChoiceChip(
-                      key: const Key('suppliers_tab_list'),
-                      avatar: const Icon(
-                        Icons.local_shipping_outlined,
-                        size: 16,
+              if (!_isSuppliersOnly && !_isApOnly) ...[
+                const SizedBox(height: 10),
+                SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Row(
+                    children: [
+                      ChoiceChip(
+                        key: const Key('suppliers_tab_list'),
+                        avatar: const Icon(
+                          Icons.local_shipping_outlined,
+                          size: 16,
+                        ),
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('Supplier စာရင်း'),
+                            Text(' (${state.suppliers.length})'),
+                          ],
+                        ),
+                        selected: _tabIndex == 0,
+                        onSelected: (_) => setState(() => _tabIndex = 0),
                       ),
-                      label: Text(
-                        'Supplier စာရင်း (${state.suppliers.length})',
+                      const SizedBox(width: 8),
+                      ChoiceChip(
+                        key: const Key('suppliers_tab_ledger'),
+                        avatar: const Icon(
+                          Icons.receipt_long_outlined,
+                          size: 16,
+                        ),
+                        label: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Text('AP ငွေစာရင်းမှတ်တမ်း'),
+                            Text(' (${state.supplierLedger.length})'),
+                          ],
+                        ),
+                        selected: _tabIndex == 1,
+                        onSelected: (_) => setState(() => _tabIndex = 1),
                       ),
-                      selected: _tabIndex == 0,
-                      onSelected: (_) => setState(() => _tabIndex = 0),
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      key: const Key('suppliers_tab_ledger'),
-                      avatar: const Icon(Icons.receipt_long_outlined, size: 16),
-                      label: Text(
-                        'AP ငွေစာရင်းမှတ်တမ်း (${state.supplierLedger.length})',
-                      ),
-                      selected: _tabIndex == 1,
-                      onSelected: (_) => setState(() => _tabIndex = 1),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
-              ),
+              ],
               const SizedBox(height: 10),
               Wrap(
                 spacing: 8,
@@ -1628,7 +1671,7 @@ class _CreatePurchaseOrderDialogState
                             child: TextField(
                               controller: _refController,
                               decoration: const InputDecoration(
-                                labelText: 'Ref / ပြေစာအမှတ်',
+                                labelText: 'ပြေစာအမှတ်',
                                 isDense: true,
                               ),
                             ),
@@ -2055,7 +2098,7 @@ class _ReceivePurchaseOrderDialogState
                           child: TextField(
                             controller: _refController,
                             decoration: const InputDecoration(
-                              labelText: 'Ref / ပြေစာအမှတ်',
+                              labelText: 'ပြေစာအမှတ်',
                               isDense: true,
                             ),
                           ),
@@ -2429,7 +2472,7 @@ class _RecordSupplierPaymentDialogState
               TextField(
                 controller: _refController,
                 decoration: const InputDecoration(
-                  labelText: 'Ref / ပြေစာအမှတ် (ထည့်လိုပါက)',
+                  labelText: 'ပြေစာအမှတ် (ထည့်လိုပါက)',
                 ),
               ),
               const SizedBox(height: 10),

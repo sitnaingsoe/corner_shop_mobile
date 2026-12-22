@@ -646,6 +646,8 @@ void main() {
       // Inventory tab: adjust stock & create product without SKU
       await tester.tap(find.byKey(const Key('nav_tab_inventory')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stock_actions_BEV-001')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('adjust_stock_BEV-001')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('confirm_adjust_button')));
@@ -1333,12 +1335,12 @@ void main() {
       );
       expect(find.byKey(const Key('reports_supplier_ap_button')), findsNothing);
       expect(find.textContaining('Stock နည်းနေသော ပစ္စည်းများ'), findsNothing);
-      expect(find.textContaining('Audit Trail / လုပ်ဆောင်ချက်'), findsNothing);
+      expect(find.textContaining('လုပ်ဆောင်ချက် မှတ်တမ်း'), findsNothing);
 
       await tester.tap(find.byKey(const Key('reports_section_audit')));
       await tester.pumpAndSettle();
       expect(
-        find.textContaining('Audit Trail / လုပ်ဆောင်ချက်'),
+        find.textContaining('လုပ်ဆောင်ချက် မှတ်တမ်း'),
         findsOneWidget,
       );
       expect(
@@ -1438,8 +1440,11 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        tester.widget<Text>(find.byKey(const Key('cart_grand_total'))).data,
-        '2,000 ကျပ်',
+        find.descendant(
+          of: find.byKey(const Key('cart_grand_total')),
+          matching: find.text('2,000 ကျပ်'),
+        ),
+        findsOneWidget,
       );
 
       // 2. Hold / Park the current bill so next customer can be served
@@ -1481,8 +1486,11 @@ void main() {
 
       expect(find.text('လက်ရှိအရောင်း (2)'), findsOneWidget);
       expect(
-        tester.widget<Text>(find.byKey(const Key('cart_grand_total'))).data,
-        '2,000 ကျပ်',
+        find.descendant(
+          of: find.byKey(const Key('cart_grand_total')),
+          matching: find.text('2,000 ကျပ်'),
+        ),
+        findsOneWidget,
       );
       // Allow toast SnackBar to auto-dismiss before tapping the bottom charge button
       await tester.pump(const Duration(seconds: 5));
@@ -2240,15 +2248,17 @@ void main() {
         find.byKey(const Key('inventory_low_stock_banner')),
         findsOneWidget,
       );
-      final snk4Btn = find.byKey(const Key('adjust_stock_SNK-004'));
+      final snk4ActionsBtn = find.byKey(const Key('stock_actions_SNK-004'));
       await tester.scrollUntilVisible(
-        snk4Btn,
+        snk4ActionsBtn,
         300,
         scrollable: find.byType(Scrollable).last,
       );
-      await tester.ensureVisible(snk4Btn);
+      await tester.ensureVisible(snk4ActionsBtn);
       await tester.pumpAndSettle();
-      await tester.tap(snk4Btn);
+      await tester.tap(snk4ActionsBtn);
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('adjust_stock_SNK-004')));
       await tester.pumpAndSettle();
 
       await tester.tap(find.byKey(const Key('adjust_type_DAMAGE')));
@@ -2270,7 +2280,7 @@ void main() {
       // 4. Switch to Damage / Movements history -> verify -15 ထုပ် entry
       await tester.tap(find.byKey(const Key('inv_filter_movements')));
       await tester.pumpAndSettle();
-      expect(find.text('ပျက်စီး (Damage)'), findsOneWidget);
+      expect(find.text('ပျက်စီး'), findsOneWidget);
       expect(find.text('-15 ထုပ်'), findsOneWidget);
     },
   );
@@ -3372,12 +3382,11 @@ void main() {
 
       expect(find.text('ပြန်အမ်းငွေ (ငွေသား)'), findsOneWidget);
       expect(
-        tester
-            .widget<Text>(
-              find.byKey(const Key('checkout_balance_or_change_value')),
-            )
-            .data,
-        '600 ကျပ်',
+        find.descendant(
+          of: find.byKey(const Key('checkout_balance_or_change_value')),
+          matching: find.text('600 ကျပ်'),
+        ),
+        findsOneWidget,
       );
       await tester.ensureVisible(
         find.byKey(const Key('confirm_payment_button')),

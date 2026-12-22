@@ -1,4 +1,4 @@
-import 'package:material_ui/material_ui.dart';
+import '../l10n/ui.dart';
 
 class PosColors {
   static const primary = Color(0xFF0F766E);
@@ -50,6 +50,7 @@ ThemeData buildPosTheme() {
     fontSize: 14,
     fontWeight: FontWeight.w600,
     letterSpacing: 0,
+    height: 1.35,
   );
 
   return ThemeData(

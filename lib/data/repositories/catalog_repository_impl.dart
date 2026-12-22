@@ -26,6 +26,22 @@ class CatalogRepositoryImpl implements CatalogRepository {
     }
     await _local.updateProductPhoto(productId, photoBase64);
   }
+
+  @override
+  Future<String> updateProduct({
+    required UserSession session,
+    required UpdateProductInput input,
+  }) async {
+    if (!session.role.canManageCatalogAndStock) {
+      throw const PosException('ပစ္စည်းအချက်အလက် ပြင်ဆင်ခွင့် မရှိပါ။');
+    }
+    if (input.costPrice != null && !session.role.canEditCostPrice) {
+      throw const PosException(
+        'အရင်းဈေး ပြင်ဆင်ရန် Manager/Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+      );
+    }
+    return _local.updateLocalProduct(input);
+  }
   CatalogRepositoryImpl({
     required SessionPreferences preferences,
     required PosLocalDataSource localDataSource,

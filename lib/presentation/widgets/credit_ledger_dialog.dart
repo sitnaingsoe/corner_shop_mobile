@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import '../l10n/app_language.dart';
+import '../l10n/ui.dart';
 
 import '../../domain/entities/credit_entities.dart';
 import '../../domain/entities/pos_enums.dart';
@@ -48,6 +49,8 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
   Widget build(BuildContext context) {
     final state = ref.watch(creditNotifierProvider);
     final notifier = ref.read(creditNotifierProvider.notifier);
+    final english = ref.watch(appLanguageProvider) == AppLanguage.en;
+    final s = _CreditStrings(english);
 
     final filteredCustomers = state.customers.where((c) {
       if (_indebtedOnly && c.creditBalance <= 0) return false;
@@ -69,67 +72,85 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
       children: [
         Container(
           color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              final titleRow = Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
-                    decoration: BoxDecoration(
-                      color: PosColors.primaryLight,
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: const Icon(
-                      Icons.account_balance_wallet_outlined,
-                      color: PosColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        const Text(
-                          'အကြွေးစာရင်း (Credit / Debt Tracking)',
-                          style: TextStyle(
+          padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  final titleRow = Row(
+                    children: [
+                      Container(
+                        padding: const EdgeInsets.all(9),
+                        decoration: BoxDecoration(
+                          color: PosColors.primaryLight,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Icon(
+                          Icons.account_balance_wallet_outlined,
+                          color: PosColors.primary,
+                          size: 22,
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Text(
+                          s.title,
+                          style: const TextStyle(
                             fontSize: 16,
                             fontWeight: FontWeight.w700,
                           ),
                         ),
-                        Text(
-                          'စုစုပေါင်း ရရန်ရှိငွေ: ${formatMmk(state.totalReceivable)} • ${state.indebtedCustomerCount} ဦး',
-                          style: const TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w600,
-                            color: PosColors.danger,
-                          ),
-                        ),
-                      ],
+                      ),
+                    ],
+                  );
+                  final addButton = FilledButton.tonalIcon(
+                    key: const Key('add_customer_button'),
+                    onPressed: _openAddCustomer,
+                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
+                    label: Text(s.addCustomer),
+                  );
+                  return Row(
+                    children: [
+                      Expanded(child: titleRow),
+                      const SizedBox(width: 8),
+                      addButton,
+                    ],
+                  );
+                },
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: _CreditStatTile(
+                      icon: Icons.payments_outlined,
+                      label: s.statReceivable,
+                      value: formatMmk(state.totalReceivable),
+                      color: PosColors.danger,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _CreditStatTile(
+                      icon: Icons.people_alt_outlined,
+                      label: s.statIndebted,
+                      value: s.count(state.indebtedCustomerCount),
+                      color: PosColors.warning,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _CreditStatTile(
+                      icon: Icons.group_outlined,
+                      label: s.statCustomers,
+                      value: s.count(state.customers.length),
+                      color: PosColors.primary,
                     ),
                   ),
                 ],
-              );
-              final addButton = FilledButton.tonalIcon(
-                key: const Key('add_customer_button'),
-                onPressed: _openAddCustomer,
-                icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
-                label: const Text('ဖောက်သည်အသစ်'),
-              );
-              if (constraints.maxWidth < 540) {
-                return Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [titleRow, const SizedBox(height: 8), addButton],
-                );
-              }
-              return Row(
-                children: [
-                  Expanded(child: titleRow),
-                  const SizedBox(width: 8),
-                  addButton,
-                ],
-              );
-            },
+              ),
+            ],
           ),
         ),
         const Divider(height: 1, color: PosColors.border),
@@ -145,16 +166,14 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                     children: [
                       ChoiceChip(
                         key: const Key('credit_tab_customers'),
-                        label: Text(
-                          'ဖောက်သည်စာရင်း (${state.customers.length})',
-                        ),
+                        label: Text(s.customersTab(state.customers.length)),
                         selected: _tabIndex == 0,
                         onSelected: (_) => setState(() => _tabIndex = 0),
                       ),
                       const SizedBox(width: 8),
                       ChoiceChip(
                         key: const Key('credit_tab_ledger'),
-                        label: Text('အကြွေးမှတ်တမ်း (${state.ledger.length})'),
+                        label: Text(s.ledgerTab(state.ledger.length)),
                         selected: _tabIndex == 1,
                         onSelected: (_) => setState(() => _tabIndex = 1),
                       ),
@@ -165,9 +184,9 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                 if (_tabIndex == 0) ...[
                   TextField(
                     onChanged: (v) => setState(() => _search = v),
-                    decoration: const InputDecoration(
-                      hintText: 'ဖောက်သည်အမည် သို့မဟုတ် ဖုန်းနံပါတ် ရှာပါ...',
-                      prefixIcon: Icon(Icons.search),
+                    decoration: InputDecoration(
+                      hintText: s.searchHint,
+                      prefixIcon: const Icon(Icons.search),
                       isDense: true,
                     ),
                   ),
@@ -176,7 +195,7 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                     alignment: Alignment.centerLeft,
                     child: FilterChip(
                       key: const Key('credit_filter_indebted'),
-                      label: const Text('အကြွေးကျန်သာ'),
+                      label: Text(s.filterIndebted),
                       selected: _indebtedOnly,
                       onSelected: (v) => setState(() => _indebtedOnly = v),
                     ),
@@ -184,10 +203,12 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                   const SizedBox(height: 10),
                   Expanded(
                     child: filteredCustomers.isEmpty
-                        ? const Center(
+                        ? Center(
                             child: Text(
-                              'ကိုက်ညီသော ဖောက်သည် မတွေ့ပါ။',
-                              style: TextStyle(color: PosColors.textSecondary),
+                              s.noMatchingCustomers,
+                              style: const TextStyle(
+                                color: PosColors.textSecondary,
+                              ),
                             ),
                           )
                         : ListView.separated(
@@ -196,84 +217,14 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                                 const SizedBox(height: 8),
                             itemBuilder: (context, index) {
                               final c = filteredCustomers[index];
-                              final hasDebt = c.creditBalance > 0;
-                              return Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: PosColors.surface,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(color: PosColors.border),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            c.name,
-                                            style: const TextStyle(
-                                              fontSize: 14.5,
-                                              fontWeight: FontWeight.w700,
-                                            ),
-                                          ),
-                                          Text(
-                                            '${c.phone ?? 'ဖုန်းမရှိ'} • Limit: ${c.creditLimit > 0 ? formatMmk(c.creditLimit) : 'ကန့်သတ်မထား'}',
-                                            style: const TextStyle(
-                                              fontSize: 11.5,
-                                              color: PosColors.textSecondary,
-                                            ),
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            hasDebt
-                                                ? 'အကြွေးကျန်: ${formatMmk(c.creditBalance)}'
-                                                : 'ကြွေးရှင်းပြီး (0 ကျပ်)',
-                                            style: TextStyle(
-                                              fontSize: 13,
-                                              fontWeight: FontWeight.w800,
-                                              color: hasDebt
-                                                  ? PosColors.danger
-                                                  : PosColors.success,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.end,
-                                      children: [
-                                        if (hasDebt)
-                                          FilledButton(
-                                            key: Key('repay_customer_${c.id}'),
-                                            onPressed: () => _openRepayment(c),
-                                            style: FilledButton.styleFrom(
-                                              backgroundColor:
-                                                  PosColors.primary,
-                                              visualDensity:
-                                                  VisualDensity.compact,
-                                            ),
-                                            child: const Text('အကြွေးဆပ်မည်'),
-                                          ),
-                                        TextButton(
-                                          key: Key('ledger_customer_${c.id}'),
-                                          onPressed: () {
-                                            notifier.filterByCustomer(c.id);
-                                            setState(() => _tabIndex = 1);
-                                          },
-                                          style: TextButton.styleFrom(
-                                            visualDensity:
-                                                VisualDensity.compact,
-                                          ),
-                                          child: const Text('မှတ်တမ်း'),
-                                        ),
-                                      ],
-                                    ),
-                                  ],
-                                ),
+                              return _CustomerCreditCard(
+                                customer: c,
+                                strings: s,
+                                onRepay: () => _openRepayment(c),
+                                onLedger: () {
+                                  notifier.filterByCustomer(c.id);
+                                  setState(() => _tabIndex = 1);
+                                },
                               );
                             },
                           ),
@@ -285,13 +236,16 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                       child: Align(
                         alignment: Alignment.centerLeft,
                         child: InputChip(
-                          label: Text('ဖောက်သည်: ${selectedCustomer.name}'),
+                          label: Text(
+                            s.selectedCustomer(selectedCustomer.name),
+                          ),
                           onDeleted: () => notifier.filterByCustomer(null),
                         ),
                       ),
                     ),
                   DateFilterBar(
                     keyPrefix: 'credit_ledger_date',
+                    english: english,
                     value: _ledgerDateFilter,
                     onChanged: (next) =>
                         setState(() => _ledgerDateFilter = next),
@@ -306,8 +260,8 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                         return Center(
                           child: Text(
                             _ledgerDateFilter.isActive
-                                ? 'ရွေးထားသော ရက်အတွင်း အကြွေးမှတ်တမ်း မရှိပါ။'
-                                : 'အကြွေး / ပြန်ဆပ်မှု မှတ်တမ်း မရှိသေးပါ။',
+                                ? s.noLedgerInRange
+                                : s.noLedger,
                             style: const TextStyle(
                               color: PosColors.textSecondary,
                             ),
@@ -317,8 +271,10 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                       return ListView.separated(
                         itemCount: filteredLedger.length,
                         separatorBuilder: (_, _) => const SizedBox(height: 8),
-                        itemBuilder: (context, index) =>
-                            _LedgerEntryTile(entry: filteredLedger[index]),
+                        itemBuilder: (context, index) => _LedgerEntryTile(
+                          entry: filteredLedger[index],
+                          strings: s,
+                        ),
                       );
                     }(),
                   ),
@@ -332,13 +288,370 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
   }
 }
 
-class _LedgerEntryTile extends StatelessWidget {
-  const _LedgerEntryTile({required this.entry});
+class _CreditStrings {
+  const _CreditStrings(this.en);
 
-  final CreditLedgerEntry entry;
+  final bool en;
+
+  String get title => en ? 'Credit' : 'အကြွေး';
+
+  String subtitle(String total, int count) => en
+      ? 'Total Receivable: $total • $count customers'
+      : 'စုစုပေါင်း ရရန်ရှိငွေ: $total • $count ဦး';
+
+  String count(int n) => en ? '$n' : '$n ဦး';
+
+  String get addCustomer => en ? 'New Customer' : 'ဖောက်သည်အသစ်';
+  String get statReceivable => en ? 'Receivable' : 'ရရန်ရှိငွေ';
+  String get statIndebted => en ? 'In Debt' : 'အကြွေးရှိသူ';
+  String get statCustomers => en ? 'Customers' : 'ဖောက်သည်စုစုပေါင်း';
+
+  String customersTab(int n) =>
+      en ? 'Customers ($n)' : 'ဖောက်သည်စာရင်း ($n)';
+
+  String ledgerTab(int n) =>
+      en ? 'Credit Ledger ($n)' : 'အကြွေးမှတ်တမ်း ($n)';
+
+  String get searchHint => en
+      ? 'Search customer name or phone...'
+      : 'ဖောက်သည်အမည် သို့မဟုတ် ဖုန်းနံပါတ် ရှာပါ...';
+
+  String get filterIndebted => en ? 'In debt only' : 'အကြွေးကျန်သာ';
+
+  String get noMatchingCustomers =>
+      en ? 'No matching customers.' : 'ကိုက်ညီသော ဖောက်သည် မတွေ့ပါ။';
+
+  String get noPhone => en ? 'No phone' : 'ဖုန်းမရှိ';
+  String get noLimit => en ? 'No limit' : 'ကန့်သတ်မထား';
+  String get outstanding => en ? 'Outstanding' : 'အကြွေးကျန်';
+  String get paid => en ? 'Paid' : 'ရှင်းပြီး';
+
+  String outstandingBalance(String amount) =>
+      en ? 'Outstanding: $amount' : 'အကြွေးကျန်: $amount';
+
+  String get paidZero => en ? 'Paid (0 MMK)' : 'ကြွေးရှင်းပြီး (0 ကျပ်)';
+  String get ledgerAction => en ? 'Ledger' : 'မှတ်တမ်း';
+  String get repayAction => en ? 'Repay' : 'အကြွေးဆပ်မည်';
+
+  String selectedCustomer(String name) =>
+      en ? 'Customer: $name' : 'ဖောက်သည်: $name';
+
+  String get noLedgerInRange => en
+      ? 'No credit records in the selected dates.'
+      : 'ရွေးထားသော ရက်အတွင်း အကြွေးမှတ်တမ်း မရှိပါ။';
+
+  String get noLedger => en
+      ? 'No credit / repayment records yet.'
+      : 'အကြွေး မှတ်တမ်း မရှိသေးပါ။';
+
+  String balanceAfter(String amount) =>
+      en ? 'Balance $amount' : 'ကျန် $amount';
+
+  String typeLabel(CreditTransactionType type) {
+    if (!en) return type.label;
+    return switch (type) {
+      CreditTransactionType.creditSale => 'Credit Sale',
+      CreditTransactionType.repayment => 'Repayment',
+      CreditTransactionType.voidReversal => 'Void / Refund',
+    };
+  }
+
+  String paymentLabel(PaymentMethod method) {
+    if (!en) return method.label;
+    return switch (method) {
+      PaymentMethod.cash => 'Cash',
+      PaymentMethod.mobileWallet => 'Mobile Wallet (KBZ/Wave)',
+      PaymentMethod.card => 'Card',
+      PaymentMethod.bankTransfer => 'Bank Transfer',
+      PaymentMethod.credit => 'Credit',
+    };
+  }
+}
+
+class _CreditStatTile extends StatelessWidget {
+  const _CreditStatTile({
+    required this.icon,
+    required this.label,
+    required this.value,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final String value;
+  final Color color;
 
   @override
   Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.07),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.18)),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 15, color: color),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: PosColors.textSecondary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w800,
+                color: color,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CustomerCreditCard extends StatelessWidget {
+  const _CustomerCreditCard({
+    required this.customer,
+    required this.strings,
+    required this.onRepay,
+    required this.onLedger,
+  });
+
+  final Customer customer;
+  final _CreditStrings strings;
+  final VoidCallback onRepay;
+  final VoidCallback onLedger;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = customer;
+    final s = strings;
+    final hasDebt = c.creditBalance > 0;
+    final accent = hasDebt ? PosColors.danger : PosColors.success;
+    final initial = c.name.trim().isEmpty
+        ? '?'
+        : c.name.trim().substring(0, 1).toUpperCase();
+    final ratio = c.creditLimit > 0
+        ? (c.creditBalance / c.creditLimit).clamp(0.0, 1.0)
+        : null;
+
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: hasDebt
+              ? PosColors.danger.withValues(alpha: 0.25)
+              : PosColors.border,
+        ),
+        boxShadow: PosShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  color: accent.withValues(alpha: 0.12),
+                  shape: BoxShape.circle,
+                ),
+                child: Text(
+                  initial,
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.w800,
+                    color: accent,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      c.name,
+                      style: const TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w700,
+                        color: PosColors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.phone_outlined,
+                          size: 12,
+                          color: PosColors.textMuted,
+                        ),
+                        const SizedBox(width: 3),
+                        Expanded(
+                          child: Text(
+                            '${c.phone ?? s.noPhone} • Limit: ${c.creditLimit > 0 ? formatMmk(c.creditLimit) : s.noLimit}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: PosColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(
+                    hasDebt ? formatMmk(c.creditBalance) : '0 ကျပ်',
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                    ),
+                  ),
+                  Text(
+                    hasDebt ? s.outstanding : s.paid,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w600,
+                      color: accent,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+            decoration: BoxDecoration(
+              color: accent.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Row(
+              children: [
+                Icon(
+                  hasDebt
+                      ? Icons.error_outline_rounded
+                      : Icons.check_circle_outline_rounded,
+                  size: 15,
+                  color: accent,
+                ),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    hasDebt
+                        ? s.outstandingBalance(formatMmk(c.creditBalance))
+                        : s.paidZero,
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+                ),
+                if (ratio != null)
+                  Text(
+                    '${(ratio * 100).round()}%',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: accent,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (ratio != null) ...[
+            const SizedBox(height: 6),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: LinearProgressIndicator(
+                value: ratio,
+                minHeight: 5,
+                backgroundColor: PosColors.border,
+                color: ratio >= 0.8 ? PosColors.danger : PosColors.primary,
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.end,
+            children: [
+              TextButton(
+                key: Key('ledger_customer_${c.id}'),
+                onPressed: onLedger,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: Text(s.ledgerAction),
+              ),
+              if (hasDebt) ...[
+                const SizedBox(width: 4),
+                FilledButton.icon(
+                  key: Key('repay_customer_${c.id}'),
+                  onPressed: onRepay,
+                  style: FilledButton.styleFrom(
+                    backgroundColor: PosColors.primary,
+                    visualDensity: VisualDensity.compact,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 8,
+                    ),
+                  ),
+                  icon: const Icon(Icons.payments_outlined, size: 15),
+                  label: Text(s.repayAction),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LedgerEntryTile extends StatelessWidget {
+  const _LedgerEntryTile({required this.entry, required this.strings});
+
+  final CreditLedgerEntry entry;
+  final _CreditStrings strings;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = strings;
     final isIncrease = entry.increasesDebt;
     final color = isIncrease ? PosColors.danger : PosColors.success;
     final sign = isIncrease ? '+' : '-';
@@ -346,25 +659,27 @@ class _LedgerEntryTile extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: PosColors.surface,
-        borderRadius: BorderRadius.circular(12),
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: PosColors.border),
+        boxShadow: PosShadows.card,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            width: 36,
+            height: 36,
             decoration: BoxDecoration(
               color: color.withValues(alpha: 0.12),
-              borderRadius: BorderRadius.circular(6),
+              shape: BoxShape.circle,
             ),
-            child: Text(
-              entry.type.label,
-              style: TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w700,
-                color: color,
-              ),
+            child: Icon(
+              isIncrease
+                  ? Icons.arrow_upward_rounded
+                  : Icons.arrow_downward_rounded,
+              size: 18,
+              color: color,
             ),
           ),
           const SizedBox(width: 10),
@@ -372,17 +687,46 @@ class _LedgerEntryTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  entry.customerName,
-                  style: const TextStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        entry.customerName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: PosColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: color.withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        s.typeLabel(entry.type),
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                          color: color,
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
+                const SizedBox(height: 3),
                 Text(
                   '${formatDateTime(entry.createdAt)} • ${entry.actorName}'
                   '${entry.invoiceNumber != null ? ' • ${entry.invoiceNumber}' : ''}'
-                  '${entry.paymentMethod != null ? ' • ${entry.paymentMethod!.label}' : ''}'
+                  '${entry.paymentMethod != null ? ' • ${s.paymentLabel(entry.paymentMethod!)}' : ''}'
                   '${entry.referenceNo != null ? ' (${entry.referenceNo})' : ''}'
                   '${entry.note != null ? ' • ${entry.note}' : ''}',
                   style: const TextStyle(
@@ -406,7 +750,7 @@ class _LedgerEntryTile extends StatelessWidget {
                 ),
               ),
               Text(
-                'ကျန် ${formatMmk(entry.balanceAfter)}',
+                s.balanceAfter(formatMmk(entry.balanceAfter)),
                 style: const TextStyle(
                   fontSize: 11.5,
                   color: PosColors.textSecondary,
