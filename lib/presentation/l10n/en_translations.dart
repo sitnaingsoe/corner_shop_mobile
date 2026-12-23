@@ -242,4 +242,22 @@ const Map<String, String> enTranslations = {
   'ဘားကုဒ်များကို ဆက်တိုက်ချိန်ရွယ်ဖတ်နိုင်ပါသည်။':
       'Point at barcodes continuously to add multiple items.',
   'ဥပမာ - 1001 သို့မဟုတ် BEV-001': 'e.g. 1001 or BEV-001',
+
+  // Compact navigation rail & unified menus
+  'Menu အကျယ်ချဲ့ရန်': 'Expand menu',
+  'Menu ခေါက်သိမ်းရန်': 'Collapse menu',
+  'အရောင်း': 'POS',
+  'ပြေစာ': 'Receipts',
+  'ဆိုင်း': 'Shift',
+  'PO အဝယ်': 'PO',
+  'ပေးရန် (AP)': 'AP',
+  'စတစ်ကာ': 'Labels',
+  'အသေးသုံး': 'Cash In/Out',
+  'PIN ပြောင်း': 'Staff PIN',
+  'ထွက်မည်': 'Logout',
+  'ငွေသွင်း / ငွေထုတ် (အသေးသုံး)': 'Cash In / Out (Petty cash)',
+  'Barcode စတစ်ကာ ထုတ်ရန်': 'Print barcode labels',
+  'PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်': 'Switch staff by PIN',
+  'Printer နှင့် အခွန်': 'Printer & Tax',
+  'အကောင့်မှ ထွက်မည်': 'Sign out',
 };

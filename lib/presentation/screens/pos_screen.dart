@@ -4,6 +4,7 @@ import '../l10n/ui.dart';
 import '../widgets/language_toggle.dart';
 
 import '../../data/local/app_database.dart';
+import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/product_entities.dart';
 import '../providers/auth_provider.dart';
 import '../providers/cart_provider.dart';
@@ -40,18 +41,23 @@ import 'sales_history_screen.dart';
 import 'suppliers_screen.dart';
 
 enum _PosTab {
-  register('POS အရောင်း', Icons.point_of_sale_outlined),
-  history('ပြေစာမှတ်တမ်း', Icons.receipt_long_outlined),
-  inventory('ပစ္စည်း', Icons.inventory_2_outlined),
-  suppliers('Supplier များ', Icons.local_shipping_outlined),
-  purchaseOrders('အဝယ်အော်ဒါ (PO)', Icons.shopping_cart_checkout),
-  accountsPayable('ပေးရန်ကျန်ငွေ (AP)', Icons.request_quote_outlined),
-  reports('အစီရင်ခံစာ', Icons.analytics_outlined),
-  credit('အကြွေးစာရင်း', Icons.account_balance_wallet_outlined),
-  shift('ဆိုင်းနှင့် ငွေသားအံဆွဲ', Icons.savings_outlined);
+  register('POS အရောင်း', 'အရောင်း', Icons.point_of_sale_outlined),
+  history('ပြေစာမှတ်တမ်း', 'ပြေစာ', Icons.receipt_long_outlined),
+  inventory('ပစ္စည်း', 'ပစ္စည်း', Icons.inventory_2_outlined),
+  suppliers('Supplier များ', 'Supplier', Icons.local_shipping_outlined),
+  purchaseOrders('အဝယ်အော်ဒါ (PO)', 'PO အဝယ်', Icons.shopping_cart_checkout),
+  accountsPayable(
+    'ပေးရန်ကျန်ငွေ (AP)',
+    'ပေးရန် (AP)',
+    Icons.request_quote_outlined,
+  ),
+  reports('အစီရင်ခံစာ', 'အစီရင်ခံစာ', Icons.analytics_outlined),
+  credit('အကြွေးစာရင်း', 'အကြွေး', Icons.account_balance_wallet_outlined),
+  shift('ဆိုင်းနှင့် ငွေသားအံဆွဲ', 'ဆိုင်း', Icons.savings_outlined);
 
-  const _PosTab(this.label, this.icon);
+  const _PosTab(this.label, this.compactLabel, this.icon);
   final String label;
+  final String compactLabel;
   final IconData icon;
 }
 
@@ -66,6 +72,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     with WidgetsBindingObserver {
   final _searchController = TextEditingController();
   _PosTab _activeTab = _PosTab.register;
+  bool _tabletRailExpanded = false;
 
   @override
   void initState() {
@@ -309,19 +316,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
-  Widget _drawerTabTile(_PosTab tab) {
-    return _drawerTile(
-      key: Key('drawer_tab_${tab.name}'),
-      icon: tab.icon,
-      title: tab.label,
-      selected: _activeTab == tab,
-      onTap: () {
-        Navigator.of(context).pop();
-        _selectTab(tab);
-      },
-    );
-  }
-
   Widget _drawerSectionLabel(String text) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
@@ -336,15 +330,83 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
-  Widget _drawerTile({
-    Key? key,
+  Widget _navEntry({
+    required Key key,
+    required bool isDrawer,
+    required bool expanded,
     required IconData icon,
     required String title,
+    required String compactTitle,
     required VoidCallback onTap,
     bool selected = false,
     Color? iconColor,
     Color? titleColor,
+    Widget? badgeIcon,
   }) {
+    final effectiveAction = isDrawer
+        ? () {
+            Navigator.of(context).pop();
+            onTap();
+          }
+        : onTap;
+
+    final resolvedIconColor = selected
+        ? PosColors.primary
+        : (iconColor ?? PosColors.textSecondary);
+
+    final Widget iconWidget =
+        badgeIcon ??
+        Icon(icon, size: expanded ? 20 : 19, color: resolvedIconColor);
+
+    if (!expanded) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+        child: Tooltip(
+          message: tr(title),
+          child: InkWell(
+            key: key,
+            borderRadius: BorderRadius.circular(12),
+            onTap: effectiveAction,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 4),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 46,
+                    height: 26,
+                    decoration: BoxDecoration(
+                      color: selected
+                          ? PosColors.primary.withValues(alpha: 0.14)
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                    alignment: Alignment.center,
+                    child: iconWidget,
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    compactTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      height: 1.15,
+                      fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                      color: selected
+                          ? PosColors.primaryDark
+                          : (titleColor ?? PosColors.textSecondary),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 2),
       child: ListTile(
@@ -364,20 +426,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 : PosColors.surfaceMuted,
             borderRadius: BorderRadius.circular(10),
           ),
-          child: Icon(
-            icon,
-            size: 20,
-            color: selected
-                ? PosColors.primary
-                : (iconColor ?? PosColors.textSecondary),
-          ),
+          alignment: Alignment.center,
+          child: iconWidget,
         ),
         title: Text(
           title,
           maxLines: 2,
           overflow: TextOverflow.ellipsis,
           style: TextStyle(
-            fontSize: 14,
+            fontSize: 13.5,
             height: 1.3,
             fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
             color: selected
@@ -385,9 +442,253 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 : (titleColor ?? PosColors.textPrimary),
           ),
         ),
-        onTap: onTap,
+        onTap: effectiveAction,
       ),
     );
+  }
+
+  List<Widget> _buildUnifiedMenuItems({
+    required bool isDrawer,
+    required bool expanded,
+    required bool isEnglish,
+    required bool canManagePurchases,
+    required bool hasOpenShift,
+    required int lowStockCount,
+    required ({int receivable, int indebted}) creditSummary,
+    required bool showSync,
+    required ({
+      int pendingSyncCount,
+      int needsAttentionCount,
+      SyncHealthStatus overallStatus,
+      int receiptCount,
+    })
+    salesSummary,
+    required VoidCallback onLogout,
+  }) {
+    Key tabKey(_PosTab tab) =>
+        Key(isDrawer ? 'drawer_tab_${tab.name}' : 'nav_tab_${tab.name}');
+
+    Widget tabItem(_PosTab tab, {Widget? badgeIcon}) {
+      return _navEntry(
+        key: tabKey(tab),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: tab.icon,
+        badgeIcon: badgeIcon,
+        title: tab.label,
+        compactTitle: tab.compactLabel,
+        selected: _activeTab == tab,
+        onTap: () => _selectTab(tab),
+      );
+    }
+
+    Widget divider() => Padding(
+      padding: EdgeInsets.symmetric(
+        vertical: expanded ? 8 : 4,
+        horizontal: expanded ? 0 : 12,
+      ),
+      child: const Divider(),
+    );
+
+    final creditSelected = _activeTab == _PosTab.credit;
+    final shiftSelected = _activeTab == _PosTab.shift;
+    final inventorySelected = _activeTab == _PosTab.inventory;
+
+    return [
+      if (expanded)
+        _drawerSectionLabel(
+          isEnglish ? 'Sales & Services' : 'အရောင်းနှင့် ဝန်ဆောင်မှု',
+        ),
+      tabItem(_PosTab.register),
+      tabItem(_PosTab.history),
+      _navEntry(
+        key: Key(isDrawer ? 'drawer_credit_ledger' : 'credit_ledger_button'),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: Icons.account_balance_wallet_outlined,
+        iconColor: PosColors.primary,
+        selected: creditSelected,
+        badgeIcon: Badge(
+          isLabelVisible: creditSummary.indebted > 0,
+          backgroundColor: PosColors.danger,
+          label: Text('${creditSummary.indebted}'),
+          child: Icon(
+            Icons.account_balance_wallet_outlined,
+            size: expanded ? 20 : 19,
+            color: creditSelected ? PosColors.primary : PosColors.textSecondary,
+          ),
+        ),
+        title: creditSummary.indebted > 0
+            ? (isEnglish
+                  ? 'Credit Ledger (${formatMmk(creditSummary.receivable)})'
+                  : 'အကြွေးစာရင်း (${formatMmk(creditSummary.receivable)})')
+            : (isEnglish ? 'Credit Ledger' : 'အကြွေးစာရင်း'),
+        compactTitle: _PosTab.credit.compactLabel,
+        onTap: () => _selectTab(_PosTab.credit),
+      ),
+      divider(),
+      if (expanded)
+        _drawerSectionLabel(
+          isEnglish ? 'Finance & Reports' : 'ငွေစာရင်းနှင့် အစီရင်ခံစာ',
+        ),
+      _navEntry(
+        key: Key(isDrawer ? 'drawer_shift_drawer' : 'nav_tab_shift'),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: hasOpenShift ? Icons.lock_open_outlined : Icons.savings_outlined,
+        iconColor: hasOpenShift ? PosColors.success : PosColors.warning,
+        selected: shiftSelected,
+        badgeIcon: Badge(
+          smallSize: 8,
+          backgroundColor: hasOpenShift ? PosColors.success : PosColors.warning,
+          child: Icon(
+            hasOpenShift ? Icons.lock_open_outlined : Icons.savings_outlined,
+            size: expanded ? 20 : 19,
+            color: shiftSelected
+                ? PosColors.primary
+                : (hasOpenShift ? PosColors.success : PosColors.warning),
+          ),
+        ),
+        title: hasOpenShift
+            ? (isEnglish
+                  ? 'Shift & Cash Drawer (Open)'
+                  : 'ဆိုင်းနှင့် ငွေသားအံဆွဲ (ဖွင့်ထား)')
+            : (isEnglish
+                  ? 'Open Shift (Opening Cash)'
+                  : 'ဆိုင်ဖွင့်ရန် (Opening Cash)'),
+        compactTitle: _PosTab.shift.compactLabel,
+        onTap: () => _selectTab(_PosTab.shift),
+      ),
+      tabItem(_PosTab.reports),
+      _navEntry(
+        key: Key(isDrawer ? 'drawer_cash_in_out' : 'nav_action_cash_in_out'),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: Icons.swap_horiz_outlined,
+        title: 'ငွေသွင်း / ငွေထုတ် (အသေးသုံး)',
+        compactTitle: 'အသေးသုံး',
+        onTap: () {
+          if (hasOpenShift) {
+            showCashMovementDialog(context);
+          } else {
+            _selectTab(_PosTab.shift);
+          }
+        },
+      ),
+      divider(),
+      if (expanded)
+        _drawerSectionLabel(
+          isEnglish ? 'Inventory Management' : 'ကုန်ပစ္စည်း စီမံခန့်ခွဲမှု',
+        ),
+      tabItem(
+        _PosTab.inventory,
+        badgeIcon: lowStockCount > 0
+            ? Badge(
+                backgroundColor: PosColors.warning,
+                label: Text('$lowStockCount'),
+                child: Icon(
+                  _PosTab.inventory.icon,
+                  size: expanded ? 20 : 19,
+                  color: inventorySelected
+                      ? PosColors.primary
+                      : PosColors.textSecondary,
+                ),
+              )
+            : null,
+      ),
+      if (canManagePurchases) ...[
+        tabItem(_PosTab.purchaseOrders),
+        tabItem(_PosTab.suppliers),
+        tabItem(_PosTab.accountsPayable),
+        _navEntry(
+          key: Key(
+            isDrawer ? 'drawer_barcode_labels' : 'nav_action_barcode_labels',
+          ),
+          isDrawer: isDrawer,
+          expanded: expanded,
+          icon: Icons.qr_code_2,
+          title: 'Barcode စတစ်ကာ ထုတ်ရန်',
+          compactTitle: 'စတစ်ကာ',
+          onTap: () => showBarcodeLabelPrintDialog(context),
+        ),
+      ],
+      divider(),
+      if (expanded)
+        _drawerSectionLabel(isEnglish ? 'System Settings' : 'စနစ် ဆက်တင်'),
+      _navEntry(
+        key: Key(
+          isDrawer ? 'drawer_switch_staff_pin' : 'nav_action_switch_staff_pin',
+        ),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: Icons.pin_outlined,
+        title: isEnglish
+            ? 'Switch staff by PIN'
+            : 'PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်',
+        compactTitle: 'PIN ပြောင်း',
+        onTap: () => showStaffPinSwitchDialog(context),
+      ),
+      if (showSync)
+        _navEntry(
+          key: Key(isDrawer ? 'drawer_sync_status' : 'nav_action_sync_status'),
+          isDrawer: isDrawer,
+          expanded: expanded,
+          icon: salesSummary.needsAttentionCount > 0
+              ? Icons.error_outline
+              : salesSummary.pendingSyncCount > 0
+              ? Icons.cloud_upload_outlined
+              : Icons.cloud_done_outlined,
+          iconColor: syncHealthColor(salesSummary.overallStatus),
+          title:
+              'Sync: ${salesSummary.overallStatus.label}'
+              '${salesSummary.pendingSyncCount > 0 ? ' (${salesSummary.pendingSyncCount})' : ''}',
+          compactTitle: 'Sync',
+          onTap: () => showSyncStatusDialog(context),
+        ),
+      _navEntry(
+        key: Key(
+          isDrawer ? 'drawer_backup_restore' : 'nav_action_backup_restore',
+        ),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: Icons.backup_outlined,
+        title: 'Backup / Restore',
+        compactTitle: 'Backup',
+        onTap: () => showBackupRestoreDialog(context),
+      ),
+      _navEntry(
+        key: Key(isDrawer ? 'drawer_printer_tax' : 'nav_action_printer_tax'),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: Icons.print_outlined,
+        title: isEnglish ? 'Printer & Tax' : 'Printer နှင့် အခွန်',
+        compactTitle: 'Printer',
+        onTap: _openPrinterSettings,
+      ),
+      _navEntry(
+        key: Key(
+          isDrawer ? 'drawer_language_toggle' : 'nav_action_language_toggle',
+        ),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: Icons.translate_rounded,
+        title: isEnglish ? 'Language: English' : 'ဘာသာစကား: မြန်မာ',
+        compactTitle: isEnglish ? 'EN' : 'မြန်မာ',
+        onTap: () => ref.read(appLanguageProvider.notifier).toggle(),
+      ),
+      divider(),
+      _navEntry(
+        key: Key(isDrawer ? 'drawer_logout' : 'nav_action_logout'),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: Icons.logout,
+        iconColor: PosColors.danger,
+        titleColor: PosColors.danger,
+        title: 'အကောင့်မှ ထွက်မည်',
+        compactTitle: 'ထွက်မည်',
+        onTap: onLogout,
+      ),
+    ];
   }
 
   void _selectTab(_PosTab tab) {
@@ -438,10 +739,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
             constraints.maxWidth >= 840 ||
             (constraints.maxWidth >= 720 &&
                 orientation == Orientation.landscape);
-        final isCompactLandscape =
-            isTabletLandscape && constraints.maxWidth < 1000;
         final showRegisterCartBar =
             !isTabletLandscape && _activeTab == _PosTab.register;
+        final canManagePurchases =
+            session.role.canManageSuppliersAndPurchases;
 
         return HidBarcodeListener(
           enabled: _activeTab == _PosTab.register,
@@ -450,6 +751,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
             drawer: isTabletLandscape
                 ? null
                 : Drawer(
+                    key: const Key('phone_navigation_drawer'),
                     width: 304,
                     shape: const RoundedRectangleBorder(
                       borderRadius: BorderRadius.horizontal(
@@ -573,148 +875,18 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                 12,
                                 16,
                               ),
-                              children: [
-                                _drawerSectionLabel(
-                                  isEnglish ? 'Sales & Services' : 'အရောင်းနှင့် ဝန်ဆောင်မှု',
-                                ),
-                                _drawerTabTile(_PosTab.register),
-                                _drawerTabTile(_PosTab.history),
-                                _drawerTile(
-                                  key: const Key('drawer_credit_ledger'),
-                                  icon: Icons.account_balance_wallet_outlined,
-                                  iconColor: PosColors.primary,
-                                  title: creditSummary.indebted > 0
-                                      ? (isEnglish
-                                            ? 'Credit Ledger (${formatMmk(creditSummary.receivable)})'
-                                            : 'အကြွေးစာရင်း (${formatMmk(creditSummary.receivable)})')
-                                      : (isEnglish ? 'Credit Ledger' : 'အကြွေးစာရင်း'),
-                                  onTap: () {
-                                    Navigator.of(context).pop();
-                                    _selectTab(_PosTab.credit);
-                                  },
-                                ),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 10),
-                                  child: Divider(),
-                                ),
-                                _drawerSectionLabel(
-                                  isEnglish
-                                      ? 'Inventory Management'
-                                      : 'ကုန်ပစ္စည်း စီမံခန့်ခွဲမှု',
-                                ),
-                                _drawerTabTile(_PosTab.inventory),
-                                _drawerTabTile(_PosTab.purchaseOrders),
-                                _drawerTabTile(_PosTab.suppliers),
-                                _drawerTabTile(_PosTab.accountsPayable),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 10),
-                                  child: Divider(),
-                                ),
-                                _drawerSectionLabel(
-                                  isEnglish
-                                      ? 'Finance & Reports'
-                                      : 'ငွေစာရင်းနှင့် အစီရင်ခံစာ',
-                                ),
-                                _drawerTile(
-                                  key: const Key('drawer_shift_drawer'),
-                                  icon: hasOpenShift
-                                      ? Icons.lock_open_outlined
-                                      : Icons.point_of_sale_outlined,
-                                  iconColor: hasOpenShift
-                                      ? PosColors.success
-                                      : PosColors.warning,
-                                  title: hasOpenShift
-                                      ? (isEnglish
-                                            ? 'Shift & Cash Drawer (Open)'
-                                            : 'ဆိုင်းနှင့် ငွေသားအံဆွဲ (ဖွင့်ထား)')
-                                      : (isEnglish
-                                            ? 'Open Shift (Opening Cash)'
-                                            : 'ဆိုင်ဖွင့်ရန် (Opening Cash)'),
-                                  onTap: () {
-                                    Navigator.of(context).pop();
-                                    _selectTab(_PosTab.shift);
-                                  },
-                                ),
-                                _drawerTabTile(_PosTab.reports),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 10),
-                                  child: Divider(),
-                                ),
-                                _drawerSectionLabel(
-                                  isEnglish ? 'System Settings' : 'စနစ် ဆက်တင်',
-                                ),
-                                _drawerTile(
-                                  key: const Key('drawer_switch_staff_pin'),
-                                  icon: Icons.pin_outlined,
-                                  title: isEnglish
-                                      ? 'Switch staff by PIN'
-                                      : 'PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်',
-                                  onTap: () {
-                                    Navigator.of(context).pop();
-                                    showStaffPinSwitchDialog(context);
-                                  },
-                                ),
-                                if (showSync)
-                                  _drawerTile(
-                                    key: const Key('drawer_sync_status'),
-                                    icon: salesSummary.needsAttentionCount > 0
-                                        ? Icons.error_outline
-                                        : salesSummary.pendingSyncCount > 0
-                                        ? Icons.cloud_upload_outlined
-                                        : Icons.cloud_done_outlined,
-                                    iconColor: syncHealthColor(
-                                      salesSummary.overallStatus,
-                                    ),
-                                    title:
-                                        'Sync: ${salesSummary.overallStatus.label}'
-                                        '${salesSummary.pendingSyncCount > 0 ? ' (${salesSummary.pendingSyncCount})' : ''}',
-                                    onTap: () {
-                                      Navigator.of(context).pop();
-                                      showSyncStatusDialog(context);
-                                    },
-                                  ),
-                                _drawerTile(
-                                  key: const Key('drawer_language_toggle'),
-                                  icon: Icons.translate_rounded,
-                                  title: isEnglish
-                                      ? 'Language: English'
-                                      : 'ဘာသာစကား: မြန်မာ',
-                                  onTap: () => ref
-                                      .read(appLanguageProvider.notifier)
-                                      .toggle(),
-                                ),
-                                _drawerTile(
-                                  key: const Key('drawer_backup_restore'),
-                                  icon: Icons.backup_outlined,
-                                  title: 'Backup / Restore',
-                                  onTap: () {
-                                    Navigator.of(context).pop();
-                                    showBackupRestoreDialog(context);
-                                  },
-                                ),
-                                _drawerTile(
-                                  icon: Icons.print_outlined,
-                                  title: isEnglish ? 'Printer & Tax' : 'Printer နှင့် အခွန်',
-                                  onTap: () {
-                                    Navigator.of(context).pop();
-                                    _openPrinterSettings();
-                                  },
-                                ),
-                                const Padding(
-                                  padding: EdgeInsets.symmetric(vertical: 10),
-                                  child: Divider(),
-                                ),
-                                _drawerTile(
-                                  icon: Icons.logout,
-                                  iconColor: PosColors.danger,
-                                  titleColor: PosColors.danger,
-                                  title: 'အကောင့်မှ ထွက်မည်',
-                                  onTap: () {
-                                    Navigator.of(context).pop();
-                                    authNotifier.logout();
-                                  },
-                                ),
-                              ],
+                              children: _buildUnifiedMenuItems(
+                                isDrawer: true,
+                                expanded: true,
+                                isEnglish: isEnglish,
+                                canManagePurchases: canManagePurchases,
+                                hasOpenShift: hasOpenShift,
+                                lowStockCount: lowStockCount,
+                                creditSummary: creditSummary,
+                                showSync: showSync,
+                                salesSummary: salesSummary,
+                                onLogout: authNotifier.logout,
+                              ),
                             ),
                           ),
                         ],
@@ -722,7 +894,25 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     ),
                   ),
             appBar: AppBar(
-              titleSpacing: isTabletLandscape ? 16 : 4,
+              leading: isTabletLandscape
+                  ? IconButton(
+                      key: const Key('tablet_nav_rail_toggle'),
+                      tooltip: _tabletRailExpanded
+                          ? tr('Menu ခေါက်သိမ်းရန်')
+                          : tr('Menu အကျယ်ချဲ့ရန်'),
+                      onPressed: () {
+                        setState(
+                          () => _tabletRailExpanded = !_tabletRailExpanded,
+                        );
+                      },
+                      icon: Icon(
+                        _tabletRailExpanded
+                            ? Icons.menu_open_rounded
+                            : Icons.menu_rounded,
+                      ),
+                    )
+                  : null,
+              titleSpacing: isTabletLandscape ? 8 : 4,
               toolbarHeight: isTabletLandscape ? null : 62,
               title: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -767,23 +957,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ),
                 if (isTabletLandscape)
                   IconButton(
-                    key: const Key('credit_ledger_button'),
-                    visualDensity: VisualDensity.compact,
-                    tooltip:
-                        'အကြွေးစာရင်း (${formatMmk(creditSummary.receivable)})',
-                    onPressed: () => _selectTab(_PosTab.credit),
-                    color: _activeTab == _PosTab.credit
-                        ? PosColors.primary
-                        : null,
-                    icon: Badge(
-                      isLabelVisible: creditSummary.indebted > 0,
-                      backgroundColor: PosColors.danger,
-                      label: Text('${creditSummary.indebted}'),
-                      child: const Icon(Icons.account_balance_wallet_outlined),
-                    ),
-                  ),
-                if (isTabletLandscape)
-                  IconButton(
                     key: const Key('shift_drawer_button'),
                     visualDensity: VisualDensity.compact,
                     tooltip: hasOpenShift
@@ -814,53 +987,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     padding: EdgeInsets.only(right: 4),
                     child: SyncStatusPill(compact: true),
                   ),
-                if (isTabletLandscape) ...[
-                  for (final tab in const [
-                    _PosTab.register,
-                    _PosTab.history,
-                    _PosTab.inventory,
-                    _PosTab.reports,
-                  ])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 4),
-                      child: isCompactLandscape
-                          ? IconButton(
-                              key: Key('nav_tab_${tab.name}'),
-                              tooltip: tab.label,
-                              visualDensity: VisualDensity.compact,
-                              onPressed: () => _selectTab(tab),
-                              color: _activeTab == tab
-                                  ? PosColors.primary
-                                  : null,
-                              icon: Icon(tab.icon, size: 20),
-                            )
-                          : _activeTab == tab
-                          ? FilledButton.tonalIcon(
-                              key: Key('nav_tab_${tab.name}'),
-                              onPressed: () => _selectTab(tab),
-                              icon: Icon(tab.icon, size: 17),
-                              label: Text(tab.label),
-                              style: FilledButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                              ),
-                            )
-                          : TextButton.icon(
-                              key: Key('nav_tab_${tab.name}'),
-                              onPressed: () => _selectTab(tab),
-                              icon: Icon(tab.icon, size: 17),
-                              label: Text(tab.label),
-                              style: TextButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 10,
-                                  vertical: 8,
-                                ),
-                              ),
-                            ),
-                    ),
-                ],
                 const Padding(
                   padding: EdgeInsets.only(right: 2),
                   child: LanguageToggleButton(),
@@ -894,6 +1020,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       } else {
                         _selectTab(_PosTab.shift);
                       }
+                    } else if (value == 'switch_staff_pin') {
+                      showStaffPinSwitchDialog(context);
+                    } else if (value == 'backup_restore') {
+                      showBackupRestoreDialog(context);
                     } else if (value == 'printer_tax') {
                       _openPrinterSettings();
                     } else if (value == 'logout') {
@@ -961,10 +1091,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.account_balance_wallet_outlined),
-                                                  title: Text('အကြွေးစာရင်း'),
+                        title: Text('အကြွေးစာရင်း'),
                       ),
                     ),
-                    if (session.role.canManageSuppliersAndPurchases) ...[
+                    if (canManagePurchases) ...[
                       const PopupMenuItem(
                         value: 'purchase_orders',
                         child: ListTile(
@@ -1026,7 +1156,25 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         dense: true,
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.swap_horiz_outlined),
-                                                  title: Text('ငွေသွင်း / ငွေထုတ် (အသေးသုံး)'),
+                        title: Text('ငွေသွင်း / ငွေထုတ် (အသေးသုံး)'),
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'switch_staff_pin',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.pin_outlined),
+                        title: Text('PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်'),
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'backup_restore',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.backup_outlined),
+                        title: Text('Backup / Restore'),
                       ),
                     ),
                     const PopupMenuItem(
@@ -1067,34 +1215,112 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     child: Text(licenseNotice),
                   ),
                 Expanded(
-                  child: switch (_activeTab) {
-                    _PosTab.register =>
-                      isTabletLandscape
-                          ? _TabletSplitRegisterLayout(
-                              searchController: _searchController,
-                              onScanPressed: _openBarcodeScannerDialog,
-                              onTapProduct: _onTapProduct,
-                              onShowMessage: (msg) =>
-                                  _showToast(msg, isError: true),
-                              onChargePressed: () => _openCheckout(),
-                            )
-                          : _PhoneRegisterLayout(
-                              searchController: _searchController,
-                              onScanPressed: _openBarcodeScannerDialog,
-                              onTapProduct: _onTapProduct,
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      if (isTabletLandscape)
+                        AnimatedContainer(
+                          key: const Key('tablet_navigation_rail'),
+                          duration: const Duration(milliseconds: 180),
+                          curve: Curves.easeOutCubic,
+                          width: _tabletRailExpanded ? 252 : 86,
+                          foregroundDecoration: const BoxDecoration(
+                            border: Border(
+                              right: BorderSide(color: PosColors.border),
                             ),
-                    _PosTab.history => const SalesHistoryView(),
-                    _PosTab.inventory => InventoryView(
-                      initialSection: InventorySection.stock,
-                      showSections: isTabletLandscape,
-                    ),
-                    _PosTab.suppliers => const SuppliersScreen(),
-                    _PosTab.purchaseOrders => const PurchaseOrdersScreen(),
-                    _PosTab.accountsPayable => const AccountsPayableScreen(),
-                    _PosTab.reports => const ReportsView(),
-                    _PosTab.credit => const CreditLedgerPage(),
-                    _PosTab.shift => const ShiftHubView(),
-                  },
+                          ),
+                          child: Material(
+                            color: Colors.white,
+                            child: SafeArea(
+                              top: false,
+                              right: false,
+                              child: LayoutBuilder(
+                                builder: (context, railBox) {
+                                  final showExpanded = railBox.maxWidth >= 180;
+                                  final menuItems = _buildUnifiedMenuItems(
+                                    isDrawer: false,
+                                    expanded: showExpanded,
+                                    isEnglish: isEnglish,
+                                    canManagePurchases: canManagePurchases,
+                                    hasOpenShift: hasOpenShift,
+                                    lowStockCount: lowStockCount,
+                                    creditSummary: creditSummary,
+                                    showSync: showSync,
+                                    salesSummary: salesSummary,
+                                    onLogout: authNotifier.logout,
+                                  );
+                                  if (!showExpanded &&
+                                      railBox.maxHeight >= 660) {
+                                    return Align(
+                                      alignment: Alignment.topCenter,
+                                      child: FittedBox(
+                                        fit: BoxFit.scaleDown,
+                                        alignment: Alignment.topCenter,
+                                        child: SizedBox(
+                                          width: railBox.maxWidth,
+                                          child: Padding(
+                                            padding: const EdgeInsets.symmetric(
+                                              vertical: 6,
+                                            ),
+                                            child: Column(
+                                              mainAxisSize: MainAxisSize.min,
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.stretch,
+                                              children: menuItems,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    );
+                                  }
+                                  return ListView(
+                                    padding: EdgeInsets.fromLTRB(
+                                      showExpanded ? 10 : 0,
+                                      8,
+                                      showExpanded ? 10 : 0,
+                                      12,
+                                    ),
+                                    children: menuItems,
+                                  );
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                      Expanded(
+                        child: switch (_activeTab) {
+                          _PosTab.register =>
+                            isTabletLandscape
+                                ? _TabletSplitRegisterLayout(
+                                    searchController: _searchController,
+                                    onScanPressed: _openBarcodeScannerDialog,
+                                    onTapProduct: _onTapProduct,
+                                    onShowMessage: (msg) =>
+                                        _showToast(msg, isError: true),
+                                    onChargePressed: () => _openCheckout(),
+                                  )
+                                : _PhoneRegisterLayout(
+                                    searchController: _searchController,
+                                    onScanPressed: _openBarcodeScannerDialog,
+                                    onTapProduct: _onTapProduct,
+                                  ),
+                          _PosTab.history => const SalesHistoryView(),
+                          _PosTab.inventory => InventoryView(
+                            initialSection: InventorySection.stock,
+                            showSections: isTabletLandscape,
+                          ),
+                          _PosTab.suppliers => const SuppliersScreen(),
+                          _PosTab.purchaseOrders =>
+                            const PurchaseOrdersScreen(),
+                          _PosTab.accountsPayable =>
+                            const AccountsPayableScreen(),
+                          _PosTab.reports => const ReportsView(),
+                          _PosTab.credit => const CreditLedgerPage(),
+                          _PosTab.shift => const ShiftHubView(),
+                        },
+                      ),
+                    ],
+                  ),
                 ),
               ],
             ),
@@ -1129,41 +1355,46 @@ class _TabletSplitRegisterLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Keep the cart usable on phone landscape too: shrink it a little when
-    // the screen is narrow so the product grid keeps enough room.
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final cartWidth = (screenWidth * 0.42).clamp(300.0, 380.0).toDouble();
-    return Row(
-      children: [
-        Expanded(
-          child: Column(
-            children: [
-              _CatalogToolbar(
-                searchController: searchController,
-                onScanPressed: onScanPressed,
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Size the cart against the remaining content width (after the left
+        // navigation rail) so both compact and expanded sidebar states fit cleanly.
+        final cartWidth = (constraints.maxWidth * 0.36)
+            .clamp(290.0, 380.0)
+            .toDouble();
+        return Row(
+          children: [
+            Expanded(
+              child: Column(
+                children: [
+                  _CatalogToolbar(
+                    searchController: searchController,
+                    onScanPressed: onScanPressed,
+                  ),
+                  Expanded(
+                    child: LayoutBuilder(
+                      builder: (context, catalogConstraints) {
+                        return _ProductGrid(
+                          availableWidth: catalogConstraints.maxWidth,
+                          onTapProduct: onTapProduct,
+                        );
+                      },
+                    ),
+                  ),
+                ],
               ),
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, catalogConstraints) {
-                    return _ProductGrid(
-                      availableWidth: catalogConstraints.maxWidth,
-                      onTapProduct: onTapProduct,
-                    );
-                  },
-                ),
+            ),
+            SizedBox(
+              key: const Key('tablet_cart_panel'),
+              width: cartWidth,
+              child: CartPanel(
+                onShowMessage: onShowMessage,
+                onChargePressed: onChargePressed,
               ),
-            ],
-          ),
-        ),
-        SizedBox(
-          key: const Key('tablet_cart_panel'),
-          width: cartWidth,
-          child: CartPanel(
-            onShowMessage: onShowMessage,
-            onChargePressed: onChargePressed,
-          ),
-        ),
-      ],
+            ),
+          ],
+        );
+      },
     );
   }
 }
