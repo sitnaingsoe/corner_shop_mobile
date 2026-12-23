@@ -5,10 +5,13 @@ import io.flutter.embedding.engine.FlutterEngine
 
 class MainActivity : FlutterActivity() {
     private var printerBridge: PrinterBridge? = null
+    private var scanFeedbackBridge: ScanFeedbackBridge? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        printerBridge = PrinterBridge(this, flutterEngine.dartExecutor.binaryMessenger)
+        val messenger = flutterEngine.dartExecutor.binaryMessenger
+        printerBridge = PrinterBridge(this, messenger)
+        scanFeedbackBridge = ScanFeedbackBridge(this, messenger)
     }
 
     override fun onRequestPermissionsResult(
@@ -23,6 +26,8 @@ class MainActivity : FlutterActivity() {
     override fun onDestroy() {
         printerBridge?.dispose()
         printerBridge = null
+        scanFeedbackBridge?.dispose()
+        scanFeedbackBridge = null
         super.onDestroy()
     }
 }

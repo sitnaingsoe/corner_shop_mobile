@@ -1,6 +1,9 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/hardware/printer_driver.dart';
+import '../../data/hardware/scan_feedback_service.dart';
 import '../../data/local/app_database.dart';
 import '../../data/local/auth_local_store.dart';
 import '../../data/local/pos_local_datasource.dart';
@@ -300,4 +303,48 @@ final autoSyncIntervalProvider = Provider<Duration?>(
 /// How often the account/license is re-checked while the app stays open.
 final licenseCheckIntervalProvider = Provider<Duration?>(
   (_) => const Duration(minutes: 5),
+);
+
+// ---------------------------------------------------------------------------
+// Camera Barcode Scanner & Audio/Haptic Feedback Providers
+// ---------------------------------------------------------------------------
+
+typedef CameraPreviewBuilder =
+    Widget Function(
+      BuildContext context,
+      void Function(String code) onCodeDetected,
+    );
+
+/// True on mobile platforms where the live camera barcode scanner is available.
+final cameraScannerAvailableProvider = Provider<bool>(
+  (_) =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS),
+);
+
+/// Optional custom camera preview builder (used by widget tests to simulate
+/// live barcode camera detections without platform camera hardware).
+final cameraPreviewBuilderProvider = Provider<CameraPreviewBuilder?>(
+  (_) => null,
+);
+
+/// Audio beep + haptic vibration feedback service for barcode scanning.
+final scanFeedbackProvider = Provider<ScanFeedbackService>(
+  (_) => const PlatformScanFeedbackService(),
+);
+
+/// Cooldown before the live camera accepts the exact same barcode again.
+final scannerSameCodeCooldownProvider = Provider<Duration>(
+  (_) => const Duration(milliseconds: 1200),
+);
+
+/// Minimum settle interval between two distinct barcodes from live camera frames.
+final scannerDifferentCodeCooldownProvider = Provider<Duration>(
+  (_) => const Duration(milliseconds: 250),
+);
+
+/// Clock function used for camera barcode frame cooldown calculations.
+final scannerClockProvider = Provider<DateTime Function()>(
+  (_) => DateTime.now,
 );

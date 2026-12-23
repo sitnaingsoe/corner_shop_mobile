@@ -321,6 +321,50 @@ class PosLocalDataSource {
     }
   }
 
+  List<Map<String, dynamic>> _buildProductUnitsJson({
+    required String baseUnitId,
+    required String productId,
+    required String baseUnitName,
+    required int baseRetailPrice,
+    required int baseWholesalePrice,
+    required List<PackagingUnitInput> extraUnits,
+  }) {
+    final result = <Map<String, dynamic>>[
+      {
+        'id': baseUnitId,
+        'unitName': baseUnitName.trim(),
+        'conversionToBase': 1.0,
+        'isBase': true,
+        'retailPrice': baseRetailPrice,
+        'wholesalePrice': baseWholesalePrice,
+      },
+    ];
+    var seq = 1;
+    for (final extra in extraUnits) {
+      final name = extra.unitName.trim();
+      if (name.isEmpty || extra.conversionToBase <= 1) continue;
+      final retail =
+          extra.retailPrice ??
+          (baseRetailPrice * extra.conversionToBase).round();
+      final wholesale =
+          extra.wholesalePrice ??
+          extra.retailPrice ??
+          (baseWholesalePrice * extra.conversionToBase).round();
+      final id = (extra.id != null && extra.id!.trim().isNotEmpty)
+          ? extra.id!.trim()
+          : 'u-$productId-pkg-${seq++}-${UuidGenerator.v7().substring(0, 6)}';
+      result.add({
+        'id': id,
+        'unitName': name,
+        'conversionToBase': extra.conversionToBase,
+        'isBase': false,
+        'retailPrice': retail,
+        'wholesalePrice': wholesale,
+      });
+    }
+    return result;
+  }
+
   Future<void> _insertNewProductRowInTx({
     required String id,
     required String sku,
@@ -334,9 +378,18 @@ class PosLocalDataSource {
     required double initialStock,
     required double lowStockThreshold,
     ProductVariantInfo? variant,
+    List<PackagingUnitInput> extraUnits = const [],
   }) async {
     await _assertUniqueSkuAndBarcodeInTx(sku: sku, barcodes: barcodes);
     final unitId = 'u-$id';
+    final unitsJson = _buildProductUnitsJson(
+      baseUnitId: unitId,
+      productId: id,
+      baseUnitName: baseUnitName,
+      baseRetailPrice: retailPrice,
+      baseWholesalePrice: wholesalePrice ?? retailPrice,
+      extraUnits: extraUnits,
+    );
     await _db.customStatement(
       '''
       INSERT INTO products (
@@ -352,16 +405,7 @@ class PosLocalDataSource {
         categoryId,
         baseUnitName.trim(),
         jsonEncode(barcodes),
-        jsonEncode([
-          {
-            'id': unitId,
-            'unitName': baseUnitName.trim(),
-            'conversionToBase': 1.0,
-            'isBase': true,
-            'retailPrice': retailPrice,
-            'wholesalePrice': wholesalePrice ?? retailPrice,
-          },
-        ]),
+        jsonEncode(unitsJson),
         initialStock,
         costPrice,
         lowStockThreshold,
@@ -424,26 +468,38 @@ class PosLocalDataSource {
       );
 
       final wholesalePrice = input.wholesalePrice ?? input.retailPrice;
-      final updatedUnits = existing.units.map((u) {
-        if (u.isBase) {
+      final List<Map<String, dynamic>> updatedUnits;
+      if (input.extraUnits != null) {
+        updatedUnits = _buildProductUnitsJson(
+          baseUnitId: existing.defaultUnit.id,
+          productId: existing.id,
+          baseUnitName: baseUnitName,
+          baseRetailPrice: input.retailPrice,
+          baseWholesalePrice: wholesalePrice,
+          extraUnits: input.extraUnits!,
+        );
+      } else {
+        updatedUnits = existing.units.map((u) {
+          if (u.isBase) {
+            return {
+              'id': u.id,
+              'unitName': baseUnitName,
+              'conversionToBase': u.conversionToBase,
+              'isBase': true,
+              'retailPrice': input.retailPrice,
+              'wholesalePrice': wholesalePrice,
+            };
+          }
           return {
             'id': u.id,
-            'unitName': baseUnitName,
+            'unitName': u.unitName,
             'conversionToBase': u.conversionToBase,
-            'isBase': true,
-            'retailPrice': input.retailPrice,
-            'wholesalePrice': wholesalePrice,
+            'isBase': false,
+            'retailPrice': u.retailPrice,
+            'wholesalePrice': u.wholesalePrice,
           };
-        }
-        return {
-          'id': u.id,
-          'unitName': u.unitName,
-          'conversionToBase': u.conversionToBase,
-          'isBase': false,
-          'retailPrice': u.retailPrice,
-          'wholesalePrice': u.wholesalePrice,
-        };
-      }).toList();
+        }).toList();
+      }
 
       final newCostPrice = input.costPrice ?? existing.costPrice;
       final newPhoto = input.updatePhoto
@@ -508,6 +564,33 @@ class PosLocalDataSource {
       }
       if (input.updatePhoto && existing.photoBase64 != newPhoto) {
         changes.add(newPhoto == null ? 'ပုံ ဖယ်ရှားသည်' : 'ပုံ ပြင်ဆင်သည်');
+      }
+      if (input.extraUnits != null) {
+        final oldPkg = existing.secondaryUnits
+            .map((u) => '${u.unitName}=${u.conversionToBase}')
+            .join(',');
+        final newPkgList = updatedUnits
+            .where((u) => u['isBase'] != true)
+            .toList();
+        final newPkg = newPkgList
+            .map((u) => '${u['unitName']}=${u['conversionToBase']}')
+            .join(',');
+        if (oldPkg != newPkg) {
+          if (newPkgList.isEmpty) {
+            changes.add('ဖာ/ကတ် ယူနစ် ဖယ်ရှားသည်');
+          } else {
+            final label = newPkgList
+                .map((u) {
+                  final conv = (u['conversionToBase'] as num).toDouble();
+                  final convStr = conv == conv.roundToDouble()
+                      ? conv.toInt().toString()
+                      : conv.toString();
+                  return '1 ${u['unitName']} = $convStr $baseUnitName';
+                })
+                .join(', ');
+            changes.add('ထုပ်ပိုးယူနစ်: $label');
+          }
+        }
       }
 
       if (changes.isEmpty) {
@@ -578,6 +661,7 @@ class PosLocalDataSource {
             costPrice: v.costPrice > 0 ? v.costPrice : input.costPrice,
             initialStock: v.initialStock,
             lowStockThreshold: input.lowStockThreshold,
+            extraUnits: input.extraUnits,
             variant: ProductVariantInfo(
               groupId: groupId,
               groupName: baseName,
@@ -623,6 +707,7 @@ class PosLocalDataSource {
         costPrice: input.costPrice,
         initialStock: input.initialStock,
         lowStockThreshold: input.lowStockThreshold,
+        extraUnits: input.extraUnits,
         variant: hasVariantMeta
             ? ProductVariantInfo(
                 groupId: input.variantGroupId,

@@ -122,6 +122,8 @@ typedef SupplierPurchaseView = PurchaseView;
 
 enum _InventoryFilter { all, lowStock, movements }
 
+enum _StockViewMode { compact, detailed }
+
 class InventoryView extends ConsumerStatefulWidget {
   const InventoryView({
     super.key,
@@ -140,6 +142,8 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
   bool _loading = false;
   String _search = '';
   _InventoryFilter _filter = _InventoryFilter.all;
+  _StockViewMode _viewMode = _StockViewMode.compact;
+  final Set<String> _expandedProductIds = <String>{};
   DateFilterSelection _movementDateFilter = const DateFilterSelection.all();
   late InventorySection _section;
 
@@ -352,11 +356,52 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
     );
   }
 
+  void _toggleExpanded(String productId) {
+    setState(() {
+      if (!_expandedProductIds.add(productId)) {
+        _expandedProductIds.remove(productId);
+      }
+    });
+  }
+
+  Future<void> _editProductPhoto(InventoryItem item) async {
+    final photo = await editProductPhoto(context, item.photoBase64);
+    if (photo == null || !mounted) return;
+    final error = await ref
+        .read(catalogNotifierProvider.notifier)
+        .updateProductPhoto(item.productId, photo.isEmpty ? null : photo);
+    if (!mounted) return;
+    if (error == null) await _load();
+    if (mounted) {
+      _showMessage(
+        error ?? 'ပစ္စည်းပုံ သိမ်းပြီးပါပြီ',
+        isError: error != null,
+      );
+    }
+  }
+
+  void _printProductBarcode(InventoryItem item) {
+    final products = ref.read(catalogNotifierProvider).products;
+    final product = products.cast<Product?>().firstWhere(
+      (p) => p?.id == item.productId,
+      orElse: () => null,
+    );
+    if (product != null) {
+      showBarcodeLabelPrintDialog(context, initialProduct: product);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final snapshot = ref.watch(
       inventoryNotifierProvider.select((s) => s.inventorySnapshot),
     );
+    final productsById = {
+      for (final p in ref.watch(
+        catalogNotifierProvider.select((c) => c.products),
+      ))
+        p.id: p,
+    };
     final canManage = ref.watch(
       authNotifierProvider.select(
         (s) => s.session?.role.canManageCatalogAndStock ?? false,
@@ -496,7 +541,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         ...[
           Container(
             color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -511,21 +556,29 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         ),
                       ),
                     ),
+                    if (_filter != _InventoryFilter.movements) ...[
+                      _StockViewModeToggle(
+                        mode: _viewMode,
+                        english: english,
+                        onChanged: (next) => setState(() => _viewMode = next),
+                      ),
+                      const SizedBox(width: 8),
+                    ],
                     if (canManage)
                       FilledButton.icon(
                         key: const Key('add_product_button'),
                         onPressed: () =>
                             _openCreateProductDialog(canEditCost: canEditCost),
-                        icon: const Icon(Icons.add),
+                        icon: const Icon(Icons.add, size: 18),
                         label: Text(english ? 'New Product' : 'ပစ္စည်းအသစ်'),
                         style: FilledButton.styleFrom(
                           backgroundColor: PosColors.primary,
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 14,
-                            vertical: 10,
+                            horizontal: 12,
+                            vertical: 9,
                           ),
                           shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
@@ -535,13 +588,14 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                 TextField(
                   onChanged: (v) => setState(() => _search = v),
                   decoration: InputDecoration(
+                    isDense: true,
                     hintText: english
                         ? 'Search stock (name / SKU / barcode / variant)...'
                         : 'Stock ရှာဖွေရန် (အမည် / SKU / Barcode / Variant)...',
-                    prefixIcon: Icon(Icons.search),
+                    prefixIcon: const Icon(Icons.search),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -551,8 +605,8 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         avatar: const Icon(Icons.inventory_2_outlined, size: 16),
                         label: Text(
                           english
-                              ? 'All (${allItems.length})'
-                              : 'အားလုံး (${allItems.length})',
+                              ? 'All Stock (${allItems.length})'
+                              : 'Stock အားလုံး (${allItems.length})',
                         ),
                         selected: _filter == _InventoryFilter.all,
                         onSelected: (_) =>
@@ -570,8 +624,8 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         ),
                         label: Text(
                           english
-                              ? 'Low/Out ($lowCount)'
-                              : 'Stock နည်း/ကုန် ($lowCount)',
+                              ? 'Low Stock ($lowCount)'
+                              : 'လက်ကျန်နည်း ($lowCount)',
                         ),
                         selected: _filter == _InventoryFilter.lowStock,
                         onSelected: (_) =>
@@ -583,8 +637,8 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         avatar: const Icon(Icons.history, size: 16),
                         label: Text(
                           english
-                              ? 'Movements (${movements.length})'
-                              : 'ပစ္စည်းပျက်စီး / လှုပ်ရှားမှု (${movements.length})',
+                              ? 'Stock History (${movements.length})'
+                              : 'အဝင်/အထွက် (${movements.length})',
                         ),
                         selected: _filter == _InventoryFilter.movements,
                         onSelected: (_) => setState(
@@ -621,12 +675,12 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                   ),
                 ),
                 if (lowCount > 0 && _filter == _InventoryFilter.all) ...[
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 8),
                   Container(
                     key: const Key('inventory_low_stock_banner'),
                     padding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 9,
+                      vertical: 6,
                     ),
                     decoration: BoxDecoration(
                       color: PosColors.warning.withValues(alpha: 0.12),
@@ -640,7 +694,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         const Icon(
                           Icons.warning_amber_rounded,
                           color: PosColors.warning,
-                          size: 19,
+                          size: 18,
                         ),
                         const SizedBox(width: 8),
                         Expanded(
@@ -649,13 +703,17 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                 ? 'Warning: $lowCount item(s) are low or out of stock.'
                                 : 'သတိပေးချက်: ပစ္စည်း $lowCount မျိုး Stock နည်းနေပါသည် (သို့မဟုတ်) ကုန်နေပါသည်။',
                             style: const TextStyle(
-                              fontSize: 12.5,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               color: PosColors.textPrimary,
                             ),
                           ),
                         ),
                         TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                          ),
                           onPressed: () => setState(
                             () => _filter = _InventoryFilter.lowStock,
                           ),
@@ -711,6 +769,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
               child: LayoutBuilder(
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 760;
+                  final compact = _viewMode == _StockViewMode.compact;
                   return RefreshIndicator(
                     onRefresh: _load,
                     child: items.isEmpty
@@ -736,16 +795,55 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           )
                         : ListView.builder(
                             physics: const AlwaysScrollableScrollPhysics(),
-                            padding: const EdgeInsets.all(14),
+                            padding: compact
+                                ? const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  )
+                                : const EdgeInsets.all(14),
                             itemCount: items.length + (wide ? 1 : 0),
                             itemBuilder: (context, index) {
                               if (wide && index == 0) {
                                 return _StockTableHeader(
                                   english: english,
                                   canViewCost: canViewCost,
+                                  compact: compact,
                                 );
                               }
-                              final item = items[index - (wide ? 1 : 0)];
+                              final itemIndex = index - (wide ? 1 : 0);
+                              final item = items[itemIndex];
+                              if (compact) {
+                                return _CompactStockRow(
+                                  item: item,
+                                  bulkUnit: productsById[item.productId]
+                                      ?.preferredPurchaseUnit,
+                                  wide: wide,
+                                  isFirst: !wide && itemIndex == 0,
+                                  isLast: itemIndex == items.length - 1,
+                                  expanded: _expandedProductIds.contains(
+                                    item.productId,
+                                  ),
+                                  canManage: canManage,
+                                  canViewCost: canViewCost,
+                                  english: english,
+                                  onToggleExpand: () =>
+                                      _toggleExpanded(item.productId),
+                                  onEditPhoto: () => _editProductPhoto(item),
+                                  onPrintBarcode: () =>
+                                      _printProductBarcode(item),
+                                  onEditProduct: () => _openEditProductDialog(
+                                    item,
+                                    canEditCost: canEditCost,
+                                  ),
+                                  onViewLog: () => _openProductLogDialog(item),
+                                  onAddVariant: () =>
+                                      _openAddVariantDialog(item),
+                                  onAdjust: () => _openAdjustDialog(
+                                    item,
+                                    canEditCost: canEditCost,
+                                  ),
+                                );
+                              }
                               return Padding(
                                 padding: const EdgeInsets.only(bottom: 10),
                                 child: _StockItemCard(
@@ -754,44 +852,9 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                   canManage: canManage,
                                   canViewCost: canViewCost,
                                   english: english,
-                                  onEditPhoto: () async {
-                                    final photo = await editProductPhoto(
-                                      context,
-                                      item.photoBase64,
-                                    );
-                                    if (photo == null || !mounted) return;
-                                    final error = await ref
-                                        .read(catalogNotifierProvider.notifier)
-                                        .updateProductPhoto(
-                                          item.productId,
-                                          photo.isEmpty ? null : photo,
-                                        );
-                                    if (!mounted) return;
-                                    if (error == null) await _load();
-                                    if (mounted) {
-                                      _showMessage(
-                                        error ?? 'ပစ္စည်းပုံ သိမ်းပြီးပါပြီ',
-                                        isError: error != null,
-                                      );
-                                    }
-                                  },
-                                  onPrintBarcode: () {
-                                    final products = ref
-                                        .read(catalogNotifierProvider)
-                                        .products;
-                                    final product = products
-                                        .cast<Product?>()
-                                        .firstWhere(
-                                          (p) => p?.id == item.productId,
-                                          orElse: () => null,
-                                        );
-                                    if (product != null) {
-                                      showBarcodeLabelPrintDialog(
-                                        context,
-                                        initialProduct: product,
-                                      );
-                                    }
-                                  },
+                                  onEditPhoto: () => _editProductPhoto(item),
+                                  onPrintBarcode: () =>
+                                      _printProductBarcode(item),
                                   onEditProduct: () => _openEditProductDialog(
                                     item,
                                     canEditCost: canEditCost,
@@ -1085,30 +1148,860 @@ class _AdjustStockDialogState extends State<_AdjustStockDialog> {
   }
 }
 
+class _StockViewModeToggle extends StatelessWidget {
+  const _StockViewModeToggle({
+    required this.mode,
+    required this.english,
+    required this.onChanged,
+  });
+
+  final _StockViewMode mode;
+  final bool english;
+  final ValueChanged<_StockViewMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: PosColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildSegment(
+            key: const Key('inv_view_compact'),
+            selected: mode == _StockViewMode.compact,
+            icon: Icons.table_rows_outlined,
+            tooltip: english ? 'Compact view' : 'ကျစ်လစ်စွာကြည့်မည်',
+            onTap: () => onChanged(_StockViewMode.compact),
+          ),
+          _buildSegment(
+            key: const Key('inv_view_detailed'),
+            selected: mode == _StockViewMode.detailed,
+            icon: Icons.view_agenda_outlined,
+            tooltip: english ? 'Detailed view' : 'အသေးစိတ်ကြည့်မည်',
+            onTap: () => onChanged(_StockViewMode.detailed),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegment({
+    required Key key,
+    required bool selected,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: selected ? PosShadows.card : null,
+          ),
+          child: Icon(
+            icon,
+            size: 18,
+            color: selected ? PosColors.primary : PosColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _StockTableHeader extends StatelessWidget {
-  const _StockTableHeader({required this.english, required this.canViewCost});
+  const _StockTableHeader({
+    required this.english,
+    required this.canViewCost,
+    this.compact = false,
+  });
 
   final bool english;
   final bool canViewCost;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context) => Padding(
-    padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
-    child: Row(
-      children: [
-        const SizedBox(width: 60),
-        Expanded(child: Text(english ? 'Product' : 'ပစ္စည်း')),
-        SizedBox(width: 100, child: Text(english ? 'Quantity' : 'အရေအတွက်')),
-        SizedBox(width: 110, child: Text(english ? 'Status' : 'အခြေအနေ')),
-        if (canViewCost)
-          SizedBox(width: 100, child: Text(english ? 'Cost' : 'အရင်း')),
-        const SizedBox(width: 48),
-      ],
-    ),
-  );
+  Widget build(BuildContext context) {
+    const headerStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: PosColors.textSecondary,
+    );
+    if (compact) {
+      return Container(
+        padding: const EdgeInsets.fromLTRB(13, 8, 12, 8),
+        decoration: BoxDecoration(
+          color: PosColors.surfaceMuted,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+          border: Border.all(color: PosColors.border),
+        ),
+        child: Row(
+          children: [
+            const SizedBox(width: 46),
+            Expanded(
+              child: Text(english ? 'Product' : 'ပစ္စည်း', style: headerStyle),
+            ),
+            SizedBox(
+              width: 108,
+              child: Text(
+                english ? 'Quantity' : 'အရေအတွက်',
+                style: headerStyle,
+              ),
+            ),
+            SizedBox(
+              width: 104,
+              child: Text(
+                english ? 'Status' : 'အခြေအနေ',
+                style: headerStyle,
+              ),
+            ),
+            if (canViewCost)
+              SizedBox(
+                width: 96,
+                child: Text(english ? 'Cost' : 'အရင်း', style: headerStyle),
+              ),
+            const SizedBox(width: 132),
+          ],
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(13, 8, 13, 10),
+      child: Row(
+        children: [
+          const SizedBox(width: 60),
+          Expanded(
+            child: Text(english ? 'Product' : 'ပစ္စည်း', style: headerStyle),
+          ),
+          SizedBox(
+            width: 100,
+            child: Text(
+              english ? 'Quantity' : 'အရေအတွက်',
+              style: headerStyle,
+            ),
+          ),
+          SizedBox(
+            width: 110,
+            child: Text(english ? 'Status' : 'အခြေအနေ', style: headerStyle),
+          ),
+          if (canViewCost)
+            SizedBox(
+              width: 100,
+              child: Text(english ? 'Cost' : 'အရင်း', style: headerStyle),
+            ),
+          const SizedBox(width: 128),
+        ],
+      ),
+    );
+  }
 }
 
 enum _StockAction { edit, log, photo, barcode, variant, adjust }
+
+class _StockActionsMenu extends StatelessWidget {
+  const _StockActionsMenu({
+    required this.sku,
+    required this.english,
+    required this.onEditProduct,
+    required this.onViewLog,
+    required this.onEditPhoto,
+    required this.onPrintBarcode,
+    required this.onAddVariant,
+    required this.onAdjust,
+    this.compact = false,
+  });
+
+  final String sku;
+  final bool english;
+  final VoidCallback onEditProduct;
+  final VoidCallback onViewLog;
+  final VoidCallback onEditPhoto;
+  final VoidCallback onPrintBarcode;
+  final VoidCallback onAddVariant;
+  final VoidCallback onAdjust;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupMenuButton<_StockAction>(
+      key: Key('stock_actions_$sku'),
+      tooltip: english ? 'Product actions' : 'ပစ္စည်း လုပ်ဆောင်ချက်များ',
+      icon: Icon(Icons.more_vert, size: compact ? 20 : 22),
+      padding: compact ? EdgeInsets.zero : const EdgeInsets.all(8),
+      constraints: compact
+          ? const BoxConstraints(minWidth: 32, minHeight: 32)
+          : null,
+      onSelected: (action) {
+        switch (action) {
+          case _StockAction.edit:
+            onEditProduct();
+          case _StockAction.log:
+            onViewLog();
+          case _StockAction.photo:
+            onEditPhoto();
+          case _StockAction.barcode:
+            onPrintBarcode();
+          case _StockAction.variant:
+            onAddVariant();
+          case _StockAction.adjust:
+            onAdjust();
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          key: Key('edit_product_$sku'),
+          value: _StockAction.edit,
+          child: Row(
+            children: [
+              const Icon(Icons.edit_outlined, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  english ? 'Edit product' : 'ပစ္စည်းပြင်ဆင်မည်',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          key: Key('product_log_$sku'),
+          value: _StockAction.log,
+          child: Row(
+            children: [
+              const Icon(Icons.history, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  english ? 'Product log' : 'ပစ္စည်းမှတ်တမ်း',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          key: Key('adjust_stock_$sku'),
+          value: _StockAction.adjust,
+          child: Row(
+            children: [
+              const Icon(Icons.tune, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  english ? 'Adjust stock' : 'Stock ညှိမည်',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: _StockAction.photo,
+          child: Row(
+            children: [
+              const Icon(Icons.photo_outlined, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  english ? 'Edit photo' : 'ပုံပြင်မည်',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: _StockAction.barcode,
+          child: Row(
+            children: [
+              const Icon(Icons.qr_code_2, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  english ? 'Print barcode' : 'Barcode ပုံနှိပ်မည်',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+        PopupMenuItem(
+          value: _StockAction.variant,
+          child: Row(
+            children: [
+              const Icon(Icons.layers_outlined, size: 18),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  english ? 'Add variant' : 'Variant ထည့်မည်',
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _StockLevelBar extends StatelessWidget {
+  const _StockLevelBar({
+    required this.qtyOnHand,
+    required this.lowStockThreshold,
+    required this.color,
+  });
+
+  final double qtyOnHand;
+  final double lowStockThreshold;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final target = lowStockThreshold > 0 ? lowStockThreshold * 2.5 : 20.0;
+    final ratio = qtyOnHand <= 0 ? 0.0 : (qtyOnHand / target).clamp(0.08, 1.0);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(2),
+      child: LinearProgressIndicator(
+        value: ratio,
+        minHeight: 3,
+        backgroundColor: PosColors.border,
+        valueColor: AlwaysStoppedAnimation<Color>(color),
+      ),
+    );
+  }
+}
+
+class _CompactStockRow extends StatelessWidget {
+  const _CompactStockRow({
+    required this.item,
+    this.bulkUnit,
+    required this.wide,
+    required this.isFirst,
+    required this.isLast,
+    required this.expanded,
+    required this.canManage,
+    required this.canViewCost,
+    required this.english,
+    required this.onToggleExpand,
+    required this.onEditProduct,
+    required this.onViewLog,
+    required this.onPrintBarcode,
+    required this.onAddVariant,
+    required this.onAdjust,
+    required this.onEditPhoto,
+  });
+
+  final InventoryItem item;
+  final ProductUnit? bulkUnit;
+  final bool wide;
+  final bool isFirst;
+  final bool isLast;
+  final bool expanded;
+  final bool canManage;
+  final bool canViewCost;
+  final bool english;
+  final VoidCallback onToggleExpand;
+  final VoidCallback onEditProduct;
+  final VoidCallback onViewLog;
+  final VoidCallback onPrintBarcode;
+  final VoidCallback onAddVariant;
+  final VoidCallback onAdjust;
+  final VoidCallback onEditPhoto;
+
+  String? _cartonBreakdown() {
+    final u = bulkUnit;
+    if (u == null || u.conversionToBase <= 1 || item.qtyOnHand < u.conversionToBase) {
+      return null;
+    }
+    final cartons = (item.qtyOnHand / u.conversionToBase).floor();
+    final rem = item.qtyOnHand - (cartons * u.conversionToBase);
+    if (rem <= 0.0001) {
+      return '$cartons ${u.unitName}';
+    }
+    return '$cartons ${u.unitName} + ${formatQty(rem)} ${item.baseUnitName}';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final out = item.isOutOfStock;
+    final low = item.isLowStock;
+    final qtyColor = out
+        ? PosColors.danger
+        : (low ? PosColors.warning : PosColors.primary);
+    final hasVariant = item.variant != null && item.variant!.hasAttributes;
+    final cartonText = _cartonBreakdown();
+
+    final subtitleParts = <String>[
+      item.sku,
+      if (hasVariant) item.variant!.summaryLabel,
+      ?cartonText,
+      if (!wide && canViewCost && item.costPrice > 0) formatMmk(item.costPrice),
+    ];
+
+    final radius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(12) : Radius.zero,
+      bottom: isLast ? const Radius.circular(12) : Radius.zero,
+    );
+
+    return Container(
+      decoration: BoxDecoration(
+        color: expanded ? PosColors.surface : Colors.white,
+        borderRadius: radius,
+        border: Border(
+          left: const BorderSide(color: PosColors.border),
+          right: const BorderSide(color: PosColors.border),
+          top: isFirst
+              ? const BorderSide(color: PosColors.border)
+              : BorderSide.none,
+          bottom: const BorderSide(color: PosColors.border),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            key: Key('compact_stock_row_${item.sku}'),
+            onTap: onToggleExpand,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(
+                    width: 3,
+                    color: out
+                        ? PosColors.danger
+                        : (low ? PosColors.warning : Colors.transparent),
+                  ),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      child: Row(
+                        children: [
+                          ProductPhoto(
+                            photoBase64: item.photoBase64,
+                            size: 36,
+                            radius: 7,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  item.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: PosColors.textPrimary,
+                                    height: 1.25,
+                                  ),
+                                ),
+                                const SizedBox(height: 1),
+                                Text(
+                                  subtitleParts.join(' · '),
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: PosColors.textSecondary,
+                                    height: 1.2,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (wide) ...[
+                            SizedBox(
+                              width: 108,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Text(
+                                      '${formatQty(item.qtyOnHand)} ${item.baseUnitName}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        color: qtyColor,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                    const SizedBox(height: 3),
+                                    _StockLevelBar(
+                                      qtyOnHand: item.qtyOnHand,
+                                      lowStockThreshold: item.lowStockThreshold,
+                                      color: qtyColor,
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 104,
+                              child: Align(
+                                alignment: Alignment.centerLeft,
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 3,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: qtyColor.withValues(alpha: 0.11),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    out
+                                        ? (english ? 'Out' : 'ကုန်နေသည်')
+                                        : low
+                                        ? (english ? 'Low' : 'Stock နည်း')
+                                        : (english ? 'In stock' : 'လက်ကျန်ရှိ'),
+                                    style: TextStyle(
+                                      fontSize: 11.5,
+                                      color: qtyColor,
+                                      fontWeight: FontWeight.w700,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (canViewCost)
+                              SizedBox(
+                                width: 96,
+                                child: Text(
+                                  item.costPrice > 0
+                                      ? formatMmk(item.costPrice)
+                                      : '—',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: PosColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            SizedBox(
+                              width: 132,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.end,
+                                children: [
+                                  IconButton(
+                                    key: Key('view_product_log_${item.sku}'),
+                                    icon: const Icon(Icons.history, size: 19),
+                                    tooltip: english
+                                        ? 'Product log'
+                                        : 'ပစ္စည်းမှတ်တမ်း',
+                                    visualDensity: VisualDensity.compact,
+                                    constraints: const BoxConstraints(
+                                      minWidth: 32,
+                                      minHeight: 32,
+                                    ),
+                                    padding: EdgeInsets.zero,
+                                    onPressed: onViewLog,
+                                  ),
+                                  if (canManage) ...[
+                                    IconButton(
+                                      key: Key('print_barcode_${item.sku}'),
+                                      icon: const Icon(
+                                        Icons.qr_code_2,
+                                        size: 19,
+                                      ),
+                                      tooltip: english
+                                          ? 'Print barcode'
+                                          : 'Barcode ထုတ်',
+                                      visualDensity: VisualDensity.compact,
+                                      constraints: const BoxConstraints(
+                                        minWidth: 32,
+                                        minHeight: 32,
+                                      ),
+                                      padding: EdgeInsets.zero,
+                                      onPressed: onPrintBarcode,
+                                    ),
+                                    _StockActionsMenu(
+                                      sku: item.sku,
+                                      english: english,
+                                      compact: true,
+                                      onEditProduct: onEditProduct,
+                                      onViewLog: onViewLog,
+                                      onEditPhoto: onEditPhoto,
+                                      onPrintBarcode: onPrintBarcode,
+                                      onAddVariant: onAddVariant,
+                                      onAdjust: onAdjust,
+                                    ),
+                                  ],
+                                ],
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(width: 8),
+                            ConstrainedBox(
+                              constraints: const BoxConstraints(minWidth: 66),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 7,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: qtyColor.withValues(alpha: 0.12),
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      '${formatQty(item.qtyOnHand)} ${item.baseUnitName}',
+                                      style: TextStyle(
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.w800,
+                                        color: qtyColor,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(height: 3),
+                                  SizedBox(
+                                    width: 54,
+                                    child: _StockLevelBar(
+                                      qtyOnHand: item.qtyOnHand,
+                                      lowStockThreshold: item.lowStockThreshold,
+                                      color: qtyColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              expanded ? Icons.expand_less : Icons.expand_more,
+                              size: 18,
+                              color: PosColors.textMuted,
+                            ),
+                            if (canManage)
+                              _StockActionsMenu(
+                                sku: item.sku,
+                                english: english,
+                                compact: true,
+                                onEditProduct: onEditProduct,
+                                onViewLog: onViewLog,
+                                onEditPhoto: onEditPhoto,
+                                onPrintBarcode: onPrintBarcode,
+                                onAddVariant: onAddVariant,
+                                onAdjust: onAdjust,
+                              )
+                            else
+                              IconButton(
+                                key: Key('view_product_log_${item.sku}'),
+                                icon: const Icon(Icons.history, size: 19),
+                                tooltip: english
+                                    ? 'Product log'
+                                    : 'ပစ္စည်းမှတ်တမ်း',
+                                visualDensity: VisualDensity.compact,
+                                constraints: const BoxConstraints(
+                                  minWidth: 32,
+                                  minHeight: 32,
+                                ),
+                                padding: EdgeInsets.zero,
+                                onPressed: onViewLog,
+                              ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox.shrink(),
+            secondChild: Container(
+              key: Key('compact_stock_details_${item.sku}'),
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 10),
+              decoration: const BoxDecoration(
+                color: PosColors.surface,
+                border: Border(top: BorderSide(color: PosColors.border)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 5,
+                    children: [
+                      _InfoPill(icon: Icons.qr_code, text: item.sku),
+                      if (bulkUnit != null && bulkUnit!.conversionToBase > 1)
+                        _InfoPill(
+                          icon: Icons.inventory_2_outlined,
+                          text:
+                              '1 ${bulkUnit!.unitName} = ${formatQty(bulkUnit!.conversionToBase)} ${item.baseUnitName}'
+                              '${cartonText != null ? ' ($cartonText)' : ''}',
+                          color: PosColors.primaryDark,
+                        ),
+                      if (item.barcodes.isNotEmpty)
+                        _InfoPill(
+                          icon: Icons.qr_code_2,
+                          text: item.barcodes.join(', '),
+                        ),
+                      if (canViewCost && item.costPrice > 0)
+                        _InfoPill(
+                          icon: Icons.price_change_outlined,
+                          text: english
+                              ? 'Cost: ${formatMmk(item.costPrice)}'
+                              : 'အရင်း: ${formatMmk(item.costPrice)}',
+                        ),
+                      _InfoPill(
+                        icon: Icons.notifications_none_rounded,
+                        text: english
+                            ? 'Alert <= ${formatQty(item.lowStockThreshold)} ${item.baseUnitName}'
+                            : 'သတိပေး <= ${formatQty(item.lowStockThreshold)} ${item.baseUnitName}',
+                      ),
+                      if (out)
+                        _InfoPill(
+                          icon: Icons.error_outline,
+                          text: english ? 'Out of stock' : 'ကုန်နေသည်',
+                          color: PosColors.danger,
+                        )
+                      else if (low)
+                        _InfoPill(
+                          icon: Icons.warning_amber_rounded,
+                          text: english ? 'Low stock' : 'Stock နည်းနေသည်',
+                          color: PosColors.warning,
+                        ),
+                      if (hasVariant) ...[
+                        if (item.variant!.color?.isNotEmpty == true)
+                          _VariantTag(
+                            english
+                                ? 'Color: ${item.variant!.color}'
+                                : 'အရောင်: ${item.variant!.color}',
+                          ),
+                        if (item.variant!.size?.isNotEmpty == true)
+                          _VariantTag(
+                            english
+                                ? 'Size: ${item.variant!.size}'
+                                : 'ဆိုဒ်: ${item.variant!.size}',
+                          ),
+                        if (item.variant!.flavor?.isNotEmpty == true)
+                          _VariantTag(
+                            english
+                                ? 'Flavor: ${item.variant!.flavor}'
+                                : 'အရသာ: ${item.variant!.flavor}',
+                          ),
+                      ],
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    children: [
+                      if (canManage) ...[
+                        _CompactActionButton(
+                          icon: Icons.tune,
+                          label: english ? 'Adjust' : 'Stock ညှိ',
+                          highlighted: true,
+                          onPressed: onAdjust,
+                        ),
+                        _CompactActionButton(
+                          icon: Icons.edit_outlined,
+                          label: english ? 'Edit' : 'ပြင်ဆင်',
+                          onPressed: onEditProduct,
+                        ),
+                        _CompactActionButton(
+                          icon: Icons.qr_code_2,
+                          label: english ? 'Barcode' : 'Barcode',
+                          onPressed: onPrintBarcode,
+                        ),
+                        _CompactActionButton(
+                          icon: Icons.photo_outlined,
+                          label: english ? 'Photo' : 'ပုံ',
+                          onPressed: onEditPhoto,
+                        ),
+                        _CompactActionButton(
+                          icon: Icons.layers_outlined,
+                          label: english ? 'Variant' : 'Variant',
+                          onPressed: onAddVariant,
+                        ),
+                      ],
+                      _CompactActionButton(
+                        icon: Icons.history,
+                        label: english ? 'Log' : 'မှတ်တမ်း',
+                        onPressed: onViewLog,
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            crossFadeState: expanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 160),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactActionButton extends StatelessWidget {
+  const _CompactActionButton({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    this.highlighted = false,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback onPressed;
+  final bool highlighted;
+
+  @override
+  Widget build(BuildContext context) {
+    return OutlinedButton.icon(
+      onPressed: onPressed,
+      icon: Icon(icon, size: 15),
+      label: Text(label, style: const TextStyle(fontSize: 12)),
+      style: OutlinedButton.styleFrom(
+        visualDensity: VisualDensity.compact,
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+        backgroundColor: highlighted ? PosColors.primaryLight : Colors.white,
+        foregroundColor: highlighted
+            ? PosColors.primaryDark
+            : PosColors.textPrimary,
+        side: BorderSide(
+          color: highlighted ? PosColors.primary : PosColors.border,
+        ),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+      ),
+    );
+  }
+}
 
 class _InventoryEmptyState extends StatelessWidget {
   const _InventoryEmptyState({required this.icon, required this.text});
@@ -1211,121 +2104,15 @@ class _StockItemCard extends StatelessWidget {
   final VoidCallback onAdjust;
   final VoidCallback onEditPhoto;
 
-  Widget _actions() => PopupMenuButton<_StockAction>(
-    key: Key('stock_actions_${item.sku}'),
-    tooltip: english ? 'Product actions' : 'ပစ္စည်း လုပ်ဆောင်ချက်များ',
-    icon: const Icon(Icons.more_vert),
-    onSelected: (action) {
-      switch (action) {
-        case _StockAction.edit:
-          onEditProduct();
-        case _StockAction.log:
-          onViewLog();
-        case _StockAction.photo:
-          onEditPhoto();
-        case _StockAction.barcode:
-          onPrintBarcode();
-        case _StockAction.variant:
-          onAddVariant();
-        case _StockAction.adjust:
-          onAdjust();
-      }
-    },
-    itemBuilder: (_) => [
-      PopupMenuItem(
-        key: Key('edit_product_${item.sku}'),
-        value: _StockAction.edit,
-        child: Row(
-          children: [
-            const Icon(Icons.edit_outlined, size: 18),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                english ? 'Edit product' : 'ပစ္စည်းပြင်ဆင်မည်',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        key: Key('product_log_${item.sku}'),
-        value: _StockAction.log,
-        child: Row(
-          children: [
-            const Icon(Icons.history, size: 18),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                english ? 'Product log' : 'ပစ္စည်းမှတ်တမ်း',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        key: Key('adjust_stock_${item.sku}'),
-        value: _StockAction.adjust,
-        child: Row(
-          children: [
-            const Icon(Icons.tune, size: 18),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                english ? 'Adjust stock' : 'Stock ညှိမည်',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        value: _StockAction.photo,
-        child: Row(
-          children: [
-            const Icon(Icons.photo_outlined, size: 18),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                english ? 'Edit photo' : 'ပုံပြင်မည်',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        value: _StockAction.barcode,
-        child: Row(
-          children: [
-            const Icon(Icons.qr_code_2, size: 18),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                english ? 'Print barcode' : 'Barcode ပုံနှိပ်မည်',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-      PopupMenuItem(
-        value: _StockAction.variant,
-        child: Row(
-          children: [
-            const Icon(Icons.layers_outlined, size: 18),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                english ? 'Add variant' : 'Variant ထည့်မည်',
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-          ],
-        ),
-      ),
-    ],
+  Widget _actions() => _StockActionsMenu(
+    sku: item.sku,
+    english: english,
+    onEditProduct: onEditProduct,
+    onViewLog: onViewLog,
+    onEditPhoto: onEditPhoto,
+    onPrintBarcode: onPrintBarcode,
+    onAddVariant: onAddVariant,
+    onAdjust: onAdjust,
   );
 
   @override
@@ -1724,6 +2511,194 @@ const List<String> _defaultUnitPresets = [
   'လီတာ',
 ];
 
+class _PackagingUnitRowControllers {
+  _PackagingUnitRowControllers({
+    this.id,
+    String unitName = 'ဖာ',
+    String conversion = '24',
+    String price = '',
+  }) : unitName = TextEditingController(text: unitName),
+       conversion = TextEditingController(text: conversion),
+       price = TextEditingController(text: price);
+
+  final String? id;
+  final TextEditingController unitName;
+  final TextEditingController conversion;
+  final TextEditingController price;
+
+  void dispose() {
+    unitName.dispose();
+    conversion.dispose();
+    price.dispose();
+  }
+}
+
+class _PackagingUnitsEditor extends StatelessWidget {
+  const _PackagingUnitsEditor({
+    required this.rows,
+    required this.baseUnitName,
+    required this.english,
+    required this.addButtonKey,
+    required this.onAdd,
+    required this.onRemove,
+    required this.onChanged,
+  });
+
+  final List<_PackagingUnitRowControllers> rows;
+  final String baseUnitName;
+  final bool english;
+  final Key addButtonKey;
+  final VoidCallback onAdd;
+  final ValueChanged<int> onRemove;
+  final VoidCallback onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: PosColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              const Icon(
+                Icons.inventory_2_outlined,
+                size: 18,
+                color: PosColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      english
+                          ? 'Carton / Bulk Purchase Units'
+                          : 'ဖာ / ကတ် အဝယ်ယူနစ်များ',
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      english
+                          ? 'Order by carton in PO & resell by "$baseUnitName" in POS'
+                          : 'PO တွင် ဖာ/ကတ်ဖြင့် မှာယူပြီး POS တွင် "$baseUnitName" ဖြင့် လက်လီရောင်းရန်',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        color: PosColors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              TextButton.icon(
+                key: addButtonKey,
+                onPressed: onAdd,
+                icon: const Icon(Icons.add, size: 16),
+                label: Text(english ? 'Add Carton' : '+ ဖာ/ကတ် ထည့်'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  foregroundColor: PosColors.primaryDark,
+                  backgroundColor: PosColors.primaryLight.withValues(
+                    alpha: 0.65,
+                  ),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  textStyle: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          if (rows.isNotEmpty) ...[
+            const SizedBox(height: 10),
+            ...List.generate(rows.length, (i) {
+              final r = rows[i];
+              final unitLabel = r.unitName.text.trim().isEmpty
+                  ? (english ? 'Carton' : 'ဖာ')
+                  : r.unitName.text.trim();
+              return Padding(
+                padding: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 8),
+                child: Row(
+                  children: [
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: r.unitName,
+                        onChanged: (_) => onChanged(),
+                        decoration: InputDecoration(
+                          labelText: english ? 'Bulk unit' : 'အဝယ်ယူနစ် (ဖာ/ကတ်)',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: r.conversion,
+                        onChanged: (_) => onChanged(),
+                        keyboardType: const TextInputType.numberWithOptions(
+                          decimal: true,
+                        ),
+                        decoration: InputDecoration(
+                          labelText: english
+                              ? '1 $unitLabel = ? $baseUnitName'
+                              : '၁ $unitLabel = ဘယ်နှစ်$baseUnitName',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: r.price,
+                        onChanged: (_) => onChanged(),
+                        keyboardType: TextInputType.number,
+                        decoration: InputDecoration(
+                          labelText: english
+                              ? '1 $unitLabel price'
+                              : '၁ $unitLabel ရောင်းဈေး',
+                          hintText: english ? 'Auto' : 'အလိုအလျောက်',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      visualDensity: VisualDensity.compact,
+                      tooltip: english ? 'Remove' : 'ဖယ်ရှားမည်',
+                      onPressed: () => onRemove(i),
+                      icon: const Icon(
+                        Icons.delete_outline,
+                        size: 19,
+                        color: PosColors.danger,
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            }),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
 class _CreateProductDialog extends ConsumerStatefulWidget {
   const _CreateProductDialog({this.canEditCost = false});
 
@@ -1749,6 +2724,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
   String? _photoBase64;
   bool _hasVariants = false;
   final List<_VariantRowControllers> _variantRows = [];
+  final List<_PackagingUnitRowControllers> _pkgRows = [];
   String? _variantError;
 
   @override
@@ -1761,6 +2737,9 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
     _barcodeController.dispose();
     _stockController.dispose();
     for (final row in _variantRows) {
+      row.dispose();
+    }
+    for (final row in _pkgRows) {
       row.dispose();
     }
     super.dispose();
@@ -1837,8 +2816,46 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
     });
   }
 
+  List<PackagingUnitInput>? _collectPackagingUnits() {
+    final result = <PackagingUnitInput>[];
+    for (var i = 0; i < _pkgRows.length; i++) {
+      final r = _pkgRows[i];
+      final uName = r.unitName.text.trim();
+      final conv = double.tryParse(r.conversion.text.trim()) ?? 0;
+      if (uName.isEmpty && conv == 0) continue;
+      if (uName.isEmpty || uName.toLowerCase() == _unitName.trim().toLowerCase()) {
+        setState(
+          () => _variantError =
+              'ဖာ/ကတ် ယူနစ်အမည်သည် လက်လီယူနစ် ($_unitName) နှင့် မတူရပါ။',
+        );
+        return null;
+      }
+      if (conv <= 1) {
+        setState(
+          () => _variantError =
+              '၁ $uName တွင် ပါဝင်သော $_unitName အရေအတွက်သည် ၁ ထက် ကြီးရပါမည်။',
+        );
+        return null;
+      }
+      final priceText = r.price.text.trim();
+      final price = priceText.isEmpty ? null : int.tryParse(priceText);
+      result.add(
+        PackagingUnitInput(
+          id: r.id,
+          unitName: uName,
+          conversionToBase: conv,
+          retailPrice: price,
+          wholesalePrice: price,
+        ),
+      );
+    }
+    return result;
+  }
+
   void _submit() {
     if (!(_formKey.currentState?.validate() ?? false)) return;
+    final pkgUnits = _collectPackagingUnits();
+    if (pkgUnits == null) return;
 
     if (_hasVariants) {
       final drafts = <ProductVariantDraft>[];
@@ -1879,6 +2896,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
           retailPrice: drafts.first.retailPrice,
           categoryId: _categoryId,
           variants: drafts,
+          extraUnits: pkgUnits,
         ),
       );
       return;
@@ -1903,6 +2921,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
         categoryId: _categoryId,
         barcode: _barcodeController.text.trim(),
         initialStock: stock,
+        extraUnits: pkgUnits,
       ),
     );
   }
@@ -2041,8 +3060,8 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                         icon: const Icon(Icons.keyboard_arrow_down_rounded),
                         decoration: InputDecoration(
                           labelText: english
-                              ? 'Base unit *'
-                              : 'အခြေခံယူနစ် *',
+                              ? 'Retail base unit *'
+                              : 'လက်လီရောင်းသည့် အခြေခံယူနစ် *',
                           prefixIcon: const Icon(
                             Icons.straighten_outlined,
                             size: 20,
@@ -2075,6 +3094,22 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       ),
                     ),
                   ],
+                ),
+                const SizedBox(height: 10),
+                _PackagingUnitsEditor(
+                  rows: _pkgRows,
+                  baseUnitName: _unitName,
+                  english: english,
+                  addButtonKey: const Key('create_add_packaging_unit_button'),
+                  onAdd: () => setState(() {
+                    _pkgRows.add(_PackagingUnitRowControllers());
+                    _variantError = null;
+                  }),
+                  onRemove: (i) => setState(() {
+                    _pkgRows.removeAt(i).dispose();
+                    _variantError = null;
+                  }),
+                  onChanged: () => setState(() => _variantError = null),
                 ),
                 if (!_hasVariants) ...[
                   const SizedBox(height: 10),
@@ -2780,6 +3815,7 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
   late final TextEditingController _costController;
   late final TextEditingController _thresholdController;
   final Set<String> _extraUnits = {};
+  final List<_PackagingUnitRowControllers> _pkgRows = [];
   late String _unitName;
   String? _categoryId;
   String? _photoBase64;
@@ -2808,6 +3844,16 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
     _unitName = p.baseUnitName.trim().isEmpty ? 'ခု' : p.baseUnitName.trim();
     _categoryId = p.categoryId;
     _photoBase64 = p.photoBase64;
+    for (final u in p.secondaryUnits) {
+      _pkgRows.add(
+        _PackagingUnitRowControllers(
+          id: u.id,
+          unitName: u.unitName,
+          conversion: formatQty(u.conversionToBase),
+          price: u.retailPrice > 0 ? u.retailPrice.toString() : '',
+        ),
+      );
+    }
   }
 
   @override
@@ -2820,6 +3866,9 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
     _wholesaleController.dispose();
     _costController.dispose();
     _thresholdController.dispose();
+    for (final r in _pkgRows) {
+      r.dispose();
+    }
     super.dispose();
   }
 
@@ -2957,6 +4006,43 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
         .where((s) => s.isNotEmpty)
         .toList();
 
+    final pkgUnits = <PackagingUnitInput>[];
+    for (final r in _pkgRows) {
+      final uName = r.unitName.text.trim();
+      final conv = double.tryParse(r.conversion.text.trim()) ?? 0;
+      if (uName.isEmpty && conv == 0) continue;
+      if (uName.isEmpty ||
+          uName.toLowerCase() == _unitName.trim().toLowerCase()) {
+        _tabController.animateTo(1);
+        setState(
+          () => _errorText = english
+              ? 'Bulk unit name must differ from base unit ($_unitName).'
+              : 'ဖာ/ကတ် ယူနစ်အမည်သည် လက်လီယူနစ် ($_unitName) နှင့် မတူရပါ။',
+        );
+        return;
+      }
+      if (conv <= 1) {
+        _tabController.animateTo(1);
+        setState(
+          () => _errorText = english
+              ? 'Qty per $uName must be greater than 1.'
+              : '၁ $uName တွင် ပါဝင်သော $_unitName အရေအတွက်သည် ၁ ထက် ကြီးရပါမည်။',
+        );
+        return;
+      }
+      final priceText = r.price.text.trim();
+      final price = priceText.isEmpty ? null : int.tryParse(priceText);
+      pkgUnits.add(
+        PackagingUnitInput(
+          id: r.id,
+          unitName: uName,
+          conversionToBase: conv,
+          retailPrice: price,
+          wholesalePrice: price,
+        ),
+      );
+    }
+
     Navigator.of(context).pop(
       UpdateProductInput(
         productId: widget.product.id,
@@ -2971,6 +4057,7 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
         lowStockThreshold: threshold,
         photoBase64: _photoBase64,
         updatePhoto: _photoChanged,
+        extraUnits: pkgUnits,
       ),
     );
   }
@@ -3365,6 +4452,24 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                                 : 'Stock နည်းသတိပေးအဆင့်',
                           ),
                         ),
+                        const SizedBox(height: 14),
+                        _PackagingUnitsEditor(
+                          rows: _pkgRows,
+                          baseUnitName: _unitName,
+                          english: english,
+                          addButtonKey: const Key(
+                            'edit_add_packaging_unit_button',
+                          ),
+                          onAdd: () => setState(() {
+                            _pkgRows.add(_PackagingUnitRowControllers());
+                            _errorText = null;
+                          }),
+                          onRemove: (i) => setState(() {
+                            _pkgRows.removeAt(i).dispose();
+                            _errorText = null;
+                          }),
+                          onChanged: () => setState(() => _errorText = null),
+                        ),
                       ],
                     ),
                   ),
@@ -3503,6 +4608,16 @@ class _ProductLogContentState extends ConsumerState<_ProductLogContent> {
 
   @override
   Widget build(BuildContext context) {
+    final roleCanViewCost = ref.watch(
+      authNotifierProvider.select(
+        (s) => s.session?.role.canViewCostAndProfit ?? false,
+      ),
+    );
+    final profitUnlockedBy = ref.watch(
+      inventoryNotifierProvider.select((s) => s.profitUnlockedByManagerName),
+    );
+    final canViewCost = roleCanViewCost || profitUnlockedBy != null;
+
     return FutureBuilder<ProductLogBundle>(
       future: _future,
       builder: (context, snapshot) {
@@ -3588,60 +4703,357 @@ class _ProductLogContentState extends ConsumerState<_ProductLogContent> {
                             itemCount: audits.length,
                             separatorBuilder: (_, _) =>
                                 const SizedBox(height: 8),
-                            itemBuilder: (_, i) {
-                              final log = audits[i];
-                              return Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: PosColors.surface,
-                                  borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: PosColors.border),
-                                ),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Row(
-                                      children: [
-                                        Expanded(
-                                          child: Text(
-                                            log.action.label,
-                                            style: const TextStyle(
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 13,
-                                            ),
-                                          ),
-                                        ),
-                                        Text(
-                                          formatDateTime(log.createdAt),
-                                          style: const TextStyle(
-                                            fontSize: 11.5,
-                                            color: PosColors.textMuted,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      log.details,
-                                      style: const TextStyle(fontSize: 12.5),
-                                    ),
-                                    const SizedBox(height: 4),
-                                    Text(
-                                      '${log.actorName} (${log.actorRole.label})',
-                                      style: const TextStyle(
-                                        fontSize: 11.5,
-                                        color: PosColors.textSecondary,
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              );
-                            },
+                            itemBuilder: (_, i) => _ProductAuditLogTile(
+                              log: audits[i],
+                              english: widget.english,
+                              canViewCost: canViewCost,
+                            ),
                           )),
             ),
           ],
         );
       },
+    );
+  }
+}
+
+class _ProductAuditLogTile extends StatelessWidget {
+  const _ProductAuditLogTile({
+    required this.log,
+    required this.english,
+    required this.canViewCost,
+  });
+
+  final AuditLogEntry log;
+  final bool english;
+  final bool canViewCost;
+
+  (IconData, Color) _actionStyle(AuditActionType action) {
+    return switch (action) {
+      AuditActionType.productUpdated => (
+        Icons.edit_note_rounded,
+        PosColors.primary,
+      ),
+      AuditActionType.stockAdjusted => (Icons.tune_rounded, PosColors.warning),
+      AuditActionType.purchaseOrderCreated ||
+      AuditActionType.purchaseStockReceived => (
+        Icons.local_shipping_outlined,
+        PosColors.success,
+      ),
+      AuditActionType.saleVoided || AuditActionType.saleRefunded => (
+        Icons.undo_rounded,
+        PosColors.danger,
+      ),
+      AuditActionType.barcodeLabelsPrinted => (
+        Icons.qr_code_2_rounded,
+        PosColors.textSecondary,
+      ),
+      _ => (Icons.history_rounded, PosColors.primary),
+    };
+  }
+
+  bool _isCostPart(String part) {
+    final lower = part.toLowerCase();
+    return part.contains('အရင်းဈေး') || lower.contains('cost');
+  }
+
+  Widget _buildDiffChip(String rawPart) {
+    final part = rawPart.trim();
+    if (!canViewCost && _isCostPart(part)) {
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: PosColors.border),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.lock_outline,
+              size: 12,
+              color: PosColors.textMuted,
+            ),
+            const SizedBox(width: 4),
+            Text(
+              english ? 'Cost: ••• → •••' : 'အရင်းဈေး: ••• → •••',
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: PosColors.textMuted,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final arrowIdx = part.indexOf('→');
+    if (arrowIdx > 0) {
+      final beforeFull = part.substring(0, arrowIdx).trim();
+      final after = part.substring(arrowIdx + 1).trim();
+      final colonIdx = beforeFull.indexOf(':');
+      final fieldLabel = colonIdx > 0
+          ? beforeFull.substring(0, colonIdx + 1).trim()
+          : '';
+      final beforeVal = colonIdx > 0
+          ? beforeFull.substring(colonIdx + 1).trim()
+          : beforeFull;
+
+      return Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: PosColors.border),
+        ),
+        child: Wrap(
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 4,
+          children: [
+            if (fieldLabel.isNotEmpty)
+              Text(
+                fieldLabel,
+                style: const TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w600,
+                  color: PosColors.textSecondary,
+                ),
+              ),
+            Text(
+              beforeVal,
+              style: const TextStyle(
+                fontSize: 11.5,
+                color: PosColors.textMuted,
+                decoration: TextDecoration.lineThrough,
+              ),
+            ),
+            const Icon(
+              Icons.arrow_forward_rounded,
+              size: 12,
+              color: PosColors.textMuted,
+            ),
+            Text(
+              after,
+              style: const TextStyle(
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                color: PosColors.primaryDark,
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Text(
+        part,
+        style: const TextStyle(
+          fontSize: 11.5,
+          fontWeight: FontWeight.w600,
+          color: PosColors.textPrimary,
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (icon, accentColor) = _actionStyle(log.action);
+    final hasReason = log.reason != null && log.reason!.trim().isNotEmpty;
+    final hasApprover =
+        log.approvedByName != null && log.approvedByName!.trim().isNotEmpty;
+    final hasAmount = log.amountMmk != null && log.amountMmk! > 0;
+
+    final dashIdx = log.details.indexOf(' — ');
+    final headerSummary = dashIdx > 0
+        ? log.details.substring(0, dashIdx).trim()
+        : null;
+    final diffParts = dashIdx > 0
+        ? log.details
+              .substring(dashIdx + 3)
+              .split(' | ')
+              .map((s) => s.trim())
+              .where((s) => s.isNotEmpty)
+              .toList()
+        : const <String>[];
+
+    return Container(
+      key: Key('audit_log_tile_${log.id}'),
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: PosColors.surface,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: accentColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(icon, size: 14, color: accentColor),
+                        const SizedBox(width: 4),
+                        Flexible(
+                          child: Text(
+                            log.action.label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12,
+                              color: accentColor,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                formatDateTime(log.createdAt),
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: PosColors.textMuted,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          if (diffParts.isNotEmpty) ...[
+            if (headerSummary != null && headerSummary.isNotEmpty) ...[
+              Text(
+                headerSummary,
+                style: const TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: PosColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 6),
+            ],
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              children: diffParts.map(_buildDiffChip).toList(),
+            ),
+          ] else
+            Text(
+              (!canViewCost && _isCostPart(log.details))
+                  ? (english
+                        ? 'Cost price updated (hidden)'
+                        : 'အရင်းဈေး ပြင်ဆင်ခဲ့သည် (ဖုံးထားသည်)')
+                  : log.details,
+              style: const TextStyle(
+                fontSize: 12.5,
+                color: PosColors.textPrimary,
+              ),
+            ),
+          if (hasReason || hasAmount) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              children: [
+                if (hasAmount)
+                  _InfoPill(
+                    icon: Icons.payments_outlined,
+                    text: formatMmk(log.amountMmk!),
+                    color: PosColors.textPrimary,
+                  ),
+                if (hasReason)
+                  _InfoPill(
+                    icon: Icons.comment_outlined,
+                    text: log.reason!.trim(),
+                  ),
+              ],
+            ),
+          ],
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 10,
+            runSpacing: 4,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.person_outline,
+                    size: 13,
+                    color: PosColors.textSecondary,
+                  ),
+                  const SizedBox(width: 4),
+                  Text(
+                    '${log.actorName} (${log.actorRole.label})',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      color: PosColors.textSecondary,
+                      fontWeight: FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+              if (hasApprover)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: BoxDecoration(
+                    color: PosColors.success.withValues(alpha: 0.1),
+                    borderRadius: BorderRadius.circular(6),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      const Icon(
+                        Icons.verified_user_outlined,
+                        size: 12,
+                        color: PosColors.success,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        english
+                            ? 'Approved: ${log.approvedByName}'
+                            : 'ခွင့်ပြုသူ: ${log.approvedByName}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w600,
+                          color: PosColors.success,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+            ],
+          ),
+        ],
+      ),
     );
   }
 }

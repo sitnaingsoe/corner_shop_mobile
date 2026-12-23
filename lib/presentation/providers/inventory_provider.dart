@@ -331,6 +331,104 @@ class InventoryNotifier extends Notifier<InventoryState> {
     }
   }
 
+  Future<({Product? product, ProductUnit? unit, String? error})>
+  upsertPackagingUnit({
+    required Product product,
+    required String unitName,
+    required double conversionToBase,
+    int? retailPrice,
+    int? wholesalePrice,
+  }) async {
+    final trimmed = unitName.trim();
+    if (trimmed.isEmpty) {
+      return (
+        product: null,
+        unit: null,
+        error: 'ထုပ်ပိုးယူနစ် အမည် ထည့်သွင်းပါ (ဥပမာ - ဖာ၊ ကတ်)။',
+      );
+    }
+    if (trimmed.toLowerCase() == product.baseUnitName.trim().toLowerCase()) {
+      return (
+        product: null,
+        unit: null,
+        error: 'အခြေခံလက်လီယူနစ် (${product.baseUnitName}) နှင့် တူနေပါသည်။',
+      );
+    }
+    if (conversionToBase <= 1) {
+      return (
+        product: null,
+        unit: null,
+        error: '၁ $trimmed တွင် ပါဝင်သော ${product.baseUnitName} အရေအတွက်သည် ၁ ထက် ကြီးရပါမည်။',
+      );
+    }
+
+    final base = product.defaultUnit;
+    final nextExtras = <PackagingUnitInput>[];
+    var replaced = false;
+    for (final u in product.secondaryUnits) {
+      if (u.unitName.trim().toLowerCase() == trimmed.toLowerCase()) {
+        nextExtras.add(
+          PackagingUnitInput(
+            id: u.id,
+            unitName: trimmed,
+            conversionToBase: conversionToBase,
+            retailPrice: retailPrice,
+            wholesalePrice: wholesalePrice,
+          ),
+        );
+        replaced = true;
+      } else {
+        nextExtras.add(
+          PackagingUnitInput(
+            id: u.id,
+            unitName: u.unitName,
+            conversionToBase: u.conversionToBase,
+            retailPrice: u.retailPrice,
+            wholesalePrice: u.wholesalePrice,
+          ),
+        );
+      }
+    }
+    if (!replaced) {
+      nextExtras.add(
+        PackagingUnitInput(
+          unitName: trimmed,
+          conversionToBase: conversionToBase,
+          retailPrice: retailPrice,
+          wholesalePrice: wholesalePrice,
+        ),
+      );
+    }
+
+    final err = await updateProduct(
+      UpdateProductInput(
+        productId: product.id,
+        name: product.name,
+        sku: product.sku,
+        baseUnitName: product.baseUnitName,
+        retailPrice: base.retailPrice,
+        wholesalePrice: base.wholesalePrice,
+        categoryId: product.categoryId,
+        barcodes: product.barcodes,
+        lowStockThreshold: product.lowStockThreshold,
+        extraUnits: nextExtras,
+      ),
+    );
+    if (err != null) {
+      return (product: null, unit: null, error: err);
+    }
+    final refreshed = ref
+        .read(catalogNotifierProvider)
+        .products
+        .cast<Product?>()
+        .firstWhere((p) => p?.id == product.id, orElse: () => null);
+    final savedUnit = refreshed?.secondaryUnits.cast<ProductUnit?>().firstWhere(
+      (u) => u?.unitName.trim().toLowerCase() == trimmed.toLowerCase(),
+      orElse: () => null,
+    );
+    return (product: refreshed, unit: savedUnit, error: null);
+  }
+
   Future<ProductLogBundle> fetchProductLog({
     required String productId,
     required String sku,

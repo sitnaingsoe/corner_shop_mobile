@@ -231,4 +231,15 @@ const Map<String, String> enTranslations = {
   'လက်ခံရန်ကျန်': 'Pending receive',
   'လက်ခံပြီး': 'Received',
   'အဝယ်အော်ဒါ (PO) မှတ်တမ်း မရှိသေးပါ။': 'No purchase orders yet.',
+
+  // Barcode scanner
+  'ဆက်တိုက်ဖတ်မည်': 'Continuous scan',
+  'တစ်ခုချင်းဖတ်မည်': 'Single scan',
+  'အသံဖွင့်ထားသည်': 'Sound on',
+  'အသံပိတ်ထားသည်': 'Sound muted',
+  'မီးဖွင့်မည်': 'Turn on flash',
+  'မီးပိတ်မည်': 'Turn off flash',
+  'ဘားကုဒ်များကို ဆက်တိုက်ချိန်ရွယ်ဖတ်နိုင်ပါသည်။':
+      'Point at barcodes continuously to add multiple items.',
+  'ဥပမာ - 1001 သို့မဟုတ် BEV-001': 'e.g. 1001 or BEV-001',
 };

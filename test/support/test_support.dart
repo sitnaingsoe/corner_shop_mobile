@@ -793,6 +793,7 @@ Future<void> seedTestCatalog(AppDatabase db) async {
 /// Overrides for tests that let the app create its own in-memory database.
 List<Override> testOverrides() => [
   enablePersistenceProvider.overrideWithValue(false),
+  cameraScannerAvailableProvider.overrideWithValue(false),
   appDatabaseProvider.overrideWith((ref) {
     final db = AppDatabase.inMemory();
     ref.onDispose(db.close);
@@ -810,6 +811,7 @@ List<Override> testOverrides() => [
 /// seeds the catalog into [db] on login when it is still empty.
 List<Override> testOverridesFor(AppDatabase db) => [
   enablePersistenceProvider.overrideWithValue(false),
+  cameraScannerAvailableProvider.overrideWithValue(false),
   appDatabaseProvider.overrideWithValue(db),
   authRepositoryProvider.overrideWith(
     (ref) => FakeAuthRepository(database: () => ref.read(appDatabaseProvider)),

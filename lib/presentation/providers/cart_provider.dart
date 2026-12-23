@@ -19,6 +19,28 @@ import 'inventory_provider.dart';
 import 'sales_provider.dart';
 import 'shift_provider.dart';
 
+class BarcodeScanResult {
+  const BarcodeScanResult._({
+    this.product,
+    this.cartBaseQty = 0,
+    this.errorMessage,
+  });
+
+  const BarcodeScanResult.success({
+    required Product product,
+    required double cartBaseQty,
+  }) : this._(product: product, cartBaseQty: cartBaseQty);
+
+  const BarcodeScanResult.failure(String message)
+    : this._(errorMessage: message);
+
+  final Product? product;
+  final double cartBaseQty;
+  final String? errorMessage;
+
+  bool get isSuccess => errorMessage == null && product != null;
+}
+
 class CartState {
   const CartState({
     this.cart = const [],
@@ -143,13 +165,52 @@ class CartNotifier extends Notifier<CartState> {
   }
 
   String? scanBarcodeOrSku(String rawCode) {
-    if (rawCode.trim().isEmpty) return 'ဘားကုဒ် သို့မဟုတ် SKU ထည့်သွင်းပါ။';
-    final products = ref.read(catalogNotifierProvider).products;
-    final matched = _cartUseCase.findByBarcodeOrSku(products, rawCode);
-    if (matched == null) {
-      return '"${rawCode.trim()}" နှင့် ကိုက်ညီသော ပစ္စည်းမတွေ့ပါ။';
+    return scanBarcodeOrSkuDetailed(rawCode).errorMessage;
+  }
+
+  BarcodeScanResult scanBarcodeOrSkuDetailed(String rawCode) {
+    final trimmed = rawCode.trim();
+    if (trimmed.isEmpty) {
+      return const BarcodeScanResult.failure(
+        'ဘားကုဒ် သို့မဟုတ် SKU ထည့်သွင်းပါ။',
+      );
     }
-    return addProductToCart(matched);
+    final products = ref.read(catalogNotifierProvider).products;
+    final matched = _cartUseCase.findByBarcodeOrSku(products, trimmed);
+    if (matched == null) {
+      return BarcodeScanResult.failure(
+        '"$trimmed" နှင့် ကိုက်ညီသော ပစ္စည်းမတွေ့ပါ။',
+      );
+    }
+    final error = addProductToCart(matched);
+    if (error != null) {
+      return BarcodeScanResult.failure(error);
+    }
+    return BarcodeScanResult.success(
+      product: matched,
+      cartBaseQty: baseQtyInCart(matched.id),
+    );
+  }
+
+  double baseQtyInCart(String productId) {
+    return state.cart
+        .where((line) => line.product.id == productId)
+        .fold<double>(0, (sum, line) => sum + line.baseQty);
+  }
+
+  /// Decrements the last matching cart line for [product] by 1 unit, or removes
+  /// that line when its quantity reaches 0.
+  String? decrementOrRemoveProduct(Product product) {
+    final index = state.cart.lastIndexWhere(
+      (line) => line.product.id == product.id,
+    );
+    if (index < 0) return null;
+    final line = state.cart[index];
+    if (line.qty > 1) {
+      return updateLineQty(index, line.qty - 1);
+    }
+    removeLine(index);
+    return null;
   }
 
   String? updateLineQty(int index, double newQty) {
