@@ -108,6 +108,21 @@ class Product {
     return units.firstWhere((u) => u.isBase, orElse: () => units.first);
   }
 
+  List<ProductUnit> get secondaryUnits =>
+      units.where((u) => !u.isBase && u.conversionToBase > 1).toList();
+
+  ProductUnit? get preferredPurchaseUnit {
+    ProductUnit? best;
+    for (final u in units) {
+      if (!u.isBase && u.conversionToBase > 1) {
+        if (best == null || u.conversionToBase > best.conversionToBase) {
+          best = u;
+        }
+      }
+    }
+    return best;
+  }
+
   Product copyWith({
     double? stockOnHand,
     int? costPrice,
@@ -133,6 +148,22 @@ class Product {
   }
 }
 
+class PackagingUnitInput {
+  const PackagingUnitInput({
+    this.id,
+    required this.unitName,
+    required this.conversionToBase,
+    this.retailPrice,
+    this.wholesalePrice,
+  });
+
+  final String? id;
+  final String unitName;
+  final double conversionToBase;
+  final int? retailPrice;
+  final int? wholesalePrice;
+}
+
 class UpdateProductInput {
   const UpdateProductInput({
     required this.productId,
@@ -147,6 +178,7 @@ class UpdateProductInput {
     this.lowStockThreshold = 10,
     this.photoBase64,
     this.updatePhoto = false,
+    this.extraUnits,
   });
 
   final String productId;
@@ -161,4 +193,5 @@ class UpdateProductInput {
   final double lowStockThreshold;
   final String? photoBase64;
   final bool updatePhoto;
+  final List<PackagingUnitInput>? extraUnits;
 }

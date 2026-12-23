@@ -1,4 +1,5 @@
 import 'pos_enums.dart';
+import 'product_entities.dart';
 
 class ShopInfo {
   const ShopInfo({
@@ -214,6 +215,7 @@ class CreateProductInput {
     this.variantSize,
     this.variantFlavor,
     this.variants = const [],
+    this.extraUnits = const [],
   });
 
   final String sku;
@@ -233,12 +235,14 @@ class CreateProductInput {
   final String? variantSize;
   final String? variantFlavor;
   final List<ProductVariantDraft> variants;
+  final List<PackagingUnitInput> extraUnits;
 
   bool get hasVariantList => variants.isNotEmpty;
 
   CreateProductInput copyWith({
     String? sku,
     List<ProductVariantDraft>? variants,
+    List<PackagingUnitInput>? extraUnits,
   }) {
     return CreateProductInput(
       sku: sku ?? this.sku,
@@ -258,6 +262,7 @@ class CreateProductInput {
       variantSize: variantSize,
       variantFlavor: variantFlavor,
       variants: variants ?? this.variants,
+      extraUnits: extraUnits ?? this.extraUnits,
     );
   }
 }

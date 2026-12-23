@@ -8,6 +8,7 @@ import '../../domain/entities/purchase_entities.dart';
 import '../../domain/usecases/calculate_weighted_average_cost_usecase.dart';
 import '../providers/auth_provider.dart';
 import '../providers/catalog_provider.dart';
+import '../providers/inventory_provider.dart';
 import '../providers/purchase_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
@@ -15,6 +16,8 @@ import 'barcode_label_print_dialog.dart';
 import 'date_filter_bar.dart';
 
 enum _PoFilter { all, open, received }
+
+enum _PoViewMode { compact, detailed }
 
 final ButtonStyle _compactOutlinedActionStyle = OutlinedButton.styleFrom(
   visualDensity: VisualDensity.compact,
@@ -128,8 +131,18 @@ class PurchaseOrdersSection extends ConsumerStatefulWidget {
 
 class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
   _PoFilter _filter = _PoFilter.all;
+  _PoViewMode _viewMode = _PoViewMode.compact;
+  final Set<String> _expandedPoIds = <String>{};
   DateFilterSelection _dateFilter = const DateFilterSelection.all();
   String _search = '';
+
+  void _toggleExpanded(String poId) {
+    setState(() {
+      if (!_expandedPoIds.add(poId)) {
+        _expandedPoIds.remove(poId);
+      }
+    });
+  }
 
   void _showToast(String msg, {bool isError = false}) {
     final messenger = ScaffoldMessenger.of(context);
@@ -261,96 +274,116 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
       children: [
         Container(
           color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              Row(
                 children: [
-                  SizedBox(
-                    width: 280,
-                    child: TextField(
-                      onChanged: (v) => setState(() => _search = v),
-                      decoration: const InputDecoration(
-                        hintText:
-                            'PO နံပါတ်၊ Supplier သို့မဟုတ် ပစ္စည်းရှာရန်...',
-                        prefixIcon: Icon(Icons.search),
-                        isDense: true,
+                  const Expanded(
+                    child: Text(
+                      'အဝယ်အော်ဒါ (PO)',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                   ),
-                  if (canManage)
+                  _PoViewModeToggle(
+                    mode: _viewMode,
+                    onChanged: (next) => setState(() => _viewMode = next),
+                  ),
+                  if (canManage) ...[
+                    const SizedBox(width: 8),
                     FilledButton.icon(
                       key: const Key('create_po_button'),
                       onPressed: _openCreatePoDialog,
-                      icon: const Icon(Icons.add_shopping_cart),
-                      label: const Text('အဝယ်အော်ဒါ (PO) အသစ်'),
+                      icon: const Icon(Icons.add_shopping_cart, size: 17),
+                      label: const Text('PO အသစ်'),
                       style: FilledButton.styleFrom(
                         backgroundColor: PosColors.primary,
                         padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 14,
+                          horizontal: 12,
+                          vertical: 9,
                         ),
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                          borderRadius: BorderRadius.circular(10),
                         ),
                       ),
                     ),
+                  ],
                 ],
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 6,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  ChoiceChip(
-                    avatar: const Icon(Icons.list_alt_rounded, size: 16),
-                    label: Text(
-                      'အားလုံး (${purchaseState.purchaseOrders.length})',
-                    ),
-                    selected: _filter == _PoFilter.all,
-                    onSelected: (_) => setState(() => _filter = _PoFilter.all),
-                  ),
-                  ChoiceChip(
-                    avatar: const Icon(
-                      Icons.pending_actions_outlined,
-                      size: 16,
-                    ),
-                    label: Text('လက်ခံရန်ကျန် (${purchaseState.openPoCount})'),
-                    selected: _filter == _PoFilter.open,
-                    onSelected: (_) => setState(() => _filter = _PoFilter.open),
-                  ),
-                  ChoiceChip(
-                    avatar: const Icon(Icons.task_alt_rounded, size: 16),
-                    label: const Text('လက်ခံပြီး'),
-                    selected: _filter == _PoFilter.received,
-                    onSelected: (_) =>
-                        setState(() => _filter = _PoFilter.received),
-                  ),
-                  if (purchaseState.totalPayable > 0)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
+              const SizedBox(height: 8),
+              TextField(
+                onChanged: (v) => setState(() => _search = v),
+                decoration: const InputDecoration(
+                  hintText:
+                      'PO နံပါတ်၊ Supplier သို့မဟုတ် ပစ္စည်းရှာရန်...',
+                  prefixIcon: Icon(Icons.search),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 8),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    ChoiceChip(
+                      avatar: const Icon(Icons.list_alt_rounded, size: 16),
+                      label: Text(
+                        'အားလုံး (${purchaseState.purchaseOrders.length})',
                       ),
-                      decoration: BoxDecoration(
-                        color: PosColors.danger.withValues(alpha: 0.1),
-                        borderRadius: BorderRadius.circular(8),
+                      selected: _filter == _PoFilter.all,
+                      onSelected: (_) =>
+                          setState(() => _filter = _PoFilter.all),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      avatar: const Icon(
+                        Icons.pending_actions_outlined,
+                        size: 16,
                       ),
-                      child: Text(
-                        'ပေးရန်ကျန် (AP): ${formatMmk(purchaseState.totalPayable)}',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: PosColors.danger,
+                      label: Text(
+                        'လက်ခံရန်ကျန် (${purchaseState.openPoCount})',
+                      ),
+                      selected: _filter == _PoFilter.open,
+                      onSelected: (_) =>
+                          setState(() => _filter = _PoFilter.open),
+                    ),
+                    const SizedBox(width: 8),
+                    ChoiceChip(
+                      avatar: const Icon(Icons.task_alt_rounded, size: 16),
+                      label: const Text('လက်ခံပြီး'),
+                      selected: _filter == _PoFilter.received,
+                      onSelected: (_) =>
+                          setState(() => _filter = _PoFilter.received),
+                    ),
+                    if (purchaseState.totalPayable > 0) ...[
+                      const SizedBox(width: 8),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: PosColors.danger.withValues(alpha: 0.1),
+                          borderRadius: BorderRadius.circular(8),
+                        ),
+                        child: Text(
+                          'ပေးရန်ကျန် (AP): ${formatMmk(purchaseState.totalPayable)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: PosColors.danger,
+                          ),
                         ),
                       ),
-                    ),
-                ],
+                    ],
+                  ],
+                ),
               ),
               const SizedBox(height: 8),
               DateFilterBar(
@@ -363,41 +396,656 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
         ),
         const Divider(height: 1, color: PosColors.border),
         Expanded(
-          child: RefreshIndicator(
-            onRefresh: () =>
-                ref.read(purchaseNotifierProvider.notifier).refreshPurchases(),
-            child: orders.isEmpty
-                ? ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: const [
-                      SizedBox(height: 60),
-                      _PurchaseEmptyState(
-                        icon: Icons.shopping_cart_checkout,
-                        text: 'အဝယ်အော်ဒါ (PO) မှတ်တမ်း မရှိသေးပါ။\n"အဝယ်အော်ဒါ (PO) အသစ်" မှ စတင်ဖွင့်နိုင်ပါသည်။',
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final wide = constraints.maxWidth >= 760;
+              final compact = _viewMode == _PoViewMode.compact;
+              return RefreshIndicator(
+                onRefresh: () => ref
+                    .read(purchaseNotifierProvider.notifier)
+                    .refreshPurchases(),
+                child: orders.isEmpty
+                    ? ListView(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        children: const [
+                          SizedBox(height: 60),
+                          _PurchaseEmptyState(
+                            icon: Icons.shopping_cart_checkout,
+                            text: 'အဝယ်အော်ဒါ (PO) မှတ်တမ်း မရှိသေးပါ။\n"PO အသစ်" မှ စတင်ဖွင့်နိုင်ပါသည်။',
+                          ),
+                        ],
+                      )
+                    : compact
+                    ? ListView.builder(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        itemCount: orders.length + (wide ? 1 : 0),
+                        itemBuilder: (context, index) {
+                          if (wide && index == 0) {
+                            return const _PoTableHeader();
+                          }
+                          final itemIndex = index - (wide ? 1 : 0);
+                          final po = orders[itemIndex];
+                          return _CompactPurchaseOrderRow(
+                            order: po,
+                            wide: wide,
+                            isFirst: !wide && itemIndex == 0,
+                            isLast: itemIndex == orders.length - 1,
+                            expanded: _expandedPoIds.contains(po.id),
+                            canManage: canManage,
+                            canPay: canPay,
+                            onToggleExpand: () => _toggleExpanded(po.id),
+                            onReceive: () => _openReceiveDialog(po),
+                            onPayAp: () => _openPayApDialog(po),
+                            onPrintLabels: () => _openPrintLabelsForPo(po),
+                            onCancel: () => _cancelPo(po),
+                          );
+                        },
+                      )
+                    : ListView.separated(
+                        physics: const AlwaysScrollableScrollPhysics(),
+                        padding: const EdgeInsets.all(14),
+                        itemCount: orders.length,
+                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemBuilder: (context, index) {
+                          final po = orders[index];
+                          return _PurchaseOrderCard(
+                            order: po,
+                            canManage: canManage,
+                            canPay: canPay,
+                            onReceive: () => _openReceiveDialog(po),
+                            onPayAp: () => _openPayApDialog(po),
+                            onPrintLabels: () => _openPrintLabelsForPo(po),
+                            onCancel: () => _cancelPo(po),
+                          );
+                        },
                       ),
-                    ],
-                  )
-                : ListView.separated(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(14),
-                    itemCount: orders.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) {
-                      final po = orders[index];
-                      return _PurchaseOrderCard(
-                        order: po,
-                        canManage: canManage,
-                        canPay: canPay,
-                        onReceive: () => _openReceiveDialog(po),
-                        onPayAp: () => _openPayApDialog(po),
-                        onPrintLabels: () => _openPrintLabelsForPo(po),
-                        onCancel: () => _cancelPo(po),
-                      );
-                    },
-                  ),
+              );
+            },
           ),
         ),
       ],
+    );
+  }
+}
+
+class _PoViewModeToggle extends StatelessWidget {
+  const _PoViewModeToggle({required this.mode, required this.onChanged});
+
+  final _PoViewMode mode;
+  final ValueChanged<_PoViewMode> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(2),
+      decoration: BoxDecoration(
+        color: PosColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _buildSegment(
+            key: const Key('po_view_compact'),
+            selected: mode == _PoViewMode.compact,
+            icon: Icons.table_rows_outlined,
+            tooltip: 'ကျစ်လစ်စွာကြည့်မည်',
+            onTap: () => onChanged(_PoViewMode.compact),
+          ),
+          _buildSegment(
+            key: const Key('po_view_detailed'),
+            selected: mode == _PoViewMode.detailed,
+            icon: Icons.view_agenda_outlined,
+            tooltip: 'အသေးစိတ်ကြည့်မည်',
+            onTap: () => onChanged(_PoViewMode.detailed),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSegment({
+    required Key key,
+    required bool selected,
+    required IconData icon,
+    required String tooltip,
+    required VoidCallback onTap,
+  }) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+          decoration: BoxDecoration(
+            color: selected ? Colors.white : Colors.transparent,
+            borderRadius: BorderRadius.circular(8),
+            boxShadow: selected ? PosShadows.card : null,
+          ),
+          child: Icon(
+            icon,
+            size: 18,
+            color: selected ? PosColors.primary : PosColors.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PoTableHeader extends StatelessWidget {
+  const _PoTableHeader();
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w700,
+      color: PosColors.textSecondary,
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(13, 8, 12, 8),
+      decoration: BoxDecoration(
+        color: PosColors.surfaceMuted,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: const Row(
+        children: [
+          Expanded(child: Text('PO / Supplier', style: style)),
+          SizedBox(width: 120, child: Text('အခြေအနေ', style: style)),
+          SizedBox(width: 140, child: Text('တန်ဖိုး / AP', style: style)),
+          SizedBox(width: 40),
+        ],
+      ),
+    );
+  }
+}
+
+class _CompactPurchaseOrderRow extends StatelessWidget {
+  const _CompactPurchaseOrderRow({
+    required this.order,
+    required this.wide,
+    required this.isFirst,
+    required this.isLast,
+    required this.expanded,
+    required this.canManage,
+    required this.canPay,
+    required this.onToggleExpand,
+    required this.onReceive,
+    required this.onPayAp,
+    required this.onPrintLabels,
+    required this.onCancel,
+  });
+
+  final PurchaseOrder order;
+  final bool wide;
+  final bool isFirst;
+  final bool isLast;
+  final bool expanded;
+  final bool canManage;
+  final bool canPay;
+  final VoidCallback onToggleExpand;
+  final VoidCallback onReceive;
+  final VoidCallback onPayAp;
+  final VoidCallback onPrintLabels;
+  final VoidCallback onCancel;
+
+  @override
+  Widget build(BuildContext context) {
+    final statusColor = switch (order.status) {
+      PurchaseOrderStatus.ordered => PosColors.primary,
+      PurchaseOrderStatus.partiallyReceived => PosColors.warning,
+      PurchaseOrderStatus.received => PosColors.success,
+      PurchaseOrderStatus.cancelled => PosColors.textSecondary,
+    };
+
+    final totalOrderedQty = order.items.fold<double>(
+      0,
+      (sum, i) => sum + i.orderedQty,
+    );
+    final totalReceivedQty = order.items.fold<double>(
+      0,
+      (sum, i) => sum + i.receivedQty,
+    );
+    final receiveProgress = totalOrderedQty > 0
+        ? (totalReceivedQty / totalOrderedQty).clamp(0.0, 1.0)
+        : 0.0;
+
+    final hasActions =
+        (canManage && order.canReceive) ||
+        (canPay && order.balanceDue > 0) ||
+        order.receivedAmount > 0 ||
+        (canManage && order.canCancel);
+
+    final radius = BorderRadius.vertical(
+      top: isFirst ? const Radius.circular(12) : Radius.zero,
+      bottom: isLast ? const Radius.circular(12) : Radius.zero,
+    );
+
+    final subtitleText =
+        '${order.supplierName} · ${order.items.length} မျိုး · ${formatDateTime(order.createdAt)}';
+
+    return Container(
+      key: Key('po_card_${order.poNumber}'),
+      decoration: BoxDecoration(
+        color: expanded ? PosColors.surface : Colors.white,
+        borderRadius: radius,
+        border: Border(
+          left: const BorderSide(color: PosColors.border),
+          right: const BorderSide(color: PosColors.border),
+          top: isFirst
+              ? const BorderSide(color: PosColors.border)
+              : BorderSide.none,
+          bottom: const BorderSide(color: PosColors.border),
+        ),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          InkWell(
+            key: Key('compact_po_row_${order.poNumber}'),
+            onTap: onToggleExpand,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Container(width: 3, color: statusColor),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 9,
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Row(
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        order.poNumber,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: PosColors.textPrimary,
+                                        ),
+                                      ),
+                                    ),
+                                    if (!wide) ...[
+                                      const SizedBox(width: 6),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 6,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: statusColor.withValues(
+                                            alpha: 0.12,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            5,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          order.status.label,
+                                          style: TextStyle(
+                                            fontSize: 10.5,
+                                            fontWeight: FontWeight.w700,
+                                            color: statusColor,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  subtitleText,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: PosColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          if (wide) ...[
+                            SizedBox(
+                              width: 120,
+                              child: Padding(
+                                padding: const EdgeInsets.only(right: 10),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 7,
+                                        vertical: 2,
+                                      ),
+                                      decoration: BoxDecoration(
+                                        color: statusColor.withValues(
+                                          alpha: 0.12,
+                                        ),
+                                        borderRadius: BorderRadius.circular(6),
+                                      ),
+                                      child: Text(
+                                        order.status.label,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: statusColor,
+                                        ),
+                                      ),
+                                    ),
+                                    if (order.status !=
+                                        PurchaseOrderStatus.cancelled) ...[
+                                      const SizedBox(height: 4),
+                                      ClipRRect(
+                                        borderRadius: BorderRadius.circular(2),
+                                        child: LinearProgressIndicator(
+                                          value: receiveProgress,
+                                          minHeight: 3,
+                                          backgroundColor: PosColors.border,
+                                          valueColor:
+                                              AlwaysStoppedAnimation<Color>(
+                                                statusColor,
+                                              ),
+                                        ),
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ),
+                            ),
+                            SizedBox(
+                              width: 140,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    formatMmk(order.orderedTotalAmount),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: PosColors.textPrimary,
+                                    ),
+                                  ),
+                                  if (order.balanceDue > 0)
+                                    Text(
+                                      'AP: ${formatMmk(order.balanceDue)}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: PosColors.danger,
+                                      ),
+                                    )
+                                  else if (order.receivedAmount > 0)
+                                    const Text(
+                                      'ရှင်းပြီး',
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: PosColors.success,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                            SizedBox(
+                              width: 40,
+                              child: Icon(
+                                expanded
+                                    ? Icons.expand_less
+                                    : Icons.expand_more,
+                                size: 20,
+                                color: PosColors.textMuted,
+                              ),
+                            ),
+                          ] else ...[
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  formatMmk(order.orderedTotalAmount),
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w700,
+                                    color: PosColors.textPrimary,
+                                  ),
+                                ),
+                                if (order.balanceDue > 0)
+                                  Text(
+                                    'AP: ${formatMmk(order.balanceDue)}',
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: PosColors.danger,
+                                    ),
+                                  )
+                                else if (order.receivedAmount > 0)
+                                  const Text(
+                                    'ရှင်းပြီး',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                      color: PosColors.success,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              expanded ? Icons.expand_less : Icons.expand_more,
+                              size: 18,
+                              color: PosColors.textMuted,
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          AnimatedCrossFade(
+            firstChild: const SizedBox.shrink(),
+            secondChild: Container(
+              key: Key('compact_po_details_${order.poNumber}'),
+              width: double.infinity,
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              decoration: const BoxDecoration(
+                color: PosColors.surface,
+                border: Border(top: BorderSide(color: PosColors.border)),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ...order.items.map(
+                    (item) => Container(
+                      margin: const EdgeInsets.only(bottom: 5),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 7,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: PosColors.border),
+                      ),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item.productName,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                                color: PosColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            item.conversionToBase > 1
+                                ? '${formatQty(item.receivedQty)}/${formatQty(item.orderedQty)} ${item.unitName} (×${formatQty(item.conversionToBase)})'
+                                : '${formatQty(item.receivedQty)}/${formatQty(item.orderedQty)} ${item.unitName}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              fontWeight: FontWeight.w700,
+                              color: PosColors.primaryDark,
+                            ),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            '${formatMmk(item.unitCost)}/${item.unitName}',
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: PosColors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        'အော်ဒါတန်ဖိုး: ${formatMmk(order.orderedTotalAmount)}',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                          color: PosColors.textPrimary,
+                        ),
+                      ),
+                      if (order.receivedAmount > 0)
+                        Text(
+                          'လက်ခံ: ${formatMmk(order.receivedAmount)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w600,
+                            color: PosColors.textSecondary,
+                          ),
+                        ),
+                      if (order.receivedAmount > 0)
+                        Text(
+                          'ပေးပြီး: ${formatMmk(order.paidAmount)}',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: PosColors.success,
+                          ),
+                        ),
+                      if (order.receivedAmount > 0)
+                        Text(
+                          'ပေးရန်ကျန် (AP): ${formatMmk(order.balanceDue)}',
+                          style: TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: order.balanceDue > 0
+                                ? PosColors.danger
+                                : PosColors.success,
+                          ),
+                        ),
+                    ],
+                  ),
+                  if (hasActions) ...[
+                    const SizedBox(height: 10),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      children: [
+                        if (canManage && order.canReceive)
+                          FilledButton.tonalIcon(
+                            key: Key('receive_po_${order.poNumber}'),
+                            onPressed: onReceive,
+                            icon: const Icon(
+                              Icons.move_to_inbox_outlined,
+                              size: 16,
+                            ),
+                            label: const Text('ကုန်အဝင်လက်ခံ'),
+                            style: _compactTonalActionStyle,
+                          ),
+                        if (canPay && order.balanceDue > 0)
+                          FilledButton.icon(
+                            key: Key('pay_po_${order.poNumber}'),
+                            onPressed: onPayAp,
+                            icon: const Icon(Icons.payments_outlined, size: 16),
+                            label: const Text('AP ငွေချေ'),
+                            style: _compactDangerActionStyle,
+                          ),
+                        if (order.receivedAmount > 0)
+                          OutlinedButton.icon(
+                            key: Key('print_po_labels_${order.poNumber}'),
+                            onPressed: onPrintLabels,
+                            icon: const Icon(Icons.qr_code_2, size: 16),
+                            label: const Text('Barcode ထုတ်'),
+                            style: _compactOutlinedActionStyle,
+                          ),
+                        if (canManage && order.canCancel)
+                          TextButton(
+                            onPressed: onCancel,
+                            style: TextButton.styleFrom(
+                              foregroundColor: PosColors.danger,
+                              visualDensity: VisualDensity.compact,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 8,
+                              ),
+                              minimumSize: const Size(0, 34),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                              textStyle: const TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            child: const Text('ပယ်ဖျက်'),
+                          ),
+                      ],
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            crossFadeState: expanded
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            duration: const Duration(milliseconds: 160),
+          ),
+        ],
+      ),
     );
   }
 }
@@ -527,8 +1175,9 @@ class _PurchaseOrderCard extends StatelessWidget {
                     children: [
                       _InfoPill(
                         icon: Icons.inventory_2_outlined,
-                        text:
-                            '${formatQty(item.receivedQty)}/${formatQty(item.orderedQty)} ${item.unitName}',
+                        text: item.conversionToBase > 1
+                            ? '${formatQty(item.receivedQty)}/${formatQty(item.orderedQty)} ${item.unitName} (= ${formatQty((item.receivedQty > 0 ? item.receivedQty : item.orderedQty) * item.conversionToBase)} လက်လီယူနစ်)'
+                            : '${formatQty(item.receivedQty)}/${formatQty(item.orderedQty)} ${item.unitName}',
                       ),
                       const SizedBox(width: 6),
                       Expanded(
@@ -1185,7 +1834,7 @@ class _PoDraftLine {
   }) : qtyController = TextEditingController(text: formatQty(qty)),
        costController = TextEditingController(text: unitCost.toString());
 
-  final Product product;
+  Product product;
   ProductUnit unit;
   final TextEditingController qtyController;
   final TextEditingController costController;
@@ -1247,11 +1896,39 @@ class _CreatePurchaseOrderDialogState
   }
 
   void _addProduct(Product p) {
-    final unit = p.defaultUnit;
+    final unit = p.preferredPurchaseUnit ?? p.defaultUnit;
     final defaultCost = (p.costPrice * unit.conversionToBase).round();
+    final defaultQty = unit.conversionToBase > 1 ? 1.0 : 10.0;
     _lines.add(
-      _PoDraftLine(product: p, unit: unit, qty: 10, unitCost: defaultCost),
+      _PoDraftLine(
+        product: p,
+        unit: unit,
+        qty: defaultQty,
+        unitCost: defaultCost,
+      ),
     );
+  }
+
+  Future<void> _openQuickPackagingUnitDialog(int lineIndex) async {
+    final line = _lines[lineIndex];
+    final result =
+        await showDialog<({Product product, ProductUnit unit})>(
+          context: context,
+          builder: (_) => _QuickPackagingUnitDialog(product: line.product),
+        );
+    if (result == null || !mounted) return;
+    setState(() {
+      final newProd = result.product;
+      final newUnit = result.unit;
+      for (final l in _lines) {
+        if (l.product.id == newProd.id) {
+          l.product = newProd;
+        }
+      }
+      line.unit = newUnit;
+      line.costController.text =
+          (newProd.costPrice * newUnit.conversionToBase).round().toString();
+    });
   }
 
   int get _grandTotal => _lines.fold<int>(0, (sum, l) => sum + l.lineTotal);
@@ -1458,7 +2135,11 @@ class _CreatePurchaseOrderDialogState
                     const SizedBox(height: 8),
                     ...List.generate(_lines.length, (idx) {
                       final line = _lines[idx];
+                      final isBulk = line.unit.conversionToBase > 1;
                       final recvBase = line.qty * line.unit.conversionToBase;
+                      final perBaseIncomingCost = isBulk && line.unit.conversionToBase > 0
+                          ? (line.unitCost / line.unit.conversionToBase).round()
+                          : line.unitCost;
                       final previewCost = _wac.execute(
                         currentStockBase: line.product.stockOnHand,
                         currentCostPrice: line.product.costPrice,
@@ -1479,11 +2160,51 @@ class _CreatePurchaseOrderDialogState
                             Row(
                               children: [
                                 Expanded(
-                                  child: Text(
-                                    '${line.product.name} (${line.product.sku})',
-                                    style: const TextStyle(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        '${line.product.name} (${line.product.sku})',
+                                        style: const TextStyle(
+                                          fontWeight: FontWeight.w700,
+                                          fontSize: 13.5,
+                                        ),
+                                      ),
+                                      Text(
+                                        'လက်လီရောင်းဈေး: ${formatMmk(line.product.defaultUnit.retailPrice)} / ${line.product.baseUnitName}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          color: PosColors.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                TextButton.icon(
+                                  key: Key('po_add_pkg_unit_$idx'),
+                                  onPressed: () =>
+                                      _openQuickPackagingUnitDialog(idx),
+                                  icon: const Icon(
+                                    Icons.inventory_2_outlined,
+                                    size: 15,
+                                  ),
+                                  label: const Text('+ ဖာ/ကတ် ယူနစ်'),
+                                  style: TextButton.styleFrom(
+                                    visualDensity: VisualDensity.compact,
+                                    foregroundColor: PosColors.primaryDark,
+                                    backgroundColor: PosColors.primaryLight
+                                        .withValues(alpha: 0.65),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 9,
+                                      vertical: 6,
+                                    ),
+                                    textStyle: const TextStyle(
+                                      fontSize: 11.5,
                                       fontWeight: FontWeight.w700,
-                                      fontSize: 13.5,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(8),
                                     ),
                                   ),
                                 ),
@@ -1502,24 +2223,29 @@ class _CreatePurchaseOrderDialogState
                                   ),
                               ],
                             ),
-                            const SizedBox(height: 8),
+                            const SizedBox(height: 10),
                             Row(
                               children: [
                                 Expanded(
                                   flex: 3,
                                   child: DropdownButtonFormField<String>(
+                                    key: ValueKey(
+                                      '${line.product.id}_${line.unit.id}_${line.product.units.length}',
+                                    ),
                                     initialValue: line.unit.id,
                                     isExpanded: true,
                                     isDense: true,
                                     decoration: const InputDecoration(
-                                      labelText: 'ယူနစ်',
+                                      labelText: 'အဝယ်ယူနစ်',
                                     ),
                                     items: line.product.units
                                         .map(
                                           (u) => DropdownMenuItem(
                                             value: u.id,
                                             child: Text(
-                                              u.unitName,
+                                              u.isBase
+                                                  ? '${u.unitName} (လက်လီ)'
+                                                  : '${u.unitName} (1=${formatQty(u.conversionToBase)} ${line.product.baseUnitName})',
                                               overflow: TextOverflow.ellipsis,
                                             ),
                                           ),
@@ -1551,8 +2277,8 @@ class _CreatePurchaseOrderDialogState
                                         const TextInputType.numberWithOptions(
                                           decimal: true,
                                         ),
-                                    decoration: const InputDecoration(
-                                      labelText: 'အရေအတွက်',
+                                    decoration: InputDecoration(
+                                      labelText: 'အရေအတွက် (${line.unit.unitName})',
                                       isDense: true,
                                     ),
                                   ),
@@ -1565,14 +2291,46 @@ class _CreatePurchaseOrderDialogState
                                     controller: line.costController,
                                     onChanged: (_) => setState(() {}),
                                     keyboardType: TextInputType.number,
-                                    decoration: const InputDecoration(
-                                      labelText: 'တစ်ယူနစ် အရင်း (ကျပ်)',
+                                    decoration: InputDecoration(
+                                      labelText:
+                                          '၁ ${line.unit.unitName} အရင်း (ကျပ်)',
                                       isDense: true,
                                     ),
                                   ),
                                 ),
                               ],
                             ),
+                            if (isBulk) ...[
+                              const SizedBox(height: 8),
+                              Container(
+                                width: double.infinity,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 7,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: PosColors.primaryLight.withValues(
+                                    alpha: 0.45,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                  border: Border.all(
+                                    color: PosColors.primary.withValues(
+                                      alpha: 0.25,
+                                    ),
+                                  ),
+                                ),
+                                child: Text(
+                                  'Stock အဝင်: +${formatQty(recvBase)} ${line.product.baseUnitName} '
+                                  '(${formatQty(line.qty)} ${line.unit.unitName} × ${formatQty(line.unit.conversionToBase)}) • '
+                                  '၁ ${line.product.baseUnitName} အရင်း: ${formatMmk(perBaseIncomingCost)}',
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: PosColors.primaryDark,
+                                  ),
+                                ),
+                              ),
+                            ],
                             const SizedBox(height: 6),
                             Text(
                               'သင့်ငွေ: ${formatMmk(line.lineTotal)} • ပျမ်းမျှအရင်း (COGS): ${formatMmk(line.product.costPrice)} → ${formatMmk(previewCost)} / ${line.product.baseUnitName}',
@@ -2509,6 +3267,244 @@ class _RecordSupplierPaymentDialogState
                       backgroundColor: PosColors.primary,
                     ),
                     child: Text(_submitting ? 'သိမ်းနေသည်...' : 'ပေးချေမည်'),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuickPackagingUnitDialog extends ConsumerStatefulWidget {
+  const _QuickPackagingUnitDialog({required this.product});
+
+  final Product product;
+
+  @override
+  ConsumerState<_QuickPackagingUnitDialog> createState() =>
+      _QuickPackagingUnitDialogState();
+}
+
+class _QuickPackagingUnitDialogState
+    extends ConsumerState<_QuickPackagingUnitDialog> {
+  static const _unitPresets = ['ဖာ', 'ကတ်', 'ဒါဇင်', 'အိတ်', 'ဘူးကြီး'];
+  static const _countPresets = [6, 10, 12, 24, 30, 48];
+
+  final _unitNameController = TextEditingController(text: 'ဖာ');
+  final _conversionController = TextEditingController(text: '24');
+  final _sellingPriceController = TextEditingController();
+  bool _saving = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _unitNameController.dispose();
+    _conversionController.dispose();
+    _sellingPriceController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final unitName = _unitNameController.text.trim();
+    final conv = double.tryParse(_conversionController.text.trim()) ?? 0;
+    final priceText = _sellingPriceController.text.trim();
+    final price = priceText.isEmpty ? null : int.tryParse(priceText);
+    if (priceText.isNotEmpty && (price == null || price < 0)) {
+      setState(() => _error = 'တစ်ဖာလုံး ရောင်းဈေး မှန်ကန်စွာ ထည့်သွင်းပါ။');
+      return;
+    }
+
+    setState(() {
+      _saving = true;
+      _error = null;
+    });
+
+    final res = await ref
+        .read(inventoryNotifierProvider.notifier)
+        .upsertPackagingUnit(
+          product: widget.product,
+          unitName: unitName,
+          conversionToBase: conv,
+          retailPrice: price,
+          wholesalePrice: price,
+        );
+
+    if (!mounted) return;
+    if (res.error != null || res.product == null || res.unit == null) {
+      setState(() {
+        _saving = false;
+        _error = res.error ?? 'ယူနစ်သိမ်းဆည်းမှု မအောင်မြင်ပါ။';
+      });
+      return;
+    }
+
+    Navigator.of(context).pop((product: res.product!, unit: res.unit!));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final baseUnit = widget.product.baseUnitName;
+    final unitName = _unitNameController.text.trim().isEmpty
+        ? 'ဖာ'
+        : _unitNameController.text.trim();
+    final conv = double.tryParse(_conversionController.text.trim()) ?? 0;
+    final autoRetail = conv > 0
+        ? (widget.product.defaultUnit.retailPrice * conv).round()
+        : 0;
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 440),
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                '${widget.product.name} — ဖာ/ကတ် အဝယ်ယူနစ် သတ်မှတ်ရန်',
+                style: const TextStyle(
+                  fontSize: 15.5,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                'အဝယ်အော်ဒါ (PO) တွင် ဖာ/ကတ်ဖြင့် မှာယူပြီး POS အရောင်းတွင် "$baseUnit" ဖြင့် လက်လီပြန်ရောင်းနိုင်ပါသည်။',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: PosColors.textSecondary,
+                ),
+              ),
+              const SizedBox(height: 14),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _unitPresets.map((preset) {
+                  final selected = _unitNameController.text.trim() == preset;
+                  return ChoiceChip(
+                    label: Text(preset),
+                    selected: selected,
+                    onSelected: (_) {
+                      setState(() {
+                        _unitNameController.text = preset;
+                        if (preset == 'ဒါဇင်') {
+                          _conversionController.text = '12';
+                        }
+                        _error = null;
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('quick_pkg_unit_name_field'),
+                controller: _unitNameController,
+                onChanged: (_) => setState(() => _error = null),
+                decoration: const InputDecoration(
+                  labelText: 'အဝယ်/ထုပ်ပိုး ယူနစ်အမည် (ဥပမာ - ဖာ၊ ကတ်)',
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('quick_pkg_conversion_field'),
+                controller: _conversionController,
+                onChanged: (_) => setState(() => _error = null),
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                decoration: InputDecoration(
+                  labelText: '၁ $unitName တွင် ပါဝင်သော "$baseUnit" အရေအတွက်',
+                  isDense: true,
+                  suffixText: baseUnit,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: _countPresets.map((n) {
+                  final selected =
+                      _conversionController.text.trim() == n.toString();
+                  return ActionChip(
+                    label: Text('$n $baseUnit'),
+                    backgroundColor: selected ? PosColors.primaryLight : null,
+                    onPressed: () {
+                      setState(() {
+                        _conversionController.text = n.toString();
+                        _error = null;
+                      });
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('quick_pkg_price_field'),
+                controller: _sellingPriceController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: '၁ $unitName လုံး ရောင်းဈေး (ထည့်လိုပါက)',
+                  hintText: autoRetail > 0
+                      ? 'မထည့်ပါက ${formatMmk(autoRetail)}'
+                      : null,
+                  isDense: true,
+                ),
+              ),
+              if (conv > 1) ...[
+                const SizedBox(height: 12),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: PosColors.primaryLight.withValues(alpha: 0.45),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                  child: Text(
+                    'သတ်မှတ်ချက်: ၁ $unitName = ${formatQty(conv)} $baseUnit\n'
+                    'PO မှ ၁ $unitName လက်ခံတိုင်း Stock ထဲသို့ +${formatQty(conv)} $baseUnit တိုးပါမည်။',
+                    style: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: PosColors.primaryDark,
+                    ),
+                  ),
+                ),
+              ],
+              if (_error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  _error!,
+                  style: const TextStyle(
+                    color: PosColors.danger,
+                    fontSize: 12.5,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: _saving
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('မလုပ်တော့ပါ'),
+                  ),
+                  FilledButton(
+                    key: const Key('confirm_quick_pkg_unit_button'),
+                    onPressed: _saving ? null : _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primary,
+                    ),
+                    child: Text(_saving ? 'သိမ်းနေသည်...' : 'သတ်မှတ်မည်'),
                   ),
                 ],
               ),

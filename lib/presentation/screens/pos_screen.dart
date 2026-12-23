@@ -146,12 +146,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
   void _handleScannedBarcode(String rawCode) {
     final code = rawCode.trim();
     if (code.isEmpty) return;
+    final feedback = ref.read(scanFeedbackProvider);
     final error = ref
         .read(cartNotifierProvider.notifier)
         .scanBarcodeOrSku(code);
     if (error != null) {
+      feedback.playError();
       _showToast(error, isError: true);
     } else {
+      feedback.playSuccess();
       _showToast('"$code" ကို ဈေးခြင်းတောင်းထဲ ထည့်ပြီးပါပြီ');
     }
   }
@@ -162,14 +165,21 @@ class _PosScreenState extends ConsumerState<PosScreen>
         .products
         .take(4)
         .toList();
-    final scanned = await showDialog<String>(
+    final outcome = await showDialog<BarcodeScanSessionOutcome>(
       context: context,
       builder: (_) => BarcodeScanDialog(sampleProducts: sampleProducts),
     );
 
-    if (!mounted) return;
-    if (scanned == null || scanned.trim().isEmpty) return;
-    _handleScannedBarcode(scanned);
+    if (!mounted || outcome == null || outcome.addedCount <= 0) return;
+    if (!outcome.wasContinuous && outcome.lastScannedCode != null) {
+      _showToast(
+        '"${outcome.lastScannedCode}" ကို ဈေးခြင်းတောင်းထဲ ထည့်ပြီးပါပြီ',
+      );
+    } else {
+      _showToast(
+        'ပစ္စည်း ${outcome.addedCount} ခု ဈေးခြင်းတောင်းထဲ ထည့်ပြီးပါပြီ',
+      );
+    }
   }
 
   Future<void> _openPrinterSettings() async {
