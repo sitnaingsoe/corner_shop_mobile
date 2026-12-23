@@ -70,6 +70,9 @@ const Map<String, String> enTranslations = {
       'Tap products or scan a barcode to start a sale.',
   'Shift မဖွင့်ရသေးပါ — အရောင်းမလုပ်မီ Shift ဖွင့်ပါ':
       'Shift is not open yet — open a shift before selling',
+  'Shift မဖွင့်ရသေးပါ — ယခုဖွင့်ရန်':
+      'Shift is not open yet — open it now',
+  'ယခုဖွင့်ရန်': 'Open now',
   'ဘောင်ချာတစ်ခုလုံး လျှော့ဈေး': 'Bill discount',
   'မှတ်ချက် / ဝယ်သူအမည်': 'Note / customer name',
   'ဝယ်သူအမည် (သို့မဟုတ် စားပွဲနံပါတ်)': 'Customer name (or table number)',

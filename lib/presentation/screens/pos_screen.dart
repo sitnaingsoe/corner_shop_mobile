@@ -1289,21 +1289,33 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         ),
                       Expanded(
                         child: switch (_activeTab) {
-                          _PosTab.register =>
-                            isTabletLandscape
-                                ? _TabletSplitRegisterLayout(
-                                    searchController: _searchController,
-                                    onScanPressed: _openBarcodeScannerDialog,
-                                    onTapProduct: _onTapProduct,
-                                    onShowMessage: (msg) =>
-                                        _showToast(msg, isError: true),
-                                    onChargePressed: () => _openCheckout(),
-                                  )
-                                : _PhoneRegisterLayout(
-                                    searchController: _searchController,
-                                    onScanPressed: _openBarcodeScannerDialog,
-                                    onTapProduct: _onTapProduct,
-                                  ),
+                          _PosTab.register => Column(
+                            children: [
+                              if (!hasOpenShift)
+                                _ShiftClosedTopBanner(
+                                  onOpen: () =>
+                                      showOpenShiftDialog(context),
+                                ),
+                              Expanded(
+                                child: isTabletLandscape
+                                    ? _TabletSplitRegisterLayout(
+                                        searchController: _searchController,
+                                        onScanPressed:
+                                            _openBarcodeScannerDialog,
+                                        onTapProduct: _onTapProduct,
+                                        onShowMessage: (msg) =>
+                                            _showToast(msg, isError: true),
+                                        onChargePressed: () => _openCheckout(),
+                                      )
+                                    : _PhoneRegisterLayout(
+                                        searchController: _searchController,
+                                        onScanPressed:
+                                            _openBarcodeScannerDialog,
+                                        onTapProduct: _onTapProduct,
+                                      ),
+                              ),
+                            ],
+                          ),
                           _PosTab.history => const SalesHistoryView(),
                           _PosTab.inventory => InventoryView(
                             initialSection: InventorySection.stock,
@@ -1334,6 +1346,55 @@ class _PosScreenState extends ConsumerState<PosScreen>
           ),
         );
       },
+    );
+  }
+}
+
+class _ShiftClosedTopBanner extends StatelessWidget {
+  const _ShiftClosedTopBanner({required this.onOpen});
+
+  final VoidCallback onOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      key: const Key('register_shift_closed_banner'),
+      color: PosColors.warning.withValues(alpha: 0.16),
+      child: InkWell(
+        onTap: onOpen,
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.info_outline,
+                size: 18,
+                color: PosColors.warning,
+              ),
+              const SizedBox(width: 8),
+              const Expanded(
+                child: Text(
+                  'Shift မဖွင့်ရသေးပါ — ယခုဖွင့်ရန်',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: PosColors.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                key: const Key('register_open_shift_button'),
+                onPressed: onOpen,
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                ),
+                child: const Text('ယခုဖွင့်ရန်'),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
