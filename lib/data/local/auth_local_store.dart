@@ -15,6 +15,51 @@ class AuthSessionData {
   final String? counterId;
 }
 
+/// One staff member's cached PIN hash (used for offline PIN checks).
+class CachedStaffPin {
+  const CachedStaffPin({
+    required this.userId,
+    required this.email,
+    required this.fullName,
+    required this.role,
+    required this.pinHash,
+  });
+
+  final String userId;
+  final String email;
+  final String fullName;
+  final UserRole role;
+  final String pinHash;
+
+  Map<String, dynamic> toJson() => {
+    'userId': userId,
+    'email': email,
+    'fullName': fullName,
+    'role': role.apiValue,
+    'pinHash': pinHash,
+  };
+
+  static CachedStaffPin? tryParse(Map<String, dynamic> json) {
+    final pinHash = json['pinHash'] as String? ?? '';
+    if (pinHash.isEmpty) return null;
+    return CachedStaffPin(
+      userId: json['userId'] as String? ?? '',
+      email: json['email'] as String? ?? '',
+      fullName: json['fullName'] as String? ?? '',
+      role: UserRole.fromApi(json['role'] as String? ?? 'CASHIER'),
+      pinHash: pinHash,
+    );
+  }
+}
+
+/// Cached staff PIN hashes for one shop.
+class StaffPinCache {
+  const StaffPinCache({required this.tenantId, required this.staff});
+
+  final String tenantId;
+  final List<CachedStaffPin> staff;
+}
+
 /// Local storage for auth session and cached Platform Admin account/license.
 /// Separate from POS data and from app settings in [SessionPreferences].
 ///
@@ -37,12 +82,56 @@ class AuthLocalStore {
   static const _keyCachedLicense = 'cs_platform_license';
   static const _keyLastVerifiedAt = 'cs_platform_last_verified_at';
   static const _keyUserSession = 'cs_auth_user_session';
+  static const _keyStaffPinCache = 'cs_staff_pin_cache';
 
   AuthSessionData? _memorySession;
   UserSession? _memoryUserSession;
   PlatformAccount? _memoryAccount;
   ShopLicense? _memoryLicense;
   DateTime? _memoryLastVerifiedAt;
+  StaffPinCache? _memoryStaffPinCache;
+
+  /// Loads the cached staff PIN hashes for offline PIN checks.
+  Future<StaffPinCache?> loadStaffPinCache() async {
+    if (!enabled) return _memoryStaffPinCache;
+    final raw = await _readValue(_keyStaffPinCache);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map<String, dynamic>) return null;
+      final rows = (json['staff'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>();
+      final staff = <CachedStaffPin>[];
+      for (final row in rows) {
+        final entry = CachedStaffPin.tryParse(row);
+        if (entry != null && entry.pinHash.isNotEmpty) staff.add(entry);
+      }
+      return StaffPinCache(
+        tenantId: json['tenantId'] as String? ?? '',
+        staff: staff,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveStaffPinCache(StaffPinCache cache) async {
+    _memoryStaffPinCache = cache;
+    if (!enabled) return;
+    await _writeValue(
+      _keyStaffPinCache,
+      jsonEncode({
+        'tenantId': cache.tenantId,
+        'staff': cache.staff.map((e) => e.toJson()).toList(),
+      }),
+    );
+  }
+
+  Future<void> clearStaffPinCache() async {
+    _memoryStaffPinCache = null;
+    if (!enabled) return;
+    await _deleteValue(_keyStaffPinCache);
+  }
 
   Future<AuthSessionData?> loadSession() async {
     if (!enabled) return _memorySession;

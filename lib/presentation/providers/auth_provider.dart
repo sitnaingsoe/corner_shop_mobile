@@ -543,7 +543,43 @@ class AuthNotifier extends Notifier<AuthState> {
     }
   }
 
-  Future<AccountAccessStatus> _checkAccountValidity(UserSession session) async {
+  /// Re-checks the account/license from the blocked/expired screen. Unlike
+  /// [checkAccountValidity], a failed check keeps the session so the user can
+  /// still retry, make a backup or log out.
+  Future<AccountAccessStatus> retryAccountCheck() async {
+    final session = state.session;
+    if (session == null) return state.accountStatus;
+    if (_accountCheckInFlight) return state.accountStatus;
+    _accountCheckInFlight = true;
+    try {
+      return await _checkAccountValidity(session, logoutOnFailure: false);
+    } finally {
+      _accountCheckInFlight = false;
+    }
+  }
+
+  Future<void> _denyAccess(
+    String notice,
+    AccountAccessStatus status, {
+    required bool logoutOnFailure,
+    bool warnFirst = false,
+  }) async {
+    if (logoutOnFailure) {
+      await _forceLoginWithNotice(notice, status, warnFirst: warnFirst);
+      return;
+    }
+    state = state.copyWith(
+      accountStatus: status,
+      accessWarning: null,
+      accessWarningStatus: null,
+      accessWarningUntil: null,
+    );
+  }
+
+  Future<AccountAccessStatus> _checkAccountValidity(
+    UserSession session, {
+    bool logoutOnFailure = true,
+  }) async {
     final repo = ref.read(platformAccountRepositoryProvider);
 
     bool sameSession() {
@@ -568,9 +604,10 @@ class AuthNotifier extends Notifier<AuthState> {
       if (!sameSession()) return state.accountStatus;
       final now = DateTime.now();
       if (!account.isActive || !license.isUsableAt(now)) {
-        await _forceLoginWithNotice(
+        await _denyAccess(
           accountAccessMessage(AccountAccessStatus.blocked),
           AccountAccessStatus.blocked,
+          logoutOnFailure: logoutOnFailure,
           warnFirst: state.hasPosAccess,
         );
         return AccountAccessStatus.blocked;
@@ -591,11 +628,12 @@ class AuthNotifier extends Notifier<AuthState> {
       if (e.code != 'NETWORK_ERROR') {
         // TENANT_SUSPENDED, SUBSCRIPTION_INACTIVE, LICENSE_EXPIRED,
         // UNAUTHORIZED and any other server denial close POS access.
-        await _forceLoginWithNotice(
+        await _denyAccess(
           e.code == 'UNAUTHORIZED'
               ? 'အကောင့်ဝင်ရောက်မှု သက်တမ်းကုန်သွားပါပြီ။ ပြန်လည်ဝင်ရောက်ပါ။'
               : accountAccessMessage(AccountAccessStatus.blocked),
           AccountAccessStatus.blocked,
+          logoutOnFailure: logoutOnFailure,
           warnFirst: state.hasPosAccess,
         );
         return AccountAccessStatus.blocked;
@@ -603,9 +641,10 @@ class AuthNotifier extends Notifier<AuthState> {
       // Only a connection failure may use the offline grace policy.
     } catch (_) {
       if (!sameSession()) return state.accountStatus;
-      await _forceLoginWithNotice(
+      await _denyAccess(
         accountAccessMessage(AccountAccessStatus.blocked),
         AccountAccessStatus.blocked,
+        logoutOnFailure: logoutOnFailure,
         warnFirst: state.hasPosAccess,
       );
       return AccountAccessStatus.blocked;
@@ -631,9 +670,10 @@ class AuthNotifier extends Notifier<AuthState> {
         cachedLicense.tenantId == session.shop.id &&
         cachedLicense.canUseOfflineAt(now);
     if (!cachedAllowed) {
-      await _forceLoginWithNotice(
+      await _denyAccess(
         accountAccessMessage(AccountAccessStatus.graceExpired),
         AccountAccessStatus.graceExpired,
+        logoutOnFailure: logoutOnFailure,
         warnFirst: state.hasPosAccess,
       );
       return AccountAccessStatus.graceExpired;

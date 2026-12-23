@@ -65,6 +65,7 @@ class StaffMember {
     required this.role,
     required this.pin,
     this.token = '',
+    this.pinHash = '',
   });
 
   final String userId;
@@ -73,6 +74,9 @@ class StaffMember {
   final UserRole role;
   final String pin;
   final String token;
+
+  /// PIN hash sent by the server. Cached locally for offline PIN checks.
+  final String pinHash;
 }
 
 class ConnectionConfig {

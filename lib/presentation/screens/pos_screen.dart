@@ -982,6 +982,14 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     onPressed: () => showStaffPinSwitchDialog(context),
                     icon: const Icon(Icons.badge_outlined),
                   ),
+                if (isTabletLandscape)
+                  IconButton(
+                    key: const Key('tablet_backup_restore_button'),
+                    tooltip: 'Backup / Restore',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => showBackupRestoreDialog(context),
+                    icon: const Icon(Icons.backup_outlined),
+                  ),
                 if (showSync)
                   const Padding(
                     padding: EdgeInsets.only(right: 4),

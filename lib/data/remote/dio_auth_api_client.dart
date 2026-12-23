@@ -160,7 +160,9 @@ class DioAuthApiClient extends DioApiBase {
             email: row['email'] as String? ?? '',
             fullName: row['fullName'] as String? ?? '',
             role: UserRole.fromApi(row['role'] as String? ?? 'CASHIER'),
-            pin: '',
+            pin: row['pin'] as String? ?? '',
+            pinHash:
+                (row['pinHash'] ?? row['pin_hash']) as String? ?? '',
           ),
         )
         .toList();

@@ -3,12 +3,15 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'data/local/app_database.dart';
+import 'domain/entities/account_entities.dart';
 import 'presentation/l10n/app_language.dart';
 import 'presentation/l10n/ui.dart';
 import 'presentation/providers/auth_provider.dart';
+import 'presentation/providers/di_providers.dart';
 import 'presentation/screens/login_screen.dart';
 import 'presentation/screens/pos_screen.dart';
 import 'presentation/theme/pos_theme.dart';
+import 'presentation/widgets/backup_restore_dialog.dart';
 
 void main() {
   runApp(const ProviderScope(child: CornerShopPosApp()));
@@ -62,10 +65,9 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
           } else if (!auth.isAuthenticated) {
             content = const LoginScreen();
           } else if (!auth.hasPosAccess) {
-            // POS opens only after the server license allows use.
-            content = const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
+            // POS opens only after the server license allows use. Show clear
+            // status and actions instead of an endless loading spinner.
+            content = const _AccessBlockedScreen();
           } else {
             content = const PosScreen();
           }
@@ -84,6 +86,210 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
           return Stack(fit: StackFit.expand, children: [content, ...overlays]);
         },
       ),
+      ),
+    );
+  }
+}
+
+/// Shown while the license/account check does not allow POS access.
+///
+/// The shop data stays on this device. The user can retry the check, make a
+/// backup of the local data, or log out.
+class _AccessBlockedScreen extends ConsumerStatefulWidget {
+  const _AccessBlockedScreen();
+
+  @override
+  ConsumerState<_AccessBlockedScreen> createState() =>
+      _AccessBlockedScreenState();
+}
+
+class _AccessBlockedScreenState extends ConsumerState<_AccessBlockedScreen> {
+  bool _retrying = false;
+  bool _backingUp = false;
+
+  Future<void> _retry() async {
+    if (_retrying) return;
+    setState(() => _retrying = true);
+    try {
+      await ref.read(authNotifierProvider.notifier).retryAccountCheck();
+    } finally {
+      if (mounted) setState(() => _retrying = false);
+    }
+  }
+
+  Future<void> _backup() async {
+    if (_backingUp) return;
+    final session = ref.read(authNotifierProvider).session;
+    if (session != null) {
+      // Point the backup to this shop's own local database first so the
+      // owner's data is never mixed with another account's data.
+      ref.read(activeTenantIdProvider.notifier).setTenant(session.shop.id);
+      ref
+          .read(activeShopNameProvider.notifier)
+          .setShopName(session.shop.name);
+    }
+    setState(() => _backingUp = true);
+    try {
+      await showBackupRestoreDialog(context);
+    } finally {
+      if (mounted) setState(() => _backingUp = false);
+    }
+  }
+
+  Future<void> _logout() async {
+    await ref.read(authNotifierProvider.notifier).logout();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = ref.watch(authNotifierProvider);
+    final session = auth.session;
+    final status = auth.accountStatus;
+    final isExpired =
+        status == AccountAccessStatus.blocked ||
+        status == AccountAccessStatus.graceExpired;
+    final detail = auth.license?.noticeAt(DateTime.now()) ??
+        (status == AccountAccessStatus.unknown
+            ? 'အကောင့်နှင့် လိုင်စင် အခြေအနေကို မစစ်ဆေးရသေးပါ။'
+            : auth.accountStatusMessage);
+
+    return Scaffold(
+      key: const Key('access_blocked_screen'),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 460),
+              child: Card(
+                elevation: 0,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(20),
+                  side: const BorderSide(color: PosColors.border),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(22),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        isExpired
+                            ? Icons.workspace_premium_outlined
+                            : Icons.wifi_off_outlined,
+                        size: 52,
+                        color: PosColors.warning,
+                      ),
+                      const SizedBox(height: 12),
+                      const Text(
+                        'လိုင်စင်သက်တမ်းကုန်နေပါသည် / အင်တာနက်ချိတ်ဆက်ရန် လိုအပ်ပါသည်',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                          color: PosColors.textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        detail,
+                        textAlign: TextAlign.center,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          color: PosColors.textSecondary,
+                        ),
+                      ),
+                      if (session != null) ...[
+                        const SizedBox(height: 10),
+                        Text(
+                          '${session.shop.name} • ${session.fullName}',
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: PosColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 14),
+                      Container(
+                        padding: const EdgeInsets.all(12),
+                        decoration: BoxDecoration(
+                          color: PosColors.primaryLight,
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                        child: const Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Icon(
+                              Icons.shield_outlined,
+                              size: 18,
+                              color: PosColors.primary,
+                            ),
+                            SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                'သင့်ဆိုင်၏ အရောင်းနှင့် Stock ဒေတာများသည် ဤစက်ထဲတွင် လုံခြုံစွာ ရှိနေပါသည်။ လိုအပ်ပါက Backup ထုတ်သိမ်းနိုင်ပါသည်။',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: PosColors.textPrimary,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 16),
+                      FilledButton.icon(
+                        key: const Key('access_retry_button'),
+                        onPressed: _retrying ? null : _retry,
+                        icon: _retrying
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.refresh_rounded, size: 18),
+                        label: const Text('ပြန်စစ်ဆေးမည်'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: PosColors.primary,
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      OutlinedButton.icon(
+                        key: const Key('access_backup_button'),
+                        onPressed: (_backingUp || _retrying) ? null : _backup,
+                        icon: const Icon(Icons.backup_outlined, size: 18),
+                        label: const Text('ဒေတာ Backup ထုတ်မည်'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 13),
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      TextButton.icon(
+                        key: const Key('access_logout_button'),
+                        onPressed: _retrying ? null : _logout,
+                        icon: const Icon(
+                          Icons.logout,
+                          size: 18,
+                          color: PosColors.danger,
+                        ),
+                        label: const Text(
+                          'အကောင့်မှ ထွက်မည်',
+                          style: TextStyle(color: PosColors.danger),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

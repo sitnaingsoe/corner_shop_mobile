@@ -8,6 +8,7 @@ import '../providers/printer_provider.dart';
 import '../providers/shift_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
+import 'backup_restore_dialog.dart';
 
 Future<ShiftRecord?> showOpenShiftDialog(BuildContext context) {
   return showDialog<ShiftRecord>(
@@ -1216,6 +1217,59 @@ class _ShiftReportDialogState extends ConsumerState<ShiftReportDialog> {
                     fontSize: 12.5,
                     fontWeight: FontWeight.w600,
                     color: _printIsError ? PosColors.danger : PosColors.success,
+                  ),
+                ),
+              ],
+              if (report.isZReport) ...[
+                const SizedBox(height: 12),
+                Container(
+                  key: const Key('z_report_backup_reminder'),
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: PosColors.warning.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(
+                      color: PosColors.warning.withValues(alpha: 0.5),
+                    ),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      const Row(
+                        children: [
+                          Icon(
+                            Icons.backup_outlined,
+                            size: 18,
+                            color: PosColors.warning,
+                          ),
+                          SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              'ဆိုင်ပိတ်ပြီးပါပြီ — Backup ထုတ်သိမ်းရန် မမေ့ပါနှင့်',
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: PosColors.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      OutlinedButton.icon(
+                        key: const Key('z_report_backup_button'),
+                        onPressed: () => showBackupRestoreDialog(context),
+                        icon: const Icon(Icons.save_outlined, size: 18),
+                        label: const Text('Backup ထုတ်သိမ်းမည်'),
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: PosColors.warning,
+                          side: BorderSide(
+                            color: PosColors.warning.withValues(alpha: 0.7),
+                          ),
+                          padding: const EdgeInsets.symmetric(vertical: 10),
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
