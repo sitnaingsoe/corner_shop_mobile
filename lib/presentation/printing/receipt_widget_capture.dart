@@ -6,6 +6,7 @@ import '../l10n/ui.dart';
 import '../../domain/entities/barcode_label_entities.dart';
 import '../../domain/entities/printer_entities.dart';
 import '../../domain/entities/sale_entities.dart';
+import '../../domain/entities/shop_entities.dart';
 import '../../domain/entities/shift_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../widgets/printable_barcode_label_widget.dart';
@@ -18,9 +19,18 @@ class ReceiptWidgetCapture {
   Future<ReceiptImagePayload> captureReceipt({
     required SaleReceipt receipt,
     required ReceiptPaperSize paperSize,
+    ReceiptShopProfile? shopProfile,
   }) {
     return captureWidget(
-      widget: PrintableReceiptWidget(receipt: receipt, paperSize: paperSize),
+      widget: PrintableReceiptWidget(
+        receipt: receipt,
+        paperSize: paperSize,
+        address: shopProfile?.address ?? '',
+        phone: shopProfile?.phone ?? '',
+        footerText:
+            shopProfile?.effectiveFooter ??
+            ReceiptShopProfile.defaultFooterText,
+      ),
       paperSize: paperSize,
     );
   }

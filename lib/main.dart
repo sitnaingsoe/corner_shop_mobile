@@ -40,8 +40,10 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
       authNotifierProvider.select(
         (s) => (
           isBootstrapping: s.isBootstrapping,
+          isLoading: s.isLoading,
           isAuthenticated: s.isAuthenticated,
           hasPosAccess: s.hasPosAccess,
+          accountStatus: s.accountStatus,
           accessWarning: s.accessWarning,
           accessWarningUntil: s.accessWarningUntil,
           legacyConfirmRequest: s.legacyConfirmRequest,
@@ -57,6 +59,12 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
       theme: buildPosTheme(),
       home: Builder(
         builder: (_) {
+          final isCheckingAccess =
+              auth.isAuthenticated &&
+              !auth.hasPosAccess &&
+              (auth.isLoading ||
+                  auth.accountStatus == AccountAccessStatus.unknown ||
+                  auth.legacyConfirmRequest != null);
           final Widget content;
           if (auth.isBootstrapping) {
             content = const Scaffold(
@@ -64,6 +72,20 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
             );
           } else if (!auth.isAuthenticated) {
             content = const LoginScreen();
+          } else if (isCheckingAccess) {
+            content = const Scaffold(
+              key: Key('access_checking_screen'),
+              body: Center(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    CircularProgressIndicator(),
+                    SizedBox(height: 16),
+                    Text('အကောင့်နှင့် လိုင်စင် စစ်ဆေးနေပါသည်...'),
+                  ],
+                ),
+              ),
+            );
           } else if (!auth.hasPosAccess) {
             // POS opens only after the server license allows use. Show clear
             // status and actions instead of an endless loading spinner.

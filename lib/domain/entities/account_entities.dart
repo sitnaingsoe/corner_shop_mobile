@@ -48,7 +48,6 @@ class ShopLicense {
     this.expiresAt,
     this.maxCounters,
     this.maxStaff,
-    this.graceEndsAt,
     this.warningAt,
   });
 
@@ -59,35 +58,36 @@ class ShopLicense {
   final DateTime? expiresAt;
   final int? maxCounters;
   final int? maxStaff;
-  final DateTime? graceEndsAt;
   final DateTime? warningAt;
+
+  /// Offline access stays open for 7 days after the license expires.
+  static const offlineGracePeriod = Duration(days: 7);
 
   bool isExpiredAt(DateTime now) =>
       expiresAt != null && expiresAt!.isBefore(now);
 
   bool isUsableAt(DateTime now) => status.isUsable && !isExpiredAt(now);
 
-  /// Offline access requires a known expiry and the server's grace deadline.
-  bool canUseOfflineAt(DateTime now) {
-    final expiry = expiresAt;
-    if (expiry == null ||
-        !(status.isUsable || status == LicenseStatus.expired)) {
-      return false;
-    }
-    final deadline = graceEndsAt != null && graceEndsAt!.isAfter(expiry)
-        ? graceEndsAt!
-        : expiry;
-    return !now.isAfter(deadline);
-  }
-
-  String? noticeAt(DateTime now) {
+  DateTime? _offlineDeadline() {
     final expiry = expiresAt;
     if (expiry == null ||
         !(status.isUsable || status == LicenseStatus.expired)) {
       return null;
     }
-    if (now.isAfter(expiry) && canUseOfflineAt(now)) {
-      return 'License သက်တမ်းကုန်ဆုံးပါပြီ။ Offline ခွင့်ပြုချိန်သည် ${graceEndsAt!.toLocal()} အထိ ဖြစ်ပါသည်။';
+    return expiry.add(offlineGracePeriod);
+  }
+
+  bool canUseOfflineAt(DateTime now) {
+    final deadline = _offlineDeadline();
+    return deadline != null && !now.isAfter(deadline);
+  }
+
+  String? noticeAt(DateTime now) {
+    final expiry = expiresAt;
+    final deadline = _offlineDeadline();
+    if (expiry == null || deadline == null) return null;
+    if (now.isAfter(expiry) && !now.isAfter(deadline)) {
+      return 'License သက်တမ်းကုန်ဆုံးပါပြီ။ Offline ခွင့်ပြုချိန်သည် ${deadline.toLocal()} အထိ ဖြစ်ပါသည်။';
     }
     if (warningAt != null &&
         !now.isBefore(warningAt!) &&
@@ -106,7 +106,6 @@ class ShopLicense {
       if (expiresAt != null) 'expiresAt': expiresAt!.toIso8601String(),
       if (maxCounters != null) 'maxCounters': maxCounters,
       if (maxStaff != null) 'maxStaff': maxStaff,
-      if (graceEndsAt != null) 'graceEndsAt': graceEndsAt!.toIso8601String(),
       if (warningAt != null) 'warningAt': warningAt!.toIso8601String(),
     };
   }
@@ -120,7 +119,6 @@ class ShopLicense {
       expiresAt: DateTime.tryParse(json['expiresAt'] as String? ?? ''),
       maxCounters: (json['maxCounters'] as num?)?.toInt(),
       maxStaff: (json['maxStaff'] as num?)?.toInt(),
-      graceEndsAt: DateTime.tryParse(json['graceEndsAt'] as String? ?? ''),
       warningAt: DateTime.tryParse(json['warningAt'] as String? ?? ''),
     );
   }

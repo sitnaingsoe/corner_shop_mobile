@@ -28,6 +28,7 @@ class SessionPreferences {
     baseUrl: defaultBaseUrl,
   );
   PrinterDevice? _memoryPrinter;
+  final Map<String, ReceiptShopProfile> _memoryReceiptProfiles = {};
 
   Future<ConnectionConfig> load() async {
     if (!enabled) return _memoryConfig;
@@ -71,6 +72,37 @@ class SessionPreferences {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyTaxMode, taxMode.apiValue);
     await prefs.setDouble(_keyTaxRate, taxRatePercent);
+  }
+
+  /// Loads the saved receipt header/footer profile for [tenantId].
+  /// Returns null when nothing has been saved yet.
+  Future<ReceiptShopProfile?> loadReceiptProfile(String tenantId) async {
+    if (!enabled) return _memoryReceiptProfiles[tenantId];
+    final prefs = await SharedPreferences.getInstance();
+    final address = prefs.getString('cs_receipt_address_$tenantId');
+    final phone = prefs.getString('cs_receipt_phone_$tenantId');
+    final footer = prefs.getString('cs_receipt_footer_$tenantId');
+    if (address == null && phone == null && footer == null) return null;
+    return ReceiptShopProfile(
+      address: address ?? '',
+      phone: phone ?? '',
+      footerText: footer ?? ReceiptShopProfile.defaultFooterText,
+    );
+  }
+
+  Future<void> saveReceiptProfile(
+    String tenantId,
+    ReceiptShopProfile profile,
+  ) async {
+    _memoryReceiptProfiles[tenantId] = profile;
+    if (!enabled) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('cs_receipt_address_$tenantId', profile.address.trim());
+    await prefs.setString('cs_receipt_phone_$tenantId', profile.phone.trim());
+    await prefs.setString(
+      'cs_receipt_footer_$tenantId',
+      profile.footerText.trim(),
+    );
   }
 
   Future<PrinterDevice?> loadSavedPrinter() async {

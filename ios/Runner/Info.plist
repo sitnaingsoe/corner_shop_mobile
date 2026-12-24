@@ -27,7 +27,9 @@
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
 	<key>NSCameraUsageDescription</key>
-	<string>POS ဘားကုဒ်များကို ကင်မရာဖြင့် စကင်န်ဖတ်ရန် အသုံးပြုပါသည်။</string>
+	<string>POS ဘားကုဒ်များကို စကင်န်ဖတ်ရန်နှင့် ပစ္စည်းပုံများ ရိုက်သိမ်းရန် ကင်မရာကို အသုံးပြုပါသည်။</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>ပစ္စည်းပုံများ ရွေးချယ်ရန် ဓာတ်ပုံများကို အသုံးပြုပါသည်။</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>

@@ -18,6 +18,7 @@ import '../utils/formatters.dart';
 import '../widgets/barcode_label_print_dialog.dart';
 import '../widgets/date_filter_bar.dart';
 import '../widgets/pin_dialogs.dart';
+import '../widgets/product_import_dialog.dart';
 import '../widgets/purchase_management_view.dart';
 import '../widgets/product_photo.dart';
 
@@ -120,7 +121,7 @@ typedef PurchaseManagementView = PurchaseView;
 typedef PurchaseScreen = PurchaseView;
 typedef SupplierPurchaseView = PurchaseView;
 
-enum _InventoryFilter { all, lowStock, movements }
+enum _InventoryFilter { all, lowStock, movements, archived }
 
 enum _StockViewMode { compact, detailed }
 
@@ -356,6 +357,119 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
     );
   }
 
+  Future<void> _archiveProduct(InventoryItem item) async {
+    final english = ref.read(appLanguageProvider) == AppLanguage.en;
+    final approver = await requestManagerApproval(
+      context,
+      ref,
+      actionTitle: english ? 'Archive product' : 'ပစ္စည်း Archive လုပ်ရန်',
+    );
+    if (approver == null || !mounted) return;
+    final err = await ref
+        .read(inventoryNotifierProvider.notifier)
+        .setProductArchived(
+          productId: item.productId,
+          productName: item.name,
+          productSku: item.sku,
+          archived: true,
+          approver: approver,
+        );
+    if (!mounted) return;
+    _showMessage(
+      err ??
+          (english
+              ? '${item.name} archived and hidden from POS search.'
+              : '${item.name} ကို Archive လုပ်ပြီး POS ရှာဖွေမှုမှ ဖျောက်ထားပါပြီ။'),
+      isError: err != null,
+    );
+  }
+
+  Future<void> _restoreProduct(InventoryItem item) async {
+    final english = ref.read(appLanguageProvider) == AppLanguage.en;
+    final approver = await requestManagerApproval(
+      context,
+      ref,
+      actionTitle: english ? 'Restore product' : 'ပစ္စည်း ပြန်ဖွင့်ရန်',
+    );
+    if (approver == null || !mounted) return;
+    final err = await ref
+        .read(inventoryNotifierProvider.notifier)
+        .setProductArchived(
+          productId: item.productId,
+          productName: item.name,
+          productSku: item.sku,
+          archived: false,
+          approver: approver,
+        );
+    if (!mounted) return;
+    _showMessage(
+      err ??
+          (english
+              ? '${item.name} restored.'
+              : '${item.name} ကို ပြန်ဖွင့်ပြီးပါပြီ။'),
+      isError: err != null,
+    );
+  }
+
+  Future<void> _deleteProductPermanently(InventoryItem item) async {
+    final english = ref.read(appLanguageProvider) == AppLanguage.en;
+    if (item.qtyOnHand != 0) {
+      _showMessage(
+        english
+            ? 'Stock is not zero. Adjust stock to 0 before deleting.'
+            : 'Stock ကျန်နေသေးသဖြင့် အပြီးမဖျက်နိုင်ပါ။ Stock ကို 0 ဖြစ်အောင် အရင်ညှိပါ။',
+        isError: true,
+      );
+      return;
+    }
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: Text(english ? 'Delete permanently?' : 'အပြီးဖျက်မည်လား?'),
+        content: Text(
+          english
+              ? '"${item.name}" will be removed forever. This cannot be undone.'
+              : '"${item.name}" ကို အပြီးတိုင်ဖျက်မည်ဖြစ်သည်။ ပြန်ရနိုင်မည်မဟုတ်ပါ။',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(english ? 'Cancel' : 'မလုပ်တော့'),
+          ),
+          FilledButton(
+            key: const Key('confirm_delete_product_button'),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            style: FilledButton.styleFrom(backgroundColor: PosColors.danger),
+            child: Text(english ? 'Delete' : 'ဖျက်မည်'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    final approver = await requestManagerApproval(
+      context,
+      ref,
+      actionTitle: english ? 'Delete product permanently' : 'ပစ္စည်း အပြီးဖျက်ရန်',
+    );
+    if (approver == null || !mounted) return;
+    final err = await ref
+        .read(inventoryNotifierProvider.notifier)
+        .deleteProductPermanently(
+          productId: item.productId,
+          productName: item.name,
+          productSku: item.sku,
+          approver: approver,
+        );
+    if (!mounted) return;
+    _showMessage(
+      err ??
+          (english
+              ? '${item.name} deleted.'
+              : '${item.name} ကို အပြီးဖျက်ပြီးပါပြီ။'),
+      isError: err != null,
+    );
+  }
+
   void _toggleExpanded(String productId) {
     setState(() {
       if (!_expandedProductIds.add(productId)) {
@@ -420,6 +534,8 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
 
     final allItems = snapshot?.items ?? const <InventoryItem>[];
+    final activeCount = allItems.where((i) => !i.isArchived).length;
+    final archivedCount = allItems.where((i) => i.isArchived).length;
     final lowCount = allItems.where((i) => i.isLowStock).length;
     final movements = snapshot?.recentMovements ?? const <StockMovement>[];
 
@@ -475,6 +591,11 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
     }
 
     final items = allItems.where((i) {
+      if (_filter == _InventoryFilter.archived) {
+        if (!i.isArchived) return false;
+      } else if (i.isArchived) {
+        return false;
+      }
       if (_filter == _InventoryFilter.lowStock && !i.isLowStock) {
         return false;
       }
@@ -564,7 +685,30 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                       ),
                       const SizedBox(width: 8),
                     ],
-                    if (canManage)
+                  ],
+                ),
+                if (canManage) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 6,
+                    children: [
+                      OutlinedButton.icon(
+                        key: const Key('import_products_button'),
+                        onPressed: () => showProductImportDialog(context),
+                        icon: const Icon(Icons.upload_file_outlined, size: 18),
+                        label: const Text('CSV / Excel Import'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 9,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                      ),
                       FilledButton.icon(
                         key: const Key('add_product_button'),
                         onPressed: () =>
@@ -582,8 +726,9 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           ),
                         ),
                       ),
-                  ],
-                ),
+                    ],
+                  ),
+                ],
                 const SizedBox(height: 8),
                 TextField(
                   onChanged: (v) => setState(() => _search = v),
@@ -605,8 +750,8 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         avatar: const Icon(Icons.inventory_2_outlined, size: 16),
                         label: Text(
                           english
-                              ? 'All Stock (${allItems.length})'
-                              : 'Stock အားလုံး (${allItems.length})',
+                              ? 'All Stock ($activeCount)'
+                              : 'Stock အားလုံး ($activeCount)',
                         ),
                         selected: _filter == _InventoryFilter.all,
                         onSelected: (_) =>
@@ -645,6 +790,22 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           () => _filter = _InventoryFilter.movements,
                         ),
                       ),
+                      if (archivedCount > 0) ...[
+                        const SizedBox(width: 8),
+                        ChoiceChip(
+                          key: const Key('inv_filter_archived'),
+                          avatar: const Icon(Icons.archive_outlined, size: 16),
+                          label: Text(
+                            english
+                                ? 'Archived ($archivedCount)'
+                                : 'Archive လုပ်ထားသည် ($archivedCount)',
+                          ),
+                          selected: _filter == _InventoryFilter.archived,
+                          onSelected: (_) => setState(
+                            () => _filter = _InventoryFilter.archived,
+                          ),
+                        ),
+                      ],
                       if (!canViewCost) ...[
                         const SizedBox(width: 8),
                         ActionChip(
@@ -787,6 +948,10 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                     ? (english
                                           ? 'No low-stock products.'
                                           : 'Stock နည်းသော ပစ္စည်းမရှိပါ။')
+                                    : _filter == _InventoryFilter.archived
+                                    ? (english
+                                          ? 'No archived products.'
+                                          : 'Archive လုပ်ထားသော ပစ္စည်း မရှိပါ။')
                                     : (english
                                           ? 'No stock items yet.'
                                           : 'Stock စာရင်း မရှိသေးပါ။'),
@@ -842,6 +1007,10 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                     item,
                                     canEditCost: canEditCost,
                                   ),
+                                  onArchive: () => _archiveProduct(item),
+                                  onRestore: () => _restoreProduct(item),
+                                  onDelete: () =>
+                                      _deleteProductPermanently(item),
                                 );
                               }
                               return Padding(
@@ -866,6 +1035,10 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                     item,
                                     canEditCost: canEditCost,
                                   ),
+                                  onArchive: () => _archiveProduct(item),
+                                  onRestore: () => _restoreProduct(item),
+                                  onDelete: () =>
+                                      _deleteProductPermanently(item),
                                 ),
                               );
                             },
@@ -1308,7 +1481,17 @@ class _StockTableHeader extends StatelessWidget {
   }
 }
 
-enum _StockAction { edit, log, photo, barcode, variant, adjust }
+enum _StockAction {
+  edit,
+  log,
+  photo,
+  barcode,
+  variant,
+  adjust,
+  archive,
+  restore,
+  delete,
+}
 
 class _StockActionsMenu extends StatelessWidget {
   const _StockActionsMenu({
@@ -1320,6 +1503,10 @@ class _StockActionsMenu extends StatelessWidget {
     required this.onPrintBarcode,
     required this.onAddVariant,
     required this.onAdjust,
+    required this.onArchive,
+    required this.onRestore,
+    required this.onDelete,
+    this.isArchived = false,
     this.compact = false,
   });
 
@@ -1331,7 +1518,19 @@ class _StockActionsMenu extends StatelessWidget {
   final VoidCallback onPrintBarcode;
   final VoidCallback onAddVariant;
   final VoidCallback onAdjust;
+  final VoidCallback onArchive;
+  final VoidCallback onRestore;
+  final VoidCallback onDelete;
+  final bool isArchived;
   final bool compact;
+
+  Widget _item(IconData icon, String label) => Row(
+    children: [
+      Icon(icon, size: 18),
+      const SizedBox(width: 8),
+      Flexible(child: Text(label, overflow: TextOverflow.ellipsis)),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -1357,100 +1556,87 @@ class _StockActionsMenu extends StatelessWidget {
             onAddVariant();
           case _StockAction.adjust:
             onAdjust();
+          case _StockAction.archive:
+            onArchive();
+          case _StockAction.restore:
+            onRestore();
+          case _StockAction.delete:
+            onDelete();
         }
       },
       itemBuilder: (_) => [
-        PopupMenuItem(
-          key: Key('edit_product_$sku'),
-          value: _StockAction.edit,
-          child: Row(
-            children: [
-              const Icon(Icons.edit_outlined, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  english ? 'Edit product' : 'ပစ္စည်းပြင်ဆင်မည်',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+        if (!isArchived) ...[
+          PopupMenuItem(
+            key: Key('edit_product_$sku'),
+            value: _StockAction.edit,
+            child: _item(
+              Icons.edit_outlined,
+              english ? 'Edit product' : 'ပစ္စည်းပြင်ဆင်မည်',
+            ),
           ),
-        ),
+        ],
         PopupMenuItem(
           key: Key('product_log_$sku'),
           value: _StockAction.log,
-          child: Row(
-            children: [
-              const Icon(Icons.history, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  english ? 'Product log' : 'ပစ္စည်းမှတ်တမ်း',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          child: _item(
+            Icons.history,
+            english ? 'Product log' : 'ပစ္စည်းမှတ်တမ်း',
           ),
         ),
-        PopupMenuItem(
-          key: Key('adjust_stock_$sku'),
-          value: _StockAction.adjust,
-          child: Row(
-            children: [
-              const Icon(Icons.tune, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  english ? 'Adjust stock' : 'Stock ညှိမည်',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+        if (!isArchived) ...[
+          PopupMenuItem(
+            key: Key('adjust_stock_$sku'),
+            value: _StockAction.adjust,
+            child: _item(
+              Icons.tune,
+              english ? 'Adjust stock' : 'Stock ညှိမည်',
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: _StockAction.photo,
-          child: Row(
-            children: [
-              const Icon(Icons.photo_outlined, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  english ? 'Edit photo' : 'ပုံပြင်မည်',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          PopupMenuItem(
+            value: _StockAction.photo,
+            child: _item(
+              Icons.photo_outlined,
+              english ? 'Edit photo' : 'ပုံပြင်မည်',
+            ),
           ),
-        ),
-        PopupMenuItem(
-          value: _StockAction.barcode,
-          child: Row(
-            children: [
-              const Icon(Icons.qr_code_2, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  english ? 'Print barcode' : 'Barcode ပုံနှိပ်မည်',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          PopupMenuItem(
+            value: _StockAction.barcode,
+            child: _item(
+              Icons.qr_code_2,
+              english ? 'Print barcode' : 'Barcode ပုံနှိပ်မည်',
+            ),
           ),
-        ),
+          PopupMenuItem(
+            value: _StockAction.variant,
+            child: _item(
+              Icons.layers_outlined,
+              english ? 'Add variant' : 'Variant ထည့်မည်',
+            ),
+          ),
+          PopupMenuItem(
+            key: Key('archive_product_$sku'),
+            value: _StockAction.archive,
+            child: _item(
+              Icons.archive_outlined,
+              english ? 'Archive (hide from POS)' : 'Archive လုပ်မည် (POS မှ ဖျောက်)',
+            ),
+          ),
+        ],
+        if (isArchived)
+          PopupMenuItem(
+            key: Key('restore_product_$sku'),
+            value: _StockAction.restore,
+            child: _item(
+              Icons.unarchive_outlined,
+              english ? 'Restore product' : 'ပြန်ဖွင့်မည် (Restore)',
+            ),
+          ),
         PopupMenuItem(
-          value: _StockAction.variant,
-          child: Row(
-            children: [
-              const Icon(Icons.layers_outlined, size: 18),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  english ? 'Add variant' : 'Variant ထည့်မည်',
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
+          key: Key('delete_product_$sku'),
+          value: _StockAction.delete,
+          child: _item(
+            Icons.delete_forever_outlined,
+            english ? 'Delete permanently' : 'အပြီးဖျက်မည်',
           ),
         ),
       ],
@@ -1503,6 +1689,9 @@ class _CompactStockRow extends StatelessWidget {
     required this.onAddVariant,
     required this.onAdjust,
     required this.onEditPhoto,
+    required this.onArchive,
+    required this.onRestore,
+    required this.onDelete,
   });
 
   final InventoryItem item;
@@ -1521,6 +1710,9 @@ class _CompactStockRow extends StatelessWidget {
   final VoidCallback onAddVariant;
   final VoidCallback onAdjust;
   final VoidCallback onEditPhoto;
+  final VoidCallback onArchive;
+  final VoidCallback onRestore;
+  final VoidCallback onDelete;
 
   String? _cartonBreakdown() {
     final u = bulkUnit;
@@ -1745,12 +1937,16 @@ class _CompactStockRow extends StatelessWidget {
                                       sku: item.sku,
                                       english: english,
                                       compact: true,
+                                      isArchived: item.isArchived,
                                       onEditProduct: onEditProduct,
                                       onViewLog: onViewLog,
                                       onEditPhoto: onEditPhoto,
                                       onPrintBarcode: onPrintBarcode,
                                       onAddVariant: onAddVariant,
                                       onAdjust: onAdjust,
+                                      onArchive: onArchive,
+                                      onRestore: onRestore,
+                                      onDelete: onDelete,
                                     ),
                                   ],
                                 ],
@@ -1805,12 +2001,16 @@ class _CompactStockRow extends StatelessWidget {
                                 sku: item.sku,
                                 english: english,
                                 compact: true,
+                                isArchived: item.isArchived,
                                 onEditProduct: onEditProduct,
                                 onViewLog: onViewLog,
                                 onEditPhoto: onEditPhoto,
                                 onPrintBarcode: onPrintBarcode,
                                 onAddVariant: onAddVariant,
                                 onAdjust: onAdjust,
+                                onArchive: onArchive,
+                                onRestore: onRestore,
+                                onDelete: onDelete,
                               )
                             else
                               IconButton(
@@ -2090,6 +2290,9 @@ class _StockItemCard extends StatelessWidget {
     required this.onAddVariant,
     required this.onAdjust,
     required this.onEditPhoto,
+    required this.onArchive,
+    required this.onRestore,
+    required this.onDelete,
   });
 
   final InventoryItem item;
@@ -2103,16 +2306,23 @@ class _StockItemCard extends StatelessWidget {
   final VoidCallback onAddVariant;
   final VoidCallback onAdjust;
   final VoidCallback onEditPhoto;
+  final VoidCallback onArchive;
+  final VoidCallback onRestore;
+  final VoidCallback onDelete;
 
   Widget _actions() => _StockActionsMenu(
     sku: item.sku,
     english: english,
+    isArchived: item.isArchived,
     onEditProduct: onEditProduct,
     onViewLog: onViewLog,
     onEditPhoto: onEditPhoto,
     onPrintBarcode: onPrintBarcode,
     onAddVariant: onAddVariant,
     onAdjust: onAdjust,
+    onArchive: onArchive,
+    onRestore: onRestore,
+    onDelete: onDelete,
   );
 
   @override
@@ -4733,6 +4943,15 @@ class _ProductAuditLogTile extends StatelessWidget {
       AuditActionType.productUpdated => (
         Icons.edit_note_rounded,
         PosColors.primary,
+      ),
+      AuditActionType.productArchived ||
+      AuditActionType.productRestored => (
+        Icons.archive_outlined,
+        PosColors.textSecondary,
+      ),
+      AuditActionType.productDeleted => (
+        Icons.delete_forever_rounded,
+        PosColors.danger,
       ),
       AuditActionType.stockAdjusted => (Icons.tune_rounded, PosColors.warning),
       AuditActionType.purchaseOrderCreated ||

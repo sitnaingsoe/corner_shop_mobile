@@ -30,6 +30,7 @@ import '../widgets/pin_dialogs.dart';
 import '../widgets/printer_settings_dialog.dart';
 import '../widgets/receipt_dialog.dart';
 import '../widgets/product_photo.dart';
+import '../widgets/shop_receipt_profile_dialog.dart';
 import '../widgets/shift_dialogs.dart';
 import '../widgets/sync_status_dialog.dart';
 import '../widgets/variant_picker_dialog.dart';
@@ -194,6 +195,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
       context: context,
       builder: (_) => const PrinterSettingsDialog(),
     );
+  }
+
+  Future<void> _openShopReceiptProfile() async {
+    await showShopReceiptProfileDialog(context);
   }
 
   Future<void> _openCheckout({bool closeMobileSheet = false}) async {
@@ -657,6 +662,21 @@ class _PosScreenState extends ConsumerState<PosScreen>
         onTap: () => showBackupRestoreDialog(context),
       ),
       _navEntry(
+        key: Key(
+          isDrawer
+              ? 'drawer_shop_receipt_profile'
+              : 'nav_action_shop_receipt_profile',
+        ),
+        isDrawer: isDrawer,
+        expanded: expanded,
+        icon: Icons.storefront_outlined,
+        title: isEnglish
+            ? 'Shop & Receipt Info'
+            : 'ဆိုင်အချက်အလက် / ပြေစာ',
+        compactTitle: 'ဆိုင်',
+        onTap: _openShopReceiptProfile,
+      ),
+      _navEntry(
         key: Key(isDrawer ? 'drawer_printer_tax' : 'nav_action_printer_tax'),
         isDrawer: isDrawer,
         expanded: expanded,
@@ -1032,6 +1052,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       showStaffPinSwitchDialog(context);
                     } else if (value == 'backup_restore') {
                       showBackupRestoreDialog(context);
+                    } else if (value == 'shop_profile') {
+                      _openShopReceiptProfile();
                     } else if (value == 'printer_tax') {
                       _openPrinterSettings();
                     } else if (value == 'logout') {
@@ -1183,6 +1205,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         contentPadding: EdgeInsets.zero,
                         leading: Icon(Icons.backup_outlined),
                         title: Text('Backup / Restore'),
+                      ),
+                    ),
+                    const PopupMenuItem(
+                      value: 'shop_profile',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.storefront_outlined),
+                        title: Text('ဆိုင်အချက်အလက် / ပြေစာ'),
                       ),
                     ),
                     const PopupMenuItem(

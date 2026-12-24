@@ -23,6 +23,7 @@ class CachedStaffPin {
     required this.fullName,
     required this.role,
     required this.pinHash,
+    this.pinVersion = '',
   });
 
   final String userId;
@@ -31,12 +32,16 @@ class CachedStaffPin {
   final UserRole role;
   final String pinHash;
 
+  /// Server PIN version (or PIN update time) that this hash came from.
+  final String pinVersion;
+
   Map<String, dynamic> toJson() => {
     'userId': userId,
     'email': email,
     'fullName': fullName,
     'role': role.apiValue,
     'pinHash': pinHash,
+    'pinVersion': pinVersion,
   };
 
   static CachedStaffPin? tryParse(Map<String, dynamic> json) {
@@ -48,8 +53,17 @@ class CachedStaffPin {
       fullName: json['fullName'] as String? ?? '',
       role: UserRole.fromApi(json['role'] as String? ?? 'CASHIER'),
       pinHash: pinHash,
+      pinVersion: json['pinVersion'] as String? ?? '',
     );
   }
+}
+
+/// Saved failed PIN attempt count and lockout time.
+class PinAttemptState {
+  const PinAttemptState({required this.failedAttempts, this.lockedUntil});
+
+  final int failedAttempts;
+  final DateTime? lockedUntil;
 }
 
 /// Cached staff PIN hashes for one shop.
@@ -58,6 +72,45 @@ class StaffPinCache {
 
   final String tenantId;
   final List<CachedStaffPin> staff;
+}
+
+/// One staff member's own server token and role, saved from the last online
+/// login. Offline PIN login uses this token, never another staff's token.
+class CachedStaffCredential {
+  const CachedStaffCredential({
+    required this.userId,
+    required this.token,
+    required this.role,
+  });
+
+  final String userId;
+  final String token;
+  final UserRole role;
+
+  Map<String, dynamic> toJson() => {
+    'userId': userId,
+    'token': token,
+    'role': role.apiValue,
+  };
+
+  static CachedStaffCredential? tryParse(Map<String, dynamic> json) {
+    final userId = json['userId'] as String? ?? '';
+    final token = json['token'] as String? ?? '';
+    if (userId.isEmpty || token.isEmpty) return null;
+    return CachedStaffCredential(
+      userId: userId,
+      token: token,
+      role: UserRole.fromApi(json['role'] as String? ?? 'CASHIER'),
+    );
+  }
+}
+
+/// Per-staff offline credentials for one shop.
+class StaffCredentialCache {
+  const StaffCredentialCache({required this.tenantId, required this.entries});
+
+  final String tenantId;
+  final List<CachedStaffCredential> entries;
 }
 
 /// Local storage for auth session and cached Platform Admin account/license.
@@ -83,6 +136,8 @@ class AuthLocalStore {
   static const _keyLastVerifiedAt = 'cs_platform_last_verified_at';
   static const _keyUserSession = 'cs_auth_user_session';
   static const _keyStaffPinCache = 'cs_staff_pin_cache';
+  static const _keyStaffCredentialCache = 'cs_staff_credential_cache';
+  static const _keyPinAttemptState = 'cs_pin_attempt_state';
 
   AuthSessionData? _memorySession;
   UserSession? _memoryUserSession;
@@ -90,6 +145,8 @@ class AuthLocalStore {
   ShopLicense? _memoryLicense;
   DateTime? _memoryLastVerifiedAt;
   StaffPinCache? _memoryStaffPinCache;
+  StaffCredentialCache? _memoryStaffCredentialCache;
+  PinAttemptState? _memoryPinAttemptState;
 
   /// Loads the cached staff PIN hashes for offline PIN checks.
   Future<StaffPinCache?> loadStaffPinCache() async {
@@ -131,6 +188,110 @@ class AuthLocalStore {
     _memoryStaffPinCache = null;
     if (!enabled) return;
     await _deleteValue(_keyStaffPinCache);
+  }
+
+  /// Loads the per-staff tokens and roles saved from online logins.
+  Future<StaffCredentialCache?> loadStaffCredentialCache() async {
+    if (!enabled) return _memoryStaffCredentialCache;
+    final raw = await _readValue(_keyStaffCredentialCache);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map<String, dynamic>) return null;
+      final rows = (json['entries'] as List<dynamic>? ?? [])
+          .cast<Map<String, dynamic>>();
+      final entries = <CachedStaffCredential>[];
+      for (final row in rows) {
+        final entry = CachedStaffCredential.tryParse(row);
+        if (entry != null) entries.add(entry);
+      }
+      return StaffCredentialCache(
+        tenantId: json['tenantId'] as String? ?? '',
+        entries: entries,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> saveStaffCredentialCache(StaffCredentialCache cache) async {
+    _memoryStaffCredentialCache = cache;
+    if (!enabled) return;
+    await _writeValue(
+      _keyStaffCredentialCache,
+      jsonEncode({
+        'tenantId': cache.tenantId,
+        'entries': cache.entries.map((e) => e.toJson()).toList(),
+      }),
+    );
+  }
+
+  Future<void> clearStaffCredentialCache() async {
+    _memoryStaffCredentialCache = null;
+    if (!enabled) return;
+    await _deleteValue(_keyStaffCredentialCache);
+  }
+
+  /// Keeps only credentials of [userIds] for [tenantId]. Other saved staff
+  /// credentials (removed staff) are dropped. When [roles] is given, each kept
+  /// credential gets the latest server role.
+  Future<void> removeStaffCredentialsExcept({
+    required String tenantId,
+    required Set<String> userIds,
+    Map<String, UserRole>? roles,
+  }) async {
+    final cache = await loadStaffCredentialCache();
+    if (cache == null || cache.entries.isEmpty) return;
+    if (cache.tenantId.isNotEmpty &&
+        tenantId.isNotEmpty &&
+        cache.tenantId != tenantId) {
+      return;
+    }
+    final kept = <CachedStaffCredential>[
+      for (final entry in cache.entries)
+        if (userIds.contains(entry.userId))
+          CachedStaffCredential(
+            userId: entry.userId,
+            token: entry.token,
+            role: roles?[entry.userId] ?? entry.role,
+          ),
+    ];
+    if (kept.isEmpty) {
+      await clearStaffCredentialCache();
+      return;
+    }
+    await saveStaffCredentialCache(
+      StaffCredentialCache(tenantId: tenantId, entries: kept),
+    );
+  }
+
+  Future<PinAttemptState?> loadPinAttemptState() async {
+    if (!enabled) return _memoryPinAttemptState;
+    final raw = await _readValue(_keyPinAttemptState);
+    if (raw == null || raw.isEmpty) return null;
+    try {
+      final json = jsonDecode(raw);
+      if (json is! Map<String, dynamic>) return null;
+      final lockedRaw = json['lockedUntil'] as String?;
+      return PinAttemptState(
+        failedAttempts: (json['failedAttempts'] as num?)?.toInt() ?? 0,
+        lockedUntil: lockedRaw == null ? null : DateTime.tryParse(lockedRaw),
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<void> savePinAttemptState(PinAttemptState state) async {
+    _memoryPinAttemptState = state;
+    if (!enabled) return;
+    await _writeValue(
+      _keyPinAttemptState,
+      jsonEncode({
+        'failedAttempts': state.failedAttempts,
+        'lockedUntil': state.lockedUntil?.toIso8601String(),
+      }),
+    );
   }
 
   Future<AuthSessionData?> loadSession() async {

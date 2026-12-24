@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_initializing_formals
 
+import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/product_entities.dart';
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
@@ -169,6 +170,18 @@ class CatalogRepositoryImpl implements CatalogRepository {
     required UserSession session,
     required CreateProductInput input,
   }) async {
+    if (!session.role.canManageCatalogAndStock) {
+      throw const PosException('ပစ္စည်းအသစ် ထည့်သွင်းခွင့် မရှိပါ။');
+    }
+    final setsCost =
+        input.costPrice > 0 ||
+        input.variants.any((v) => v.costPrice > 0);
+    if (setsCost && !session.role.canEditCostPrice) {
+      throw const PosException(
+        'အရင်းဈေး သတ်မှတ်ရန် Manager/Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+        code: 'COST_PRICE_FORBIDDEN',
+      );
+    }
     await _local.createLocalProduct(input);
   }
 
@@ -181,6 +194,15 @@ class CatalogRepositoryImpl implements CatalogRepository {
     String? baseProductSize,
     String? baseProductFlavor,
   }) async {
+    if (!session.role.canManageCatalogAndStock) {
+      throw const PosException('Variant ထည့်သွင်းခွင့် မရှိပါ။');
+    }
+    if (variant.costPrice > 0 && !session.role.canEditCostPrice) {
+      throw const PosException(
+        'အရင်းဈေး သတ်မှတ်ရန် Manager/Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+        code: 'COST_PRICE_FORBIDDEN',
+      );
+    }
     await _local.addVariantToLocalProduct(
       baseProductId: baseProductId,
       variant: variant,
@@ -200,5 +222,42 @@ class CatalogRepositoryImpl implements CatalogRepository {
       productId: productId,
       barcode: barcode,
     );
+  }
+
+  @override
+  Future<void> setProductArchived({
+    required UserSession session,
+    required String productId,
+    required bool archived,
+    required StaffMember approver,
+  }) async {
+    if (!session.role.canManageCatalogAndStock) {
+      throw const PosException('ပစ္စည်း Archive လုပ်ခွင့် မရှိပါ။');
+    }
+    if (!approver.role.isManagerOrOwner) {
+      throw const PosException(
+        'ပစ္စည်း Archive/ပြန်ဖွင့်ရန် Manager သို့မဟုတ် Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+        code: 'ARCHIVE_APPROVAL_REQUIRED',
+      );
+    }
+    await _local.setProductArchived(productId, archived: archived);
+  }
+
+  @override
+  Future<void> deleteProductPermanently({
+    required UserSession session,
+    required String productId,
+    required StaffMember approver,
+  }) async {
+    if (!session.role.canManageCatalogAndStock) {
+      throw const PosException('ပစ္စည်း ဖျက်ခွင့် မရှိပါ။');
+    }
+    if (approver.role != UserRole.owner) {
+      throw const PosException(
+        'ပစ္စည်းကို အပြီးဖျက်ရန် Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+        code: 'DELETE_APPROVAL_REQUIRED',
+      );
+    }
+    await _local.deleteProductLocalPermanently(productId);
   }
 }

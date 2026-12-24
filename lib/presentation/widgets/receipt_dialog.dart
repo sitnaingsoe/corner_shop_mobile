@@ -1,4 +1,8 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path_provider/path_provider.dart';
+import 'package:share_plus/share_plus.dart';
 import '../l10n/ui.dart';
 
 import '../../domain/entities/pos_enums.dart';
@@ -8,6 +12,7 @@ import '../../domain/errors/pos_failure.dart';
 import '../providers/auth_provider.dart';
 import '../providers/di_providers.dart';
 import '../providers/printer_provider.dart';
+import '../providers/receipt_profile_provider.dart';
 import '../providers/sales_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
@@ -28,6 +33,7 @@ class ReceiptDialog extends ConsumerStatefulWidget {
 class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
   bool _showPrintPreview = false;
   bool _updatingStatus = false;
+  bool _sharing = false;
   late SaleReceipt _receipt;
 
   @override
@@ -57,6 +63,51 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  Future<void> _handleShareReceipt() async {
+    setState(() => _sharing = true);
+    try {
+      final paperSize =
+          ref.read(printerNotifierProvider).connectedDevice?.paperSize ??
+          ReceiptPaperSize.mm58;
+      final profile = ref.read(receiptProfileProvider);
+      final payload = await ref
+          .read(receiptWidgetCaptureProvider)
+          .captureReceipt(
+            receipt: _receipt,
+            paperSize: paperSize,
+            shopProfile: profile,
+          );
+      final dir = await getTemporaryDirectory();
+      final safeName = _receipt.invoiceNumber.replaceAll(
+        RegExp(r'[^A-Za-z0-9_-]'),
+        '_',
+      );
+      final file = File('${dir.path}/receipt_$safeName.png');
+      await file.writeAsBytes(payload.pngBytes, flush: true);
+      await SharePlus.instance.share(
+        ShareParams(
+          files: [XFile(file.path, mimeType: 'image/png')],
+          text:
+              '${_receipt.shopName} — ပြေစာ ${_receipt.invoiceNumber}\n'
+              'ကျသင့်ငွေ ${formatMmk(_receipt.totalAmount)}',
+          subject: 'ပြေစာ ${_receipt.invoiceNumber}',
+        ),
+      );
+      if (!mounted) return;
+      setState(() => _sharing = false);
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _sharing = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('ပြေစာပုံ Share လုပ်၍ မရပါ။ ထပ်ကြိုးစားပါ။'),
+          backgroundColor: PosColors.danger,
+          behavior: SnackBarBehavior.floating,
+        ),
+      );
+    }
   }
 
   Future<void> _handleVoidOrRefund(SaleStatus targetStatus) async {
@@ -112,6 +163,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
         ref.watch(authNotifierProvider.select((s) => s.useLiveServer)) &&
         ref.watch(serverPosSyncEnabledProvider);
     final printerState = ref.watch(printerNotifierProvider);
+    final shopProfile = ref.watch(receiptProfileProvider);
     final paperSize =
         printerState.connectedDevice?.paperSize ?? ReceiptPaperSize.mm58;
 
@@ -373,6 +425,9 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                           child: PrintableReceiptWidget(
                             receipt: receipt,
                             paperSize: paperSize,
+                            address: shopProfile.address,
+                            phone: shopProfile.phone,
+                            footerText: shopProfile.footerText,
                           ),
                         ),
                       ),
@@ -398,6 +453,31 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                           : 'Printer ချိတ်ပြီး Print ထုတ်မည်',
                     ),
                     style: OutlinedButton.styleFrom(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton.icon(
+                    key: const Key('share_receipt_button'),
+                    onPressed: _sharing ? null : _handleShareReceipt,
+                    icon: _sharing
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.share_outlined, size: 18),
+                    label: const Text(
+                      'ပြေစာပုံ Share / ပို့မည် (Viber / Messenger)',
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primary,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(12),

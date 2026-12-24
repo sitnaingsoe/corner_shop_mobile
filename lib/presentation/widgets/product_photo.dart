@@ -1,55 +1,85 @@
-// ignore_for_file: curly_braces_in_flow_control_structures
+// ignore_for_file: unnecessary_import, curly_braces_in_flow_control_structures
 
 import 'dart:convert';
 import 'dart:typed_data';
-import 'dart:ui' as ui;
 
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/foundation.dart';
+import 'package:image/image.dart' as img;
+import 'package:image_picker/image_picker.dart';
+
 import '../l10n/ui.dart';
 
-/// Picks an image and stores a small PNG thumbnail with the product.
-Future<String?> pickProductPhoto() async {
+/// Target size (pixels) for stored product photos. Photos are center-cropped
+/// to a square and saved as compressed JPEG before storing in SQLite.
+const int kProductPhotoMaxSize = 300;
+const int _kProductPhotoJpegQuality = 80;
+
+/// True on Android/iOS where camera capture is available.
+bool get productCameraAvailable =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
+
+bool _isMobileGallerySupported() =>
+    !kIsWeb &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
+
+/// Picks a photo from the camera or gallery, resizes it to about 300x300
+/// and returns a compressed JPEG as base64. Returns null when cancelled.
+Future<String?> pickProductPhoto({bool fromCamera = false}) async {
+  if (fromCamera) {
+    if (!productCameraAvailable) {
+      throw const FormatException('ဤစက်တွင် ကင်မရာဖြင့် ရိုက်ခြင်း မရနိုင်ပါ။');
+    }
+    return _pickWithImagePicker(ImageSource.camera);
+  }
+  if (_isMobileGallerySupported()) {
+    return _pickWithImagePicker(ImageSource.gallery);
+  }
+  // Desktop fallback: file picker.
   final file = await FilePicker.pickFile(type: FileType.image);
   if (file == null) return null;
-  final size = await file.length();
-  if (size == null || size > 10 * 1024 * 1024) {
-    throw const FormatException('ပုံဖိုင်သည် 10 MB ထက် မကျော်ရပါ။');
-  }
   final bytes = await file.readAsBytes();
   if (bytes.length > 10 * 1024 * 1024) {
     throw const FormatException('ပုံဖိုင်သည် 10 MB ထက် မကျော်ရပါ။');
   }
-  final buffer = await ui.ImmutableBuffer.fromUint8List(bytes);
-  try {
-    final descriptor = await ui.ImageDescriptor.encoded(buffer);
-    try {
-      final wide = descriptor.width >= descriptor.height;
-      final codec = await descriptor.instantiateCodec(
-        targetWidth: wide && descriptor.width > 512 ? 512 : null,
-        targetHeight: !wide && descriptor.height > 512 ? 512 : null,
-      );
-      try {
-        final frame = await codec.getNextFrame();
-        try {
-          final data = await frame.image.toByteData(
-            format: ui.ImageByteFormat.png,
-          );
-          if (data == null) throw const FormatException('ပုံဖတ်၍ မရပါ။');
-          return base64Encode(
-            data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
-          );
-        } finally {
-          frame.image.dispose();
-        }
-      } finally {
-        codec.dispose();
-      }
-    } finally {
-      descriptor.dispose();
-    }
-  } finally {
-    buffer.dispose();
+  return encodeProductPhoto(bytes);
+}
+
+Future<String?> _pickWithImagePicker(ImageSource source) async {
+  final picked = await ImagePicker().pickImage(
+    source: source,
+    maxWidth: 1600,
+    maxHeight: 1600,
+    imageQuality: 90,
+  );
+  if (picked == null) return null;
+  final bytes = await picked.readAsBytes();
+  if (bytes.length > 10 * 1024 * 1024) {
+    throw const FormatException('ပုံဖိုင်သည် 10 MB ထက် မကျော်ရပါ။');
   }
+  return encodeProductPhoto(bytes);
+}
+
+/// Center-crops the image to a square, resizes to [kProductPhotoMaxSize]
+/// and encodes it as JPEG (quality 80). Returns base64 text.
+Future<String> encodeProductPhoto(Uint8List bytes) {
+  return compute(_encodeProductPhotoSync, bytes);
+}
+
+String _encodeProductPhotoSync(Uint8List bytes) {
+  final decoded = img.decodeImage(bytes);
+  if (decoded == null) throw const FormatException('ပုံဖတ်၍ မရပါ။');
+  final oriented = img.bakeOrientation(decoded);
+  final resized = img.copyResizeCropSquare(
+    oriented,
+    size: kProductPhotoMaxSize,
+    interpolation: img.Interpolation.average,
+  );
+  final jpeg = img.encodeJpg(resized, quality: _kProductPhotoJpegQuality);
+  return base64Encode(jpeg);
 }
 
 final Map<String, Uint8List?> _decodedPhotoCache = {};
@@ -138,10 +168,10 @@ class _ProductPhotoDialogState extends State<_ProductPhotoDialog> {
   String? _error;
   bool _picking = false;
 
-  Future<void> _pick() async {
+  Future<void> _pick({bool fromCamera = false}) async {
     setState(() { _picking = true; _error = null; });
     try {
-      final photo = await pickProductPhoto();
+      final photo = await pickProductPhoto(fromCamera: fromCamera);
       if (mounted && photo != null) setState(() => _photo = photo);
     } catch (e) {
       if (mounted) setState(() => _error = e is FormatException
@@ -160,8 +190,18 @@ class _ProductPhotoDialogState extends State<_ProductPhotoDialog> {
         ProductPhoto(photoBase64: _photo, size: 160),
         if (_error != null) Text(_error!),
         const SizedBox(height: 12),
+        if (productCameraAvailable) ...[
+          FilledButton.icon(
+            key: const Key('take_product_photo_button'),
+            onPressed: _picking ? null : () => _pick(fromCamera: true),
+            icon: const Icon(Icons.camera_alt_outlined),
+            label: const Text('ကင်မရာဖြင့် ရိုက်မည်'),
+          ),
+          const SizedBox(height: 8),
+        ],
         OutlinedButton.icon(
-          onPressed: _picking ? null : _pick,
+          key: const Key('pick_product_photo_button'),
+          onPressed: _picking ? null : () => _pick(),
           icon: const Icon(Icons.photo_library_outlined),
           label: const Text('ပုံရွေးမည်'),
         ),

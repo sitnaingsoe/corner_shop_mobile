@@ -72,6 +72,7 @@ class AppDatabase extends GeneratedDatabase {
       await _ensureShiftSchema();
       await _ensureProductVariantSchema();
       await _ensureProductPhotoSchema();
+      await _ensureProductArchiveSchema();
       await _ensureCreditSchema();
       await _ensurePurchaseSchema();
     },
@@ -118,7 +119,8 @@ class AppDatabase extends GeneratedDatabase {
               variant_group_name TEXT,
               variant_color TEXT,
               variant_size TEXT,
-              variant_flavor TEXT
+              variant_flavor TEXT,
+              archived_at TEXT
             );
           ''');
       await customStatement('''
@@ -336,6 +338,13 @@ class AppDatabase extends GeneratedDatabase {
     final cols = await customSelect('PRAGMA table_info(products)').get();
     if (!cols.any((c) => c.read<String>('name') == 'photo_base64')) {
       await customStatement('ALTER TABLE products ADD COLUMN photo_base64 TEXT');
+    }
+  }
+
+  Future<void> _ensureProductArchiveSchema() async {
+    final cols = await customSelect('PRAGMA table_info(products)').get();
+    if (!cols.any((c) => c.read<String>('name') == 'archived_at')) {
+      await customStatement('ALTER TABLE products ADD COLUMN archived_at TEXT');
     }
   }
 

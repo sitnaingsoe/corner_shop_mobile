@@ -38,6 +38,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
+  Future<void> _startDemo() async {
+    await ref.read(authNotifierProvider.notifier).startDemoMode();
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final notifier = ref.read(authNotifierProvider.notifier);
@@ -362,6 +366,63 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(12),
                             ),
+                          ),
+                        ),
+                        const SizedBox(height: 14),
+                        Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: PosColors.primaryLight,
+                            borderRadius: BorderRadius.circular(12),
+                            border: Border.all(
+                              color: PosColors.primary.withValues(alpha: 0.25),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              const Text(
+                                'အင်တာနက် သို့မဟုတ် အကောင့် မလိုပဲ နမူနာပစ္စည်းများနှင့် စမ်းသုံးကြည့်နိုင်ပါသည်။',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  color: PosColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              FilledButton.icon(
+                                key: const Key('demo_login_button'),
+                                onPressed: state.isLoading ? null : _startDemo,
+                                icon: state.isLoading
+                                    ? const SizedBox(
+                                        width: 16,
+                                        height: 16,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2,
+                                          color: Colors.white,
+                                        ),
+                                      )
+                                    : const Icon(
+                                        Icons.play_circle_outline,
+                                        size: 18,
+                                      ),
+                                label: const Text(
+                                  'Demo စမ်းသုံးကြည့်မည်',
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: PosColors.primaryDark,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(12),
+                                  ),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ],

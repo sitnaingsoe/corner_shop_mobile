@@ -50,4 +50,20 @@ abstract class CatalogRepository {
     required String productId,
     required String barcode,
   });
+
+  /// Archives or restores a product. Needs Manager/Owner approval.
+  Future<void> setProductArchived({
+    required UserSession session,
+    required String productId,
+    required bool archived,
+    required StaffMember approver,
+  });
+
+  /// Deletes a product permanently. Needs Owner approval, zero stock and no
+  /// sales history.
+  Future<void> deleteProductPermanently({
+    required UserSession session,
+    required String productId,
+    required StaffMember approver,
+  });
 }

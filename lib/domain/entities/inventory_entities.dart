@@ -13,6 +13,7 @@ class InventoryItem {
     this.barcodes = const [],
     this.variant,
     this.photoBase64,
+    this.archivedAt,
   });
 
   final String productId;
@@ -26,8 +27,13 @@ class InventoryItem {
   final ProductVariantInfo? variant;
   final String? photoBase64;
 
-  bool get isLowStock => qtyOnHand <= lowStockThreshold;
-  bool get isOutOfStock => qtyOnHand <= 0;
+  /// Set when the product is archived.
+  final DateTime? archivedAt;
+
+  bool get isArchived => archivedAt != null;
+
+  bool get isLowStock => !isArchived && qtyOnHand <= lowStockThreshold;
+  bool get isOutOfStock => !isArchived && qtyOnHand <= 0;
 }
 
 class StockMovement {

@@ -66,6 +66,7 @@ class StaffMember {
     required this.pin,
     this.token = '',
     this.pinHash = '',
+    this.pinVersion = '',
   });
 
   final String userId;
@@ -77,6 +78,10 @@ class StaffMember {
 
   /// PIN hash sent by the server. Cached locally for offline PIN checks.
   final String pinHash;
+
+  /// Server value that changes when the staff PIN changes. Empty when the
+  /// server does not send one.
+  final String pinVersion;
 }
 
 class ConnectionConfig {
@@ -105,6 +110,45 @@ class PriceListInfo {
   final String name;
   final PriceTier priceType;
   final bool isDefault;
+}
+
+/// Shop details printed on the receipt header and footer.
+/// Stored on this device per shop account.
+class ReceiptShopProfile {
+  const ReceiptShopProfile({
+    this.address = '',
+    this.phone = '',
+    this.footerText = defaultFooterText,
+  });
+
+  factory ReceiptShopProfile.fromShop(ShopInfo shop) {
+    return ReceiptShopProfile(
+      address: shop.address?.trim() ?? '',
+      phone: shop.phone?.trim() ?? '',
+    );
+  }
+
+  static const String defaultFooterText = 'ဝယ်ယူအားပေးမှုကို ကျေးဇူးတင်ပါသည်';
+
+  final String address;
+  final String phone;
+  final String footerText;
+
+  String get effectiveFooter => footerText.trim().isEmpty
+      ? defaultFooterText
+      : footerText.trim();
+
+  ReceiptShopProfile copyWith({
+    String? address,
+    String? phone,
+    String? footerText,
+  }) {
+    return ReceiptShopProfile(
+      address: address ?? this.address,
+      phone: phone ?? this.phone,
+      footerText: footerText ?? this.footerText,
+    );
+  }
 }
 
 class Category {

@@ -68,6 +68,7 @@ class Product {
     this.photoBase64,
     this.trackInventory = true,
     this.variant,
+    this.archivedAt,
   });
 
   final String id;
@@ -85,8 +86,16 @@ class Product {
   final bool trackInventory;
   final ProductVariantInfo? variant;
 
-  bool get isLowStock => trackInventory && stockOnHand <= lowStockThreshold;
-  bool get isOutOfStock => trackInventory && stockOnHand <= 0;
+  /// Set when the product is archived. Archived products are hidden from POS
+  /// search and sale screens but keep their sales history.
+  final DateTime? archivedAt;
+
+  bool get isArchived => archivedAt != null;
+
+  bool get isLowStock =>
+      !isArchived && trackInventory && stockOnHand <= lowStockThreshold;
+  bool get isOutOfStock =>
+      !isArchived && trackInventory && stockOnHand <= 0;
 
   bool get isVariant =>
       variant != null &&
@@ -144,6 +153,7 @@ class Product {
       photoBase64: photoBase64,
       trackInventory: trackInventory,
       variant: variant ?? this.variant,
+      archivedAt: archivedAt,
     );
   }
 }

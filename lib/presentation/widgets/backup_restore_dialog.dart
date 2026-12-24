@@ -7,6 +7,7 @@ import '../l10n/ui.dart';
 import 'package:share_plus/share_plus.dart';
 
 import '../../domain/entities/backup_entities.dart';
+import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../../domain/repositories/backup_repository.dart';
 import '../providers/auth_provider.dart';
@@ -18,6 +19,7 @@ import '../providers/purchase_provider.dart';
 import '../providers/sales_provider.dart';
 import '../providers/shift_provider.dart';
 import '../theme/pos_theme.dart';
+import 'pin_dialogs.dart';
 
 Future<void> showBackupRestoreDialog(BuildContext context) async {
   await showDialog<void>(
@@ -290,19 +292,31 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
     );
     if (confirmed != true || !mounted) return;
 
+    // Restore replaces all POS data, so a Manager or Owner must approve it.
+    final approver = await requestManagerApproval(
+      context,
+      ref,
+      actionTitle: 'Backup Restore',
+    );
+    if (approver == null || !mounted) return;
+
     setState(() {
       _restoring = true;
       _error = null;
       _status = null;
     });
-    await _executeRestore();
+    await _executeRestore(approver: approver);
   }
 
-  Future<void> _executeRestore({bool confirmLegacyOwner = false}) async {
+  Future<void> _executeRestore({
+    required StaffMember approver,
+    bool confirmLegacyOwner = false,
+  }) async {
     try {
       final result = await _repo.restoreFromText(
         password: _passwordController.text,
         backupText: _restoreController.text,
+        approver: approver,
         confirmLegacyOwner: confirmLegacyOwner,
       );
       await _reloadData();
@@ -316,7 +330,7 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
       if (!mounted) return;
       if (e.code == 'LEGACY_BACKUP_CONFIRM_REQUIRED' && !confirmLegacyOwner) {
         setState(() => _restoring = false);
-        await _confirmLegacyRestore();
+        await _confirmLegacyRestore(approver);
         return;
       }
       setState(() {
@@ -332,7 +346,7 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
     }
   }
 
-  Future<void> _confirmLegacyRestore() async {
+  Future<void> _confirmLegacyRestore(StaffMember approver) async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -362,7 +376,7 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
       _error = null;
       _status = null;
     });
-    await _executeRestore(confirmLegacyOwner: true);
+    await _executeRestore(approver: approver, confirmLegacyOwner: true);
   }
 
   Future<void> _reloadData() async {

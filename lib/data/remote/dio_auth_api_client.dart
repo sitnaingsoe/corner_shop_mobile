@@ -163,8 +163,23 @@ class DioAuthApiClient extends DioApiBase {
             pin: row['pin'] as String? ?? '',
             pinHash:
                 (row['pinHash'] ?? row['pin_hash']) as String? ?? '',
+            pinVersion: _pinVersionOf(row),
           ),
         )
         .toList();
+  }
+
+  /// Server value that changes when a staff PIN changes. Accepts a version
+  /// counter or a PIN update timestamp from the staff directory row.
+  String _pinVersionOf(Map<String, dynamic> row) {
+    final raw =
+        row['pinVersion'] ??
+        row['pin_version'] ??
+        row['pinUpdatedAt'] ??
+        row['pin_updated_at'] ??
+        row['updatedAt'] ??
+        row['updated_at'];
+    if (raw == null) return '';
+    return raw.toString().trim();
   }
 }

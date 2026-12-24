@@ -16,6 +16,20 @@ class CreateProductUseCase {
     if (!session.role.canManageCatalogAndStock) {
       throw const PosException('ပစ္စည်းအသစ် ထည့်သွင်းခွင့် မရှိပါ။');
     }
+    if (input.costPrice > 0 && !session.role.canEditCostPrice) {
+      throw const PosException(
+        'အရင်းဈေး သတ်မှတ်ရန် Manager/Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+        code: 'COST_PRICE_FORBIDDEN',
+      );
+    }
+    if (input.hasVariantList &&
+        input.variants.any((v) => v.costPrice > 0) &&
+        !session.role.canEditCostPrice) {
+      throw const PosException(
+        'အရင်းဈေး သတ်မှတ်ရန် Manager/Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+        code: 'COST_PRICE_FORBIDDEN',
+      );
+    }
     if (input.name.trim().isEmpty) {
       throw const PosException('ပစ္စည်းအမည် ထည့်သွင်းပါ။');
     }
@@ -145,6 +159,12 @@ class CreateProductUseCase {
     }
     if (variant.retailPrice < 0) {
       throw const PosException('ဈေးနှုန်း မှန်ကန်စွာ ထည့်သွင်းပါ။');
+    }
+    if (variant.costPrice > 0 && !session.role.canEditCostPrice) {
+      throw const PosException(
+        'အရင်းဈေး သတ်မှတ်ရန် Manager/Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+        code: 'COST_PRICE_FORBIDDEN',
+      );
     }
 
     final existingSkus = existingProducts

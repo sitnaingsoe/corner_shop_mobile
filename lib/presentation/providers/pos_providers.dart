@@ -5,6 +5,7 @@ export 'credit_provider.dart';
 export 'di_providers.dart';
 export 'inventory_provider.dart';
 export 'printer_provider.dart';
+export 'receipt_profile_provider.dart';
 export 'purchase_provider.dart';
 export 'sales_provider.dart';
 export 'shift_provider.dart';

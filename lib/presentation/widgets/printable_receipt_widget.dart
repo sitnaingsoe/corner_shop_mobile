@@ -3,6 +3,7 @@ import '../l10n/ui.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/printer_entities.dart';
 import '../../domain/entities/sale_entities.dart';
+import '../../domain/entities/shop_entities.dart';
 import '../../domain/entities/shift_entities.dart';
 import '../utils/formatters.dart';
 
@@ -67,14 +68,25 @@ class PrintableReceiptWidget extends StatelessWidget {
     super.key,
     required this.receipt,
     required this.paperSize,
+    this.address = '',
+    this.phone = '',
+    this.footerText = ReceiptShopProfile.defaultFooterText,
   });
 
   final SaleReceipt receipt;
   final ReceiptPaperSize paperSize;
+  final String address;
+  final String phone;
+  final String footerText;
 
   @override
   Widget build(BuildContext context) {
     final spec = _ReceiptLayoutSpec.forPaper(paperSize);
+    final trimmedAddress = address.trim();
+    final trimmedPhone = phone.trim();
+    final effectiveFooter = footerText.trim().isEmpty
+        ? ReceiptShopProfile.defaultFooterText
+        : footerText.trim();
 
     return Container(
       width: spec.widthPx,
@@ -112,6 +124,28 @@ class PrintableReceiptWidget extends StatelessWidget {
                 color: Colors.black,
               ),
             ),
+            if (trimmedAddress.isNotEmpty) ...[
+              const SizedBox(height: 2),
+              Text(
+                trimmedAddress,
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: spec.smallFontSize,
+                  color: Colors.black87,
+                ),
+              ),
+            ],
+            if (trimmedPhone.isNotEmpty) ...[
+              const SizedBox(height: 1),
+              Text(
+                '☎ $trimmedPhone',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: spec.smallFontSize,
+                  color: Colors.black87,
+                ),
+              ),
+            ],
             const SizedBox(height: 8),
             const _ThermalDivider(),
             const SizedBox(height: 6),
@@ -261,7 +295,7 @@ class PrintableReceiptWidget extends StatelessWidget {
             const _ThermalDivider(),
             const SizedBox(height: 8),
             Text(
-              'ဝယ်ယူအားပေးမှုကို ကျေးဇူးတင်ပါသည်',
+              effectiveFooter,
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: spec.headingFontSize,

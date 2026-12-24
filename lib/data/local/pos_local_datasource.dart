@@ -130,8 +130,9 @@ class PosLocalDataSource {
         id, sku, name, category_id, base_unit_name, barcodes_json, units_json,
         stock_on_hand, cost_price, low_stock_threshold, track_inventory, visual_key,
         photo_base64,
-        variant_group_id, variant_group_name, variant_color, variant_size, variant_flavor
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        variant_group_id, variant_group_name, variant_color, variant_size, variant_flavor,
+        archived_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       ''',
       [
         p.id,
@@ -152,6 +153,7 @@ class PosLocalDataSource {
         p.variant?.color,
         p.variant?.size,
         p.variant?.flavor,
+        p.archivedAt?.toIso8601String(),
       ],
     );
   }
@@ -213,7 +215,17 @@ class PosLocalDataSource {
     });
   }
 
+  /// Active products only. Archived products stay in the database for sales
+  /// history but are hidden from POS search and sale screens.
   Future<List<Product>> getProducts() async {
+    final rows = await _db
+        .customSelect('SELECT * FROM products WHERE archived_at IS NULL')
+        .get();
+    return rows.map(_rowToProduct).toList();
+  }
+
+  /// Every product, including archived ones.
+  Future<List<Product>> getAllProducts() async {
     final rows = await _db.customSelect('SELECT * FROM products').get();
     return rows.map(_rowToProduct).toList();
   }
@@ -260,6 +272,7 @@ class PosLocalDataSource {
       visualKey: r.read<String>('visual_key'),
       photoBase64: r.readNullable<String>('photo_base64'),
       variant: _readVariantInfo(r),
+      archivedAt: _readArchivedAt(r),
       units: rawUnits
           .map(
             (u) => ProductUnit(
@@ -273,6 +286,75 @@ class PosLocalDataSource {
           )
           .toList(),
     );
+  }
+
+  DateTime? _readArchivedAt(QueryRow r) {
+    final raw = r.readNullable<String>('archived_at');
+    if (raw == null || raw.trim().isEmpty) return null;
+    return DateTime.tryParse(raw.trim());
+  }
+
+  Future<void> setProductArchived(
+    String productId, {
+    required bool archived,
+  }) async {
+    await _db.transaction(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT id FROM products WHERE id = ? LIMIT 1',
+            variables: [Variable.withString(productId)],
+          )
+          .get();
+      if (rows.isEmpty) {
+        throw const PosException('ပစ္စည်း မတွေ့ပါ။');
+      }
+      await _db.customStatement(
+        'UPDATE products SET archived_at = ? WHERE id = ?',
+        [archived ? DateTime.now().toIso8601String() : null, productId],
+      );
+    });
+  }
+
+  /// Permanently removes a product. Only allowed when stock is zero and the
+  /// product has never been sold.
+  Future<void> deleteProductLocalPermanently(String productId) async {
+    await _db.transaction(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT * FROM products WHERE id = ? LIMIT 1',
+            variables: [Variable.withString(productId)],
+          )
+          .get();
+      if (rows.isEmpty) {
+        throw const PosException('ပစ္စည်း မတွေ့ပါ။');
+      }
+      final product = _rowToProduct(rows.first);
+      if (product.stockOnHand != 0) {
+        throw const PosException(
+          'Stock ကျန်နေသေးသဖြင့် အပြီးမဖျက်နိုင်ပါ။ Stock ကို 0 ဖြစ်အောင် အရင်ညှိပါ။',
+          code: 'PRODUCT_HAS_STOCK',
+        );
+      }
+      final salesRows = await _db
+          .customSelect(
+            'SELECT COUNT(*) AS cnt FROM sales WHERE items_json LIKE ?',
+            variables: [
+              Variable.withString('%"productId":"$productId"%'),
+            ],
+          )
+          .get();
+      final saleCount = salesRows.first.read<int>('cnt');
+      if (saleCount > 0) {
+        throw const PosException(
+          'ဤပစ္စည်းသည် အရောင်းမှတ်တမ်းရှိသဖြင့် အပြီးမဖျက်နိုင်ပါ။ Archive လုပ်ပါ။',
+          code: 'PRODUCT_HAS_SALES',
+        );
+      }
+      await _db.customStatement(
+        'DELETE FROM products WHERE id = ?',
+        [productId],
+      );
+    });
   }
 
   Future<void> _assertUniqueSkuAndBarcodeInTx({
@@ -900,53 +982,66 @@ class PosLocalDataSource {
       final products = await getProducts();
       final byId = {for (final p in products) p.id: p};
 
+      // One product can be in the cart with different units. Add the base
+      // quantity of each product first, so the stock check and deduction use
+      // the total quantity of that product.
+      final deductionByProduct = <String, double>{};
+      for (final line in items) {
+        final current = byId[line.product.id];
+        if (current == null || !current.trackInventory) continue;
+        deductionByProduct.update(
+          current.id,
+          (total) => total + line.baseQty,
+          ifAbsent: () => line.baseQty,
+        );
+      }
+
       if (serverOverride == null && !session.counter.allowNegativeStock) {
-        for (final line in items) {
-          final current = byId[line.product.id];
+        for (final entry in deductionByProduct.entries) {
+          final current = byId[entry.key];
           final currentQty = current?.stockOnHand ?? 0;
-          if (line.product.trackInventory && currentQty < line.baseQty) {
+          if (currentQty < entry.value) {
             throw PosException(
-              '${line.product.name} လက်ကျန်မလုံလောက်ပါ။',
+              '${current!.name} လက်ကျန်မလုံလောက်ပါ။',
               code: 'INSUFFICIENT_STOCK',
             );
           }
         }
       }
 
-      for (final line in items) {
-        final current = byId[line.product.id];
-        if (current != null && current.trackInventory) {
-          final rawBalance = current.stockOnHand - line.baseQty;
-          final nextBalance = session.counter.allowNegativeStock
-              ? rawBalance
-              : rawBalance.clamp(0.0, double.infinity);
-          await _db.customStatement(
-            'UPDATE products SET stock_on_hand = ? WHERE id = ?',
-            [nextBalance, current.id],
-          );
-          await _db.customStatement(
-            '''
-            INSERT INTO stock_movements (
-              id, product_id, product_name, sku, base_unit_name, movement_type,
-              qty_change, balance_after, note, created_by, sync_status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            ''',
-            [
-              'mov-${UuidGenerator.v7()}',
-              current.id,
-              current.name,
-              current.sku,
-              current.baseUnitName,
-              'SALE',
-              -line.baseQty,
-              nextBalance,
-              null,
-              session.fullName,
-              syncStatus.apiValue,
-              DateTime.now().toIso8601String(),
-            ],
-          );
-        }
+      for (final entry in deductionByProduct.entries) {
+        final current = byId[entry.key];
+        if (current == null || !current.trackInventory) continue;
+        final rawBalance = current.stockOnHand - entry.value;
+        final nextBalance = session.counter.allowNegativeStock
+            ? rawBalance
+            : rawBalance.clamp(0.0, double.infinity);
+        await _db.customStatement(
+          'UPDATE products SET stock_on_hand = ? WHERE id = ?',
+          [nextBalance, current.id],
+        );
+        await _db.customStatement(
+          '''
+          INSERT INTO stock_movements (
+            id, product_id, product_name, sku, base_unit_name, movement_type,
+            qty_change, balance_after, note, created_by, sync_status, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+          [
+            'mov-${UuidGenerator.v7()}',
+            current.id,
+            current.name,
+            current.sku,
+            current.baseUnitName,
+            'SALE',
+            -entry.value,
+            nextBalance,
+            null,
+            session.fullName,
+            syncStatus.apiValue,
+            DateTime.now().toIso8601String(),
+          ],
+        );
       }
 
       final now = DateTime.now();
@@ -1215,7 +1310,7 @@ class PosLocalDataSource {
             'SELECT * FROM sales WHERE $whereClause ORDER BY created_at ASC',
           )
           .get();
-      final products = await getProducts();
+      final products = await getAllProducts();
       final productMap = {for (final p in products) p.id: p};
 
       return rows.map((r) {
@@ -1471,6 +1566,7 @@ class PosLocalDataSource {
           photoBase64: r.readNullable<String>('photo_base64'),
           barcodes: barcodes,
           variant: _readVariantInfo(r),
+          archivedAt: _readArchivedAt(r),
         );
       }).toList();
 
@@ -1648,7 +1744,7 @@ class PosLocalDataSource {
   Future<List<LowStockItem>> getLocalLowStockItems(String counterId) async {
     final rows = await _db
         .customSelect(
-          'SELECT * FROM products WHERE track_inventory = 1 AND stock_on_hand <= low_stock_threshold ORDER BY stock_on_hand ASC',
+          'SELECT * FROM products WHERE archived_at IS NULL AND track_inventory = 1 AND stock_on_hand <= low_stock_threshold ORDER BY stock_on_hand ASC',
         )
         .get();
     return rows
@@ -1709,7 +1805,7 @@ class PosLocalDataSource {
       final rawItems = (jsonDecode(
         row.read<String>('items_json'),
       ) as List<dynamic>).cast<Map<String, dynamic>>();
-      final products = await getProducts();
+      final products = await getAllProducts();
       final productById = {for (final p in products) p.id: p};
 
       for (final item in rawItems) {

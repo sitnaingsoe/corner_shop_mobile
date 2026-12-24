@@ -85,7 +85,6 @@ class DioPlatformAccountApiClient extends DioApiBase {
       expiresAt: expiresAt,
       maxCounters: (plan?['maxBranches'] as num?)?.toInt(),
       maxStaff: (plan?['maxUsers'] as num?)?.toInt(),
-      graceEndsAt: DateTime.tryParse(data['graceEndsAt'] as String? ?? ''),
       warningAt: DateTime.tryParse(data['warningAt'] as String? ?? ''),
     );
   }

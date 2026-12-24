@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../domain/entities/backup_entities.dart';
+import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../../domain/repositories/backup_repository.dart';
 import '../local/app_database.dart';
@@ -151,8 +152,15 @@ class BackupRepositoryImpl implements BackupRepository {
   Future<BackupRestoreResult> restoreFromText({
     required String password,
     required String backupText,
+    required StaffMember approver,
     bool confirmLegacyOwner = false,
   }) async {
+    if (!approver.role.isManagerOrOwner) {
+      throw const PosException(
+        'Backup ပြန်ထည့်ခြင်းအတွက် Manager သို့မဟုတ် Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။',
+        code: 'RESTORE_APPROVAL_REQUIRED',
+      );
+    }
     final plainJson = BackupCipher.decrypt(backupText.trim(), password);
     final dynamic decoded;
     try {

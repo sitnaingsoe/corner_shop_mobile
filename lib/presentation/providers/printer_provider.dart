@@ -12,6 +12,7 @@ import '../../domain/utils/uuid_generator.dart';
 import '../printing/receipt_widget_capture.dart';
 import 'auth_provider.dart';
 import 'di_providers.dart';
+import 'receipt_profile_provider.dart';
 
 class PrinterState {
   const PrinterState({
@@ -121,6 +122,7 @@ class PrinterNotifier extends Notifier<PrinterState> {
       final imagePayload = await _capture.captureReceipt(
         receipt: receipt,
         paperSize: device.paperSize,
+        shopProfile: ref.read(receiptProfileProvider),
       );
       await ref
           .read(printReceiptUseCaseProvider)

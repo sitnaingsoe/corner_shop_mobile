@@ -569,8 +569,11 @@ class _AuditTrailTab extends ConsumerWidget {
             action == AuditActionType.cashIn ||
             action == AuditActionType.cashOut,
       _AuditFilter.stockAndCost =>
-        action == AuditActionType.stockAdjusted ||
+                    action == AuditActionType.stockAdjusted ||
             action == AuditActionType.productUpdated ||
+            action == AuditActionType.productArchived ||
+            action == AuditActionType.productRestored ||
+            action == AuditActionType.productDeleted ||
             action == AuditActionType.purchaseOrderCreated ||
             action == AuditActionType.purchaseStockReceived ||
             action == AuditActionType.supplierPayment ||

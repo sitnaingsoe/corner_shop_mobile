@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/local/app_database.dart';
+import '../../data/local/demo_seed_data.dart';
 import '../../data/local/session_preferences.dart';
 import '../../domain/entities/account_entities.dart';
 import '../../domain/entities/audit_entities.dart';
@@ -18,12 +19,14 @@ import 'credit_provider.dart';
 import 'di_providers.dart';
 import 'inventory_provider.dart';
 import 'purchase_provider.dart';
+import 'receipt_profile_provider.dart';
 import 'sales_provider.dart';
 import 'shift_provider.dart';
 
 class AuthState {
   const AuthState({
     this.useLiveServer = true,
+    this.isDemoMode = false,
     this.serverUrl = SessionPreferences.defaultBaseUrl,
     this.isBootstrapping = false,
     this.isLoading = false,
@@ -44,6 +47,9 @@ class AuthState {
   });
 
   final bool useLiveServer;
+
+  /// True when the app is running in the offline Demo mode.
+  final bool isDemoMode;
   final String serverUrl;
   final bool isBootstrapping;
   final bool isLoading;
@@ -88,6 +94,7 @@ class AuthState {
       session != null && legacyConfirmRequest == null && canMakeSale;
 
   bool get canMakeSale {
+    if (isDemoMode) return session != null;
     final current = license;
     if (!accountStatus.canMakeSale || current == null) return false;
     final now = DateTime.now();
@@ -100,6 +107,7 @@ class AuthState {
 
   AuthState copyWith({
     bool? useLiveServer,
+    bool? isDemoMode,
     String? serverUrl,
     bool? isBootstrapping,
     bool? isLoading,
@@ -120,6 +128,7 @@ class AuthState {
   }) {
     return AuthState(
       useLiveServer: useLiveServer ?? this.useLiveServer,
+      isDemoMode: isDemoMode ?? this.isDemoMode,
       serverUrl: serverUrl ?? this.serverUrl,
       isBootstrapping: isBootstrapping ?? this.isBootstrapping,
       isLoading: isLoading ?? this.isLoading,
@@ -183,10 +192,6 @@ final authNotifierProvider = NotifierProvider<AuthNotifier, AuthState>(
 
 /// Manages authentication session, server connection settings, and tax configuration.
 class AuthNotifier extends Notifier<AuthState> {
-  /// The longest time POS may stay open without a server license check.
-  ///
-  static const offlineGracePeriod = Duration(days: 7);
-
   /// How long the warning stays on screen before POS closes.
   static const accessWarningDuration = Duration(seconds: 60);
 
@@ -247,6 +252,18 @@ class AuthNotifier extends Notifier<AuthState> {
         taxRatePercent: config.taxRatePercent,
       );
 
+      // Resume an active Demo session without contacting the server.
+      final savedAuth = await ref.read(authLocalStoreProvider).loadSession();
+      if (savedAuth != null && savedAuth.token == demoSessionToken) {
+        final cached = await ref
+            .read(authLocalStoreProvider)
+            .loadUserSession();
+        if (cached != null) {
+          await _activateDemoSession(cached);
+          return;
+        }
+      }
+
       if (await _authRepo.hasSavedSession()) {
         try {
           final restored = await ref
@@ -304,6 +321,130 @@ class AuthNotifier extends Notifier<AuthState> {
         .read(settingsRepositoryProvider)
         .saveTaxSettings(taxMode: taxMode, taxRatePercent: safeRate);
     state = state.copyWith(taxMode: taxMode, taxRatePercent: safeRate);
+  }
+
+  /// Token saved for the offline Demo mode session.
+  static const String demoSessionToken = 'DEMO-LOCAL';
+
+  /// Enters offline Demo mode with sample products. No login or internet is
+  /// needed, and live accounts are not touched.
+  Future<bool> startDemoMode() async {
+    if (state.isLoading) return false;
+    state = state.copyWith(
+      isLoading: true,
+      errorMessage: null,
+      accessNotice: null,
+    );
+    try {
+      await ref
+          .read(settingsRepositoryProvider)
+          .saveConnectionModeAndUrl(
+            useLiveServer: false,
+            baseUrl: state.serverUrl,
+          );
+      final session = UserSession(
+        userId: 'demo-owner',
+        email: 'demo@cornershop.local',
+        fullName: 'ဆိုင်ပိုင်ရှင် (Demo)',
+        role: UserRole.owner,
+        token: demoSessionToken,
+        shop: const ShopInfo(
+          id: 'demo-local-shop',
+          name: 'Corner Shop နမူနာဆိုင်',
+          slug: 'demo-local-shop',
+          currencyCode: 'MMK',
+          phone: '09-000000000',
+          address: 'နမူနာလိပ်စာ - Demo ဆိုင်',
+        ),
+        counter: const CounterInfo(
+          id: 'demo-counter-main',
+          code: 'MAIN',
+          name: 'ကောင်တာ 1',
+        ),
+      );
+      final authStore = ref.read(authLocalStoreProvider);
+      await authStore.saveSession(
+        token: demoSessionToken,
+        tenantId: session.shop.id,
+        counterId: session.counter.id,
+      );
+      await authStore.saveUserSession(session);
+      await _activateDemoSession(session);
+      return true;
+    } catch (_) {
+      state = state.copyWith(
+        isLoading: false,
+        errorMessage: 'Demo စမ်းသုံး၍ မရပါ။ ထပ်ကြိုးစားပါ။',
+      );
+      return false;
+    }
+  }
+
+  Future<void> _activateDemoSession(UserSession session) async {
+    ref.read(activeTenantIdProvider.notifier).setTenant(session.shop.id);
+    ref.read(activeShopNameProvider.notifier).setShopName(session.shop.name);
+
+    // Seed sample products once into the demo shop's own local database.
+    await DemoSeedData.seedIfEmpty(ref.read(posLocalDataSourceProvider));
+
+    await Future.wait([
+      ref.read(catalogNotifierProvider.notifier).loadInitial(session),
+      ref
+          .read(salesNotifierProvider.notifier)
+          .refreshSalesHistory(session: session),
+      ref
+          .read(creditNotifierProvider.notifier)
+          .refreshCreditState(session: session),
+      ref
+          .read(purchaseNotifierProvider.notifier)
+          .refreshPurchases(session: session),
+    ]);
+
+    // Open a demo shift automatically so the shop can sell right away.
+    try {
+      final shiftRepo = ref.read(shiftRepositoryProvider);
+      final openShift = await shiftRepo.getOpenShift(
+        counterId: session.counter.id,
+      );
+      if (openShift == null) {
+        await shiftRepo.openShift(
+          session: session,
+          openingCash: 50000,
+          note: 'Demo စမ်းသုံးရန် အ​ဖွင့်ငွေ',
+        );
+      }
+    } catch (_) {
+      // Shift can still be opened manually from the Shift tab.
+    }
+    await ref.read(shiftNotifierProvider.notifier).refreshShiftState(
+      session: session,
+    );
+
+    ref.read(cartNotifierProvider.notifier).reset();
+    await ref.read(cartNotifierProvider.notifier).loadHeldBills();
+    ref.read(inventoryNotifierProvider.notifier).reset();
+    await ref
+        .read(inventoryNotifierProvider.notifier)
+        .refreshLowStockAlerts(session: session);
+    await ref.read(receiptProfileProvider.notifier).load(session);
+
+    state = state.copyWith(
+      session: session,
+      isDemoMode: true,
+      useLiveServer: false,
+      isLoading: false,
+      errorMessage: null,
+      accessNotice: null,
+      license: null,
+      accountStatus: AccountAccessStatus.active,
+      accountLastVerifiedAt: null,
+      isUsingOfflineLicense: false,
+      legacyDataPending: null,
+      legacyConfirmRequest: null,
+      accessWarning: null,
+      accessWarningStatus: null,
+      accessWarningUntil: null,
+    );
   }
 
   void clearError() {
@@ -422,6 +563,7 @@ class AuthNotifier extends Notifier<AuthState> {
     // POS is not shown while the status is still unknown.
     state = state.copyWith(
       session: session,
+      isDemoMode: false,
       license: null,
       accountStatus: AccountAccessStatus.unknown,
       accountLastVerifiedAt: null,
@@ -502,6 +644,7 @@ class AuthNotifier extends Notifier<AuthState> {
     await ref
         .read(inventoryNotifierProvider.notifier)
         .refreshLowStockAlerts(session: session);
+    await ref.read(receiptProfileProvider.notifier).load(session);
 
     state = state.copyWith(
       session: session,
@@ -524,8 +667,9 @@ class AuthNotifier extends Notifier<AuthState> {
   ///
   /// Policy:
   /// - Online: verify with the server and update the last verified time.
-  /// - Offline: keep POS open only within [offlineGracePeriod] (1 day) after
-  ///   the last server verification and while the cached license is valid.
+  /// - Offline: keep POS open only within [ShopLicense.offlineGracePeriod]
+  ///   (7 days) after the last server verification and while the cached
+  ///   license is in its 7-day offline grace period after expiry.
   /// - Server confirms the account is blocked or the license cannot be used:
   ///   close POS, delete the saved token and show the login screen.
   /// - Offline limit passed: close POS, delete the saved token and show the
@@ -660,7 +804,7 @@ class AuthNotifier extends Notifier<AuthState> {
     final withinOfflineLimit =
         lastVerified != null &&
         !lastVerified.isAfter(now) &&
-        now.difference(lastVerified) <= offlineGracePeriod;
+        now.difference(lastVerified) <= ShopLicense.offlineGracePeriod;
     final cachedAllowed =
         withinOfflineLimit &&
         cachedAccount != null &&
@@ -717,6 +861,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.read(shiftNotifierProvider.notifier).reset();
     ref.read(creditNotifierProvider.notifier).reset();
     ref.read(purchaseNotifierProvider.notifier).reset();
+    ref.read(receiptProfileProvider.notifier).reset();
     ref.read(activeTenantIdProvider.notifier).setTenant(null);
     ref.read(activeShopNameProvider.notifier).setShopName(null);
     state = AuthState(
@@ -749,6 +894,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.read(shiftNotifierProvider.notifier).reset();
     ref.read(creditNotifierProvider.notifier).reset();
     ref.read(purchaseNotifierProvider.notifier).reset();
+    ref.read(receiptProfileProvider.notifier).reset();
     ref.read(activeTenantIdProvider.notifier).setTenant(null);
     ref.read(activeShopNameProvider.notifier).setShopName(null);
     state = AuthState(

@@ -7,6 +7,7 @@ import '../../domain/entities/product_entities.dart';
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../../domain/repositories/inventory_repository.dart';
+import '../../domain/utils/product_import_parser.dart';
 import '../../domain/utils/uuid_generator.dart';
 import 'auth_provider.dart';
 import 'catalog_provider.dart';
@@ -222,6 +223,125 @@ class InventoryNotifier extends Notifier<InventoryState> {
     }
   }
 
+  Future<ProductImportOutcome> importProductsFromRows(
+    List<ProductImportRow> rows,
+  ) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) {
+      return const ProductImportOutcome(error: 'အကောင့်ဝင်ရန် လိုအပ်ပါသည်။');
+    }
+    if (!session.role.canManageCatalogAndStock) {
+      return const ProductImportOutcome(
+        error: 'ပစ္စည်းထည့်သွင်းခွင့် မရှိပါ။',
+      );
+    }
+    if (rows.isEmpty) {
+      return const ProductImportOutcome(error: 'ထည့်သွင်းရန် ပစ္စည်း မရှိပါ။');
+    }
+
+    final catalogRepo = ref.read(catalogRepositoryProvider);
+    final createUseCase = ref.read(createProductUseCaseProvider);
+    final catalogState = ref.read(catalogNotifierProvider);
+    final categoryByName = <String, Category>{
+      for (final c in catalogState.categories)
+        c.name.trim().toLowerCase(): c,
+    };
+    final existing = List<Product>.from(catalogState.products);
+    final failures = <ProductImportFailure>[];
+    var imported = 0;
+    var autoSeq = existing.length + 1;
+
+    for (final row in rows) {
+      try {
+        Category? category;
+        final catName = row.categoryName?.trim();
+        if (catName != null && catName.isNotEmpty) {
+          final key = catName.toLowerCase();
+          category = categoryByName[key];
+          if (category == null) {
+            category = await catalogRepo.createCategory(
+              session: session,
+              name: catName,
+            );
+            categoryByName[key] = category;
+          }
+        }
+
+        var sku = row.sku.trim();
+        if (sku.isEmpty) {
+          while (true) {
+            final candidate = 'ITEM-${autoSeq.toString().padLeft(3, '0')}';
+            autoSeq++;
+            final lower = candidate.toLowerCase();
+            final taken = existing.any(
+              (p) => p.sku.trim().toLowerCase() == lower,
+            );
+            if (!taken) {
+              sku = candidate;
+              break;
+            }
+          }
+        }
+
+        final input = CreateProductInput(
+          sku: sku,
+          name: row.name,
+          baseUnitName: row.baseUnitName,
+          retailPrice: row.retailPrice,
+          wholesalePrice: row.wholesalePrice,
+          costPrice: row.costPrice,
+          categoryId: category?.id,
+          barcode: row.barcode,
+          initialStock: row.initialStock,
+          lowStockThreshold: row.lowStockThreshold,
+        );
+        await createUseCase.execute(
+          session: session,
+          input: input,
+          existingProducts: existing,
+        );
+        imported++;
+        existing.add(
+          Product(
+            id: 'import-${row.rowNumber}-$imported',
+            sku: sku,
+            name: row.name,
+            categoryId: category?.id,
+            baseUnitName: row.baseUnitName,
+            barcodes: [
+              if (row.barcode?.trim().isNotEmpty ?? false) row.barcode!.trim(),
+              sku,
+            ],
+            stockOnHand: row.initialStock,
+            units: const [],
+            costPrice: row.costPrice,
+            lowStockThreshold: row.lowStockThreshold,
+          ),
+        );
+      } on PosException catch (e) {
+        failures.add(
+          ProductImportFailure(row.rowNumber, row.name, e.message),
+        );
+      } catch (_) {
+        failures.add(
+          ProductImportFailure(
+            row.rowNumber,
+            row.name,
+            'ထည့်သွင်းမှု မအောင်မြင်ပါ။',
+          ),
+        );
+      }
+    }
+
+    if (imported > 0) {
+      await refreshInventory();
+    }
+    return ProductImportOutcome(
+      importedCount: imported,
+      failures: failures,
+    );
+  }
+
   Future<String?> addVariantToProduct({
     required Product baseProduct,
     required ProductVariantDraft variant,
@@ -298,6 +418,98 @@ class InventoryNotifier extends Notifier<InventoryState> {
       return e.message;
     } catch (_) {
       return 'အရင်းဈေး ပြင်ဆင်မှု မအောင်မြင်ပါ။';
+    }
+  }
+
+  Future<String?> setProductArchived({
+    required String productId,
+    required String productName,
+    required String productSku,
+    required bool archived,
+    required StaffMember approver,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return null;
+    try {
+      await ref
+          .read(catalogRepositoryProvider)
+          .setProductArchived(
+            session: session,
+            productId: productId,
+            archived: archived,
+            approver: approver,
+          );
+      await ref
+          .read(auditRepositoryProvider)
+          .recordAuditLog(
+            AuditLogEntry(
+              id: UuidGenerator.v7(),
+              action: archived
+                  ? AuditActionType.productArchived
+                  : AuditActionType.productRestored,
+              actorUserId: session.userId,
+              actorName: session.fullName,
+              actorRole: session.role,
+              approvedByUserId: approver.userId,
+              approvedByName: approver.fullName,
+              approvedByRole: approver.role,
+              targetId: productId,
+              details: archived
+                  ? '$productName ($productSku) ကို Archive လုပ်ပြီး POS ရှာဖွေမှုမှ ဖျောက်ထားသည်'
+                  : '$productName ($productSku) ကို Archive မှ ပြန်ဖွင့်သည်',
+              createdAt: DateTime.now(),
+            ),
+          );
+      await refreshInventory();
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return archived
+          ? 'ပစ္စည်း Archive လုပ်မှု မအောင်မြင်ပါ။'
+          : 'ပစ္စည်း ပြန်ဖွင့်မှု မအောင်မြင်ပါ။';
+    }
+  }
+
+  Future<String?> deleteProductPermanently({
+    required String productId,
+    required String productName,
+    required String productSku,
+    required StaffMember approver,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return null;
+    try {
+      await ref
+          .read(catalogRepositoryProvider)
+          .deleteProductPermanently(
+            session: session,
+            productId: productId,
+            approver: approver,
+          );
+      await ref
+          .read(auditRepositoryProvider)
+          .recordAuditLog(
+            AuditLogEntry(
+              id: UuidGenerator.v7(),
+              action: AuditActionType.productDeleted,
+              actorUserId: session.userId,
+              actorName: session.fullName,
+              actorRole: session.role,
+              approvedByUserId: approver.userId,
+              approvedByName: approver.fullName,
+              approvedByRole: approver.role,
+              targetId: productId,
+              details: '$productName ($productSku) ကို အပြီးဖျက်ခဲ့သည်',
+              createdAt: DateTime.now(),
+            ),
+          );
+      await refreshInventory();
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'ပစ္စည်း ဖျက်မှု မအောင်မြင်ပါ။';
     }
   }
 
@@ -455,6 +667,28 @@ class InventoryNotifier extends Notifier<InventoryState> {
   void reset() {
     state = const InventoryState();
   }
+}
+
+class ProductImportFailure {
+  const ProductImportFailure(this.rowNumber, this.name, this.message);
+
+  final int rowNumber;
+  final String name;
+  final String message;
+}
+
+class ProductImportOutcome {
+  const ProductImportOutcome({
+    this.importedCount = 0,
+    this.failures = const [],
+    this.error,
+  });
+
+  final int importedCount;
+  final List<ProductImportFailure> failures;
+  final String? error;
+
+  bool get hasError => error != null;
 }
 
 class ProductLogBundle {
