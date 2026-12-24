@@ -14,6 +14,7 @@ import '../../domain/entities/shift_entities.dart';
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../../domain/usecases/calculate_weighted_average_cost_usecase.dart';
+import '../../domain/utils/phone_validator.dart';
 import '../../domain/utils/uuid_generator.dart';
 import 'app_database.dart';
 
@@ -2813,6 +2814,10 @@ class PosLocalDataSource {
       throw const PosException('အကြွေးကန့်သတ်ချက် 0 ထက် မနည်းရပါ။');
     }
     final cleanPhone = phone?.trim().isNotEmpty == true ? phone!.trim() : null;
+    final phoneError = PhoneValidator.validateOptional(cleanPhone);
+    if (phoneError != null) {
+      throw PosException(phoneError, code: 'INVALID_PHONE');
+    }
     final customer = Customer(
       id: 'cust-${UuidGenerator.v7()}',
       name: cleanName,
@@ -2822,6 +2827,69 @@ class PosLocalDataSource {
     );
     await upsertCustomer(customer);
     return customer;
+  }
+
+  Future<void> deleteLocalCustomer({
+    required UserSession session,
+    required String customerId,
+  }) async {
+    if (!session.role.canDeleteCustomer) {
+      throw const PosException(
+        'ဖောက်သည် ဖျက်ပိုင်ခွင့် ဆိုင်ပိုင်ရှင် (Owner) တွင်သာ ရှိပါသည်။',
+        code: 'FORBIDDEN',
+      );
+    }
+    final cleanId = customerId.trim();
+    if (cleanId.isEmpty) {
+      throw const PosException('ဖောက်သည် မတွေ့ပါ။');
+    }
+    if (cleanId == 'cust-walkin') {
+      throw const PosException(
+        'Walk-in Customer ကို ဖျက်၍ မရပါ။',
+        code: 'WALKIN_PROTECTED',
+      );
+    }
+
+    await _db.transaction(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT * FROM customers WHERE id = ? LIMIT 1',
+            variables: [Variable.withString(cleanId)],
+          )
+          .get();
+      if (rows.isEmpty) {
+        throw const PosException('ဖောက်သည် မတွေ့ပါ။');
+      }
+      final row = rows.first;
+      final name = row.read<String>('name');
+      final phone = row.readNullable<String>('phone');
+      final balance = _readMoney(row, 'credit_balance');
+      if (balance > 0) {
+        throw const PosException(
+          'အကြွေးကျန်ရှိနေသော ဖောက်သည်ကို ဖျက်၍ မရပါ။ အကြွေးအရင် ရှင်းလင်းပေးပါ။',
+          code: 'CUSTOMER_HAS_DEBT',
+        );
+      }
+
+      await _db.customStatement(
+        'DELETE FROM customers WHERE id = ?',
+        [cleanId],
+      );
+
+      await _insertAuditLogRow(
+        AuditLogEntry(
+          id: UuidGenerator.v7(),
+          action: AuditActionType.customerDeleted,
+          actorUserId: session.userId,
+          actorName: session.fullName,
+          actorRole: session.role,
+          targetId: cleanId,
+          details:
+              'ဖောက်သည် "$name"${phone != null ? ' ($phone)' : ''} ကို ဖျက်လိုက်သည်',
+          createdAt: DateTime.now(),
+        ),
+      );
+    });
   }
 
   Future<CreditLedgerEntry> recordCreditRepayment({
@@ -3178,6 +3246,10 @@ class PosLocalDataSource {
       throw const PosException('Supplier အမည် ထည့်သွင်းပါ။');
     }
     final cleanPhone = phone?.trim().isNotEmpty == true ? phone!.trim() : null;
+    final phoneError = PhoneValidator.validateOptional(cleanPhone);
+    if (phoneError != null) {
+      throw PosException(phoneError, code: 'INVALID_PHONE');
+    }
     final cleanAddress = address?.trim().isNotEmpty == true
         ? address!.trim()
         : null;
@@ -3238,6 +3310,73 @@ class PosLocalDataSource {
         ],
       );
       return supplier;
+    });
+  }
+
+  Future<void> deleteLocalSupplier({
+    required UserSession session,
+    required String supplierId,
+  }) async {
+    if (!session.role.canDeleteSupplier) {
+      throw const PosException(
+        'Supplier ဖျက်ပိုင်ခွင့် ဆိုင်ပိုင်ရှင် (Owner) တွင်သာ ရှိပါသည်။',
+        code: 'FORBIDDEN',
+      );
+    }
+    final cleanId = supplierId.trim();
+    if (cleanId.isEmpty) {
+      throw const PosException('Supplier မတွေ့ပါ။');
+    }
+
+    await _db.transaction(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT * FROM suppliers WHERE id = ? LIMIT 1',
+            variables: [Variable.withString(cleanId)],
+          )
+          .get();
+      if (rows.isEmpty) {
+        throw const PosException('Supplier မတွေ့ပါ။');
+      }
+      final row = rows.first;
+      final name = row.read<String>('name');
+      final phone = row.readNullable<String>('phone');
+      final payable = _readMoney(row, 'payable_balance');
+      if (payable > 0) {
+        throw const PosException(
+          'ပေးရန်ကျန်ငွေ (AP) ရှိနေသော Supplier ကို ဖျက်၍ မရပါ။ ငွေအရင် ရှင်းလင်းပေးပါ။',
+          code: 'SUPPLIER_HAS_PAYABLE',
+        );
+      }
+
+      final openPos = await _db
+          .customSelect(
+            "SELECT id FROM purchase_orders WHERE supplier_id = ? AND status IN ('ORDERED', 'PARTIALLY_RECEIVED') LIMIT 1",
+            variables: [Variable.withString(cleanId)],
+          )
+          .get();
+      if (openPos.isNotEmpty) {
+        throw const PosException(
+          'မပြီးသေးသော အဝယ်အော်ဒါ (PO) ရှိနေသော Supplier ကို ဖျက်၍ မရပါ။',
+          code: 'SUPPLIER_HAS_OPEN_PO',
+        );
+      }
+
+      await _db.customStatement('DELETE FROM suppliers WHERE id = ?', [cleanId]);
+
+      await _insertAuditLogRow(
+        AuditLogEntry(
+          id: UuidGenerator.v7(),
+          action: AuditActionType.supplierDeleted,
+          actorUserId: session.userId,
+          actorName: session.fullName,
+          actorRole: session.role,
+          targetId: cleanId,
+          details:
+              'Supplier "$name"${phone != null ? ' ($phone)' : ''} ကို ဖျက်လိုက်သည်',
+          createdAt: DateTime.now(),
+        ),
+      );
     });
   }
 

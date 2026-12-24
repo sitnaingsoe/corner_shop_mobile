@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/shop_entities.dart';
+import '../../domain/utils/phone_validator.dart';
 import '../l10n/ui.dart';
 import '../providers/receipt_profile_provider.dart';
 import '../theme/pos_theme.dart';
@@ -27,6 +28,7 @@ class _ShopReceiptProfileDialogState
   late final TextEditingController _footerController;
   bool _saving = false;
   String? _error;
+  String? _phoneError;
   String? _saved;
 
   @override
@@ -47,9 +49,20 @@ class _ShopReceiptProfileDialogState
   }
 
   Future<void> _save() async {
+    final phone = _phoneController.text.trim();
+    final phoneValidation = PhoneValidator.validateOptional(phone);
+    if (phoneValidation != null) {
+      setState(() {
+        _phoneError = phoneValidation;
+        _error = null;
+        _saved = null;
+      });
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;
+      _phoneError = null;
       _saved = null;
     });
     try {
@@ -58,7 +71,7 @@ class _ShopReceiptProfileDialogState
           .save(
             ReceiptShopProfile(
               address: _addressController.text.trim(),
-              phone: _phoneController.text.trim(),
+              phone: phone,
               footerText: _footerController.text.trim(),
             ),
           );
@@ -128,9 +141,16 @@ class _ShopReceiptProfileDialogState
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
+                onChanged: (_) {
+                  if (_phoneError != null) {
+                    setState(() => _phoneError = null);
+                  }
+                },
+                decoration: InputDecoration(
                   labelText: 'ဖုန်းနံပါတ်',
-                  prefixIcon: Icon(Icons.phone_outlined),
+                  hintText: '09123456789',
+                  prefixIcon: const Icon(Icons.phone_outlined),
+                  errorText: _phoneError,
                 ),
               ),
               const SizedBox(height: 12),

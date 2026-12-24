@@ -1,10 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
 import '../l10n/ui.dart';
 
 import '../../domain/entities/cart_entities.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/shop_entities.dart';
+import '../providers/mmqr_profile_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
+import 'mmqr_payment_dialogs.dart';
 
 class CheckoutOutcome {
   const CheckoutOutcome({required this.payments, this.customer});
@@ -13,7 +17,7 @@ class CheckoutOutcome {
   final Customer? customer;
 }
 
-class CheckoutDialog extends StatefulWidget {
+class CheckoutDialog extends ConsumerStatefulWidget {
   const CheckoutDialog({
     super.key,
     required this.totalDue,
@@ -28,10 +32,10 @@ class CheckoutDialog extends StatefulWidget {
   final Customer? initialCustomer;
 
   @override
-  State<CheckoutDialog> createState() => _CheckoutDialogState();
+  ConsumerState<CheckoutDialog> createState() => _CheckoutDialogState();
 }
 
-class _CheckoutDialogState extends State<CheckoutDialog> {
+class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   PaymentMethod _selectedMethod = PaymentMethod.cash;
   late final TextEditingController _amountController;
   final TextEditingController _referenceController = TextEditingController();
@@ -178,6 +182,35 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
 
     Navigator.of(context)
         .pop(CheckoutOutcome(payments: payments, customer: _selectedCustomer));
+  }
+
+  Future<void> _openDynamicMmqr() async {
+    final amount = _enteredAmount;
+    if (amount <= 0 || _hasNonCashOverpayment) return;
+
+    var profile = ref.read(mmqrProfileProvider);
+    if (!profile.isConfigured) {
+      final saved = await showMmqrSettingsDialog(context);
+      if (!saved || !mounted) return;
+      profile = ref.read(mmqrProfileProvider);
+      if (!profile.isConfigured) return;
+    }
+
+    final initialRef = _referenceController.text.trim();
+    final confirmedRef = await showDynamicMmqrDialog(
+      context,
+      profile: profile,
+      amountMmk: amount,
+      initialReference: initialRef.isNotEmpty ? initialRef : 'KBZPay',
+    );
+    if (confirmedRef == null || !mounted) return;
+
+    _referenceController.text = confirmedRef;
+    if (_totalPaidPreview >= widget.totalDue && !_hasNonCashOverpayment) {
+      _completePayment();
+    } else {
+      _addSplitPayment();
+    }
   }
 
   @override
@@ -413,6 +446,27 @@ class _CheckoutDialogState extends State<CheckoutDialog> {
                           },
                         ),
                     ],
+                  ),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    key: const Key('show_mmqr_qr_button'),
+                    onPressed: _enteredAmount > 0 && !_hasNonCashOverpayment
+                        ? _openDynamicMmqr
+                        : null,
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 19),
+                    style: OutlinedButton.styleFrom(
+                      foregroundColor: PosColors.primaryDark,
+                      side: const BorderSide(color: PosColors.primary),
+                      padding: const EdgeInsets.symmetric(vertical: 11),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    label: Text(
+                      ref.watch(mmqrProfileProvider).isConfigured
+                          ? 'MMQR / KBZPay QR ပြမည် (${formatMmk(_enteredAmount)})'
+                          : 'MMQR / KBZPay QR သတ်မှတ်ပြီး ပြမည်',
+                    ),
                   ),
                 ],
                 const SizedBox(height: 10),

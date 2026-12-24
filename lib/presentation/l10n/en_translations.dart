@@ -570,5 +570,24 @@ const Map<String, String> enTranslations = {
 
   'အကောင့်နှင့် လိုင်စင် စစ်ဆေးနေပါသည်...': 'Checking account and license...',
 
+  // MMQR / KBZPay Dynamic QR
+  'MMQR / KBZPay QR သတ်မှတ်ချက်': 'MMQR / KBZPay QR Setup',
+  'ဆိုင် QR ကို ကင်မရာဖြင့် ဖတ်မည်': 'Scan shop QR with camera',
+  'ကင်မရာပိတ်မည်': 'Close camera',
+  'QR ပုံစံ မှန်ကန်ပါသည် (CRC-16 OK)': 'Valid QR format (CRC-16 OK)',
+  'MMQR / KBZPay ဖြင့် ပေးချေရန်': 'Pay with MMQR / KBZPay',
+  'ငွေရရှိပြီး': 'Payment received',
+  'ပြင်ဆင်မည်': 'Edit',
+  'သတ်မှတ်မည်': 'Set up',
+  'ဖျက်မည်': 'Clear',
+  'MMQR / KBZPay QR သတ်မှတ်ပြီး ပြမည်': 'Set up & show MMQR / KBZPay QR',
+  'ဖောက်သည် ငွေလွှဲပြီးကြောင်း SMS / Notification တွင် စစ်ဆေးပြီးမှ "ငွေရရှိပြီး" ကို နှိပ်ပါ။':
+      'Verify the transfer in your SMS / app notification before tapping "Payment received".',
+
+  // Phone validation
+  'ဖုန်းနံပါတ်တွင် ဂဏန်း၊ +၊ - နှင့် space သာ ထည့်သွင်းပါ။':
+      'Phone number may only contain digits, +, -, and spaces.',
+  'ဖုန်းနံပါတ် ပုံစံ မမှန်ကန်ပါ (ဥပမာ - 09123456789 သို့မဟုတ် +959123456789)။':
+      'Invalid phone number format (e.g. 09123456789 or +959123456789).',
 };
 

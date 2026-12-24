@@ -35,6 +35,17 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
   }
 
   @override
+  Future<void> deleteSupplier({
+    required UserSession session,
+    required String supplierId,
+  }) async {
+    return _local.deleteLocalSupplier(
+      session: session,
+      supplierId: supplierId,
+    );
+  }
+
+  @override
   Future<List<PurchaseOrder>> fetchPurchaseOrders({String? supplierId}) async {
     return _local.getPurchaseOrders(supplierId: supplierId);
   }

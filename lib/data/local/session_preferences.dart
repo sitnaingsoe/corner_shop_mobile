@@ -29,6 +29,7 @@ class SessionPreferences {
   );
   PrinterDevice? _memoryPrinter;
   final Map<String, ReceiptShopProfile> _memoryReceiptProfiles = {};
+  final Map<String, MmqrProfile> _memoryMmqrProfiles = {};
 
   Future<ConnectionConfig> load() async {
     if (!enabled) return _memoryConfig;
@@ -102,6 +103,42 @@ class SessionPreferences {
     await prefs.setString(
       'cs_receipt_footer_$tenantId',
       profile.footerText.trim(),
+    );
+  }
+
+  Future<MmqrProfile?> loadMmqrProfile(String tenantId) async {
+    if (!enabled) return _memoryMmqrProfiles[tenantId];
+    final prefs = await SharedPreferences.getInstance();
+    final payload = prefs.getString('cs_mmqr_payload_$tenantId');
+    final merchantName = prefs.getString('cs_mmqr_merchant_$tenantId');
+    if (payload == null || payload.trim().isEmpty) return null;
+    return MmqrProfile(
+      basePayload: payload.trim(),
+      merchantName: merchantName?.trim() ?? '',
+    );
+  }
+
+  Future<void> saveMmqrProfile(String tenantId, MmqrProfile profile) async {
+    final trimmed = profile.basePayload.trim();
+    if (trimmed.isEmpty) {
+      _memoryMmqrProfiles.remove(tenantId);
+    } else {
+      _memoryMmqrProfiles[tenantId] = MmqrProfile(
+        basePayload: trimmed,
+        merchantName: profile.merchantName.trim(),
+      );
+    }
+    if (!enabled) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (trimmed.isEmpty) {
+      await prefs.remove('cs_mmqr_payload_$tenantId');
+      await prefs.remove('cs_mmqr_merchant_$tenantId');
+      return;
+    }
+    await prefs.setString('cs_mmqr_payload_$tenantId', trimmed);
+    await prefs.setString(
+      'cs_mmqr_merchant_$tenantId',
+      profile.merchantName.trim(),
     );
   }
 

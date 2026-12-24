@@ -384,6 +384,12 @@ class CartNotifier extends Notifier<CartState> {
     state = state.copyWith(selectedCustomer: null, customerName: name);
   }
 
+  void clearCustomerIfDeleted(String customerId) {
+    if (state.selectedCustomer?.id == customerId) {
+      state = state.copyWith(selectedCustomer: null, customerName: '');
+    }
+  }
+
   Future<void> loadHeldBills() async {
     final catalog = ref.read(catalogNotifierProvider);
     final bills = await ref

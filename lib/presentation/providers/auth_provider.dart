@@ -19,6 +19,7 @@ import 'credit_provider.dart';
 import 'di_providers.dart';
 import 'inventory_provider.dart';
 import 'purchase_provider.dart';
+import 'mmqr_profile_provider.dart';
 import 'receipt_profile_provider.dart';
 import 'sales_provider.dart';
 import 'shift_provider.dart';
@@ -427,6 +428,7 @@ class AuthNotifier extends Notifier<AuthState> {
         .read(inventoryNotifierProvider.notifier)
         .refreshLowStockAlerts(session: session);
     await ref.read(receiptProfileProvider.notifier).load(session);
+    await ref.read(mmqrProfileProvider.notifier).load(session);
 
     state = state.copyWith(
       session: session,
@@ -645,6 +647,7 @@ class AuthNotifier extends Notifier<AuthState> {
         .read(inventoryNotifierProvider.notifier)
         .refreshLowStockAlerts(session: session);
     await ref.read(receiptProfileProvider.notifier).load(session);
+    await ref.read(mmqrProfileProvider.notifier).load(session);
 
     state = state.copyWith(
       session: session,
@@ -862,6 +865,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.read(creditNotifierProvider.notifier).reset();
     ref.read(purchaseNotifierProvider.notifier).reset();
     ref.read(receiptProfileProvider.notifier).reset();
+    ref.read(mmqrProfileProvider.notifier).reset();
     ref.read(activeTenantIdProvider.notifier).setTenant(null);
     ref.read(activeShopNameProvider.notifier).setShopName(null);
     state = AuthState(
@@ -895,6 +899,7 @@ class AuthNotifier extends Notifier<AuthState> {
     ref.read(creditNotifierProvider.notifier).reset();
     ref.read(purchaseNotifierProvider.notifier).reset();
     ref.read(receiptProfileProvider.notifier).reset();
+    ref.read(mmqrProfileProvider.notifier).reset();
     ref.read(activeTenantIdProvider.notifier).setTenant(null);
     ref.read(activeShopNameProvider.notifier).setShopName(null);
     state = AuthState(

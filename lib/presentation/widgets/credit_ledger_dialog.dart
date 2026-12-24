@@ -5,6 +5,8 @@ import '../l10n/ui.dart';
 import '../../domain/entities/credit_entities.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/shop_entities.dart';
+import '../../domain/utils/phone_validator.dart';
+import '../providers/auth_provider.dart';
 import '../providers/credit_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
@@ -45,10 +47,67 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
     );
   }
 
+  Future<void> _confirmDeleteCustomer(
+    Customer customer,
+    _CreditStrings s,
+  ) async {
+    final hasDebt = customer.creditBalance > 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('confirm_delete_customer_dialog'),
+        title: Text(s.deleteCustomerTitle),
+        content: Text(
+          hasDebt
+              ? s.cannotDeleteIndebted(
+                  customer.name,
+                  formatMmk(customer.creditBalance),
+                )
+              : s.deleteCustomerBody(customer.name),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('မလုပ်တော့ပါ'),
+          ),
+          if (!hasDebt)
+            FilledButton(
+              key: const Key('confirm_delete_customer_button'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(backgroundColor: PosColors.danger),
+              child: Text(s.deleteAction),
+            ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final ok = await ref
+        .read(creditNotifierProvider.notifier)
+        .deleteCustomer(customer.id);
+    if (!mounted) return;
+    final err = ref.read(creditNotifierProvider).errorMessage;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          ok
+              ? s.deletedCustomer(customer.name)
+              : (err ?? s.deleteFailed),
+        ),
+        backgroundColor: ok ? PosColors.primary : PosColors.danger,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(creditNotifierProvider);
     final notifier = ref.read(creditNotifierProvider.notifier);
+    final canDeleteCustomer = ref.watch(
+      authNotifierProvider.select(
+        (a) => a.session?.role.canDeleteCustomer ?? false,
+      ),
+    );
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
     final s = _CreditStrings(english);
 
@@ -220,6 +279,9 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                               return _CustomerCreditCard(
                                 customer: c,
                                 strings: s,
+                                canDelete:
+                                    canDeleteCustomer && c.id != 'cust-walkin',
+                                onDelete: () => _confirmDeleteCustomer(c, s),
                                 onRepay: () => _openRepayment(c),
                                 onLedger: () {
                                   notifier.filterByCustomer(c.id);
@@ -332,6 +394,18 @@ class _CreditStrings {
   String get paidZero => en ? 'Paid (0 MMK)' : 'ကြွေးရှင်းပြီး (0 ကျပ်)';
   String get ledgerAction => en ? 'Ledger' : 'မှတ်တမ်း';
   String get repayAction => en ? 'Repay' : 'အကြွေးဆပ်မည်';
+  String get deleteAction => en ? 'Delete' : 'ဖျက်မည်';
+  String get deleteCustomerTitle => en ? 'Delete customer?' : 'ဖောက်သည် ဖျက်မလား?';
+  String deleteCustomerBody(String name) => en
+      ? 'Delete "$name"? Past receipts and credit history will be kept.'
+      : '"$name" ကို စာရင်းမှ ဖျက်မည်လား? ယခင်ပြေစာနှင့် အကြွေးမှတ်တမ်းများ မပျက်ပါ။';
+  String cannotDeleteIndebted(String name, String debt) => en
+      ? '"$name" still owes $debt. Clear the outstanding balance before deleting.'
+      : '"$name" တွင် အကြွေးကျန် $debt ရှိနေသဖြင့် ဖျက်၍ မရပါ။ အကြွေးအရင် ရှင်းလင်းပေးပါ။';
+  String deletedCustomer(String name) =>
+      en ? 'Deleted "$name".' : '"$name" ကို ဖျက်ပြီးပါပြီ။';
+  String get deleteFailed =>
+      en ? 'Could not delete customer.' : 'ဖောက်သည် ဖျက်၍ မရပါ။';
 
   String selectedCustomer(String name) =>
       en ? 'Customer: $name' : 'ဖောက်သည်: $name';
@@ -436,12 +510,16 @@ class _CustomerCreditCard extends StatelessWidget {
     required this.strings,
     required this.onRepay,
     required this.onLedger,
+    this.canDelete = false,
+    this.onDelete,
   });
 
   final Customer customer;
   final _CreditStrings strings;
   final VoidCallback onRepay;
   final VoidCallback onLedger;
+  final bool canDelete;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
@@ -610,6 +688,20 @@ class _CustomerCreditCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
+              if (canDelete && onDelete != null) ...[
+                IconButton(
+                  key: Key('delete_customer_${c.id}'),
+                  tooltip: s.deleteAction,
+                  visualDensity: VisualDensity.compact,
+                  onPressed: onDelete,
+                  icon: const Icon(
+                    Icons.delete_outline,
+                    size: 19,
+                    color: PosColors.danger,
+                  ),
+                ),
+                const Spacer(),
+              ],
               TextButton(
                 key: Key('ledger_customer_${c.id}'),
                 onPressed: onLedger,
@@ -1033,6 +1125,7 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
   final _phoneController = TextEditingController();
   final _limitController = TextEditingController(text: '100000');
   String? _error;
+  String? _phoneError;
 
   @override
   void dispose() {
@@ -1044,21 +1137,39 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
 
   Future<void> _submit() async {
     final name = _nameController.text.trim();
+    final phone = _phoneController.text.trim();
     final limit = int.tryParse(_limitController.text.trim()) ?? 0;
     if (name.isEmpty) {
-      setState(() => _error = 'ဖောက်သည်အမည် ထည့်သွင်းပါ။');
+      setState(() {
+        _error = 'ဖောက်သည်အမည် ထည့်သွင်းပါ။';
+        _phoneError = null;
+      });
+      return;
+    }
+    final phoneValidation = PhoneValidator.validateOptional(phone);
+    if (phoneValidation != null) {
+      setState(() {
+        _error = null;
+        _phoneError = phoneValidation;
+      });
       return;
     }
     if (limit < 0) {
-      setState(() => _error = 'အကြွေးကန့်သတ်ချက် 0 ထက် မနည်းရပါ။');
+      setState(() {
+        _error = 'အကြွေးကန့်သတ်ချက် 0 ထက် မနည်းရပါ။';
+        _phoneError = null;
+      });
       return;
     }
-    setState(() => _error = null);
+    setState(() {
+      _error = null;
+      _phoneError = null;
+    });
     final created = await ref
         .read(creditNotifierProvider.notifier)
         .createCustomer(
           name: name,
-          phone: _phoneController.text.trim(),
+          phone: phone,
           creditLimit: limit,
         );
     if (!mounted) return;
@@ -1124,8 +1235,15 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
                 key: const Key('customer_phone_field'),
                 controller: _phoneController,
                 keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
+                onChanged: (_) {
+                  if (_phoneError != null) {
+                    setState(() => _phoneError = null);
+                  }
+                },
+                decoration: InputDecoration(
                   labelText: 'ဖုန်းနံပါတ် (ထည့်လိုပါက)',
+                  hintText: '09123456789',
+                  errorText: _phoneError,
                 ),
               ),
               const SizedBox(height: 10),

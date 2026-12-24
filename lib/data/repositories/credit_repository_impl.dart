@@ -55,4 +55,15 @@ class CreditRepositoryImpl implements CreditRepository {
       note: note,
     );
   }
+
+  @override
+  Future<void> deleteCustomer({
+    required UserSession session,
+    required String customerId,
+  }) async {
+    return _local.deleteLocalCustomer(
+      session: session,
+      customerId: customerId,
+    );
+  }
 }

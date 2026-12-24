@@ -4,8 +4,10 @@ import '../l10n/ui.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/printer_entities.dart';
 import '../providers/auth_provider.dart';
+import '../providers/mmqr_profile_provider.dart';
 import '../providers/printer_provider.dart';
 import '../theme/pos_theme.dart';
+import 'mmqr_payment_dialogs.dart';
 
 class PrinterSettingsDialog extends ConsumerStatefulWidget {
   const PrinterSettingsDialog({super.key});
@@ -256,6 +258,48 @@ class _PrinterSettingsDialogState extends ConsumerState<PrinterSettingsDialog> {
                   ),
                 ),
               ],
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 14),
+                child: Divider(height: 1, color: PosColors.border),
+              ),
+              Row(
+                children: [
+                  const Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'MMQR / KBZPay QR',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w600,
+                            color: PosColors.textPrimary,
+                          ),
+                        ),
+                        SizedBox(height: 2),
+                        Text(
+                          'ငွေရှင်းချိန် အင်တာနက်မလိုဘဲ Dynamic QR ထုတ်ရန်',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: PosColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    key: const Key('open_mmqr_settings_button'),
+                    onPressed: () => showMmqrSettingsDialog(context),
+                    icon: const Icon(Icons.qr_code_2_rounded, size: 17),
+                    label: Text(
+                      ref.watch(mmqrProfileProvider).isConfigured
+                          ? 'ပြင်ဆင်မည်'
+                          : 'သတ်မှတ်မည်',
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: () async {

@@ -32,6 +32,10 @@ enum UserRole {
 
   bool get canRecordSupplierPayment => isManagerOrOwner;
 
+  bool get canDeleteCustomer => this == owner;
+
+  bool get canDeleteSupplier => this == owner;
+
   static UserRole fromApi(String raw) {
     return UserRole.values.firstWhere(
       (r) => r.apiValue == raw.toUpperCase(),
@@ -172,6 +176,7 @@ enum AuditActionType {
   productRestored('PRODUCT_RESTORED', 'ပစ္စည်း ပြန်ဖွင့်ခြင်း'),
   productDeleted('PRODUCT_DELETED', 'ပစ္စည်း အပြီးဖျက်ခြင်း'),
   creditRepayment('CREDIT_REPAYMENT', 'အကြွေးပြန်ဆပ်မှတ်တမ်း'),
+  customerDeleted('CUSTOMER_DELETED', 'ဖောက်သည် အပြီးဖျက်ခြင်း'),
   costProfitUnlocked(
     'COST_PROFIT_UNLOCKED',
     'Manager PIN ဖြင့် အရင်း/အမြတ် ကြည့်ရှုခြင်း',
@@ -182,6 +187,7 @@ enum AuditActionType {
     'PO ကုန်အဝင်လက်ခံ & COGS တွက်ခြင်း',
   ),
   supplierPayment('SUPPLIER_PAYMENT', 'Supplier ပေးရန်ကျန် (AP) ပေးချေခြင်း'),
+  supplierDeleted('SUPPLIER_DELETED', 'Supplier အပြီးဖျက်ခြင်း'),
   barcodeLabelsPrinted(
     'BARCODE_LABELS_PRINTED',
     'Barcode စတစ်ကာ Print ထုတ်ခြင်း',

@@ -6,6 +6,7 @@ import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../../domain/repositories/credit_repository.dart';
 import 'auth_provider.dart';
+import 'cart_provider.dart';
 import 'catalog_provider.dart';
 import 'di_providers.dart';
 import 'inventory_provider.dart';
@@ -179,6 +180,44 @@ class CreditNotifier extends Notifier<CreditState> {
         errorMessage: 'အကြွေးပြန်ဆပ်မှု မှတ်တမ်းတင်၍ မရပါ။',
       );
       return null;
+    }
+  }
+
+  Future<bool> deleteCustomer(String customerId) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) return false;
+    if (!session.role.canDeleteCustomer) {
+      state = state.copyWith(
+        errorMessage:
+            'ဖောက်သည် ဖျက်ပိုင်ခွင့် ဆိုင်ပိုင်ရှင် (Owner) တွင်သာ ရှိပါသည်။',
+      );
+      return false;
+    }
+
+    state = state.copyWith(isSubmitting: true, errorMessage: null);
+    try {
+      await _repo.deleteCustomer(session: session, customerId: customerId);
+      ref.read(cartNotifierProvider.notifier).clearCustomerIfDeleted(customerId);
+      final nextSelectedId =
+          state.selectedCustomerId == customerId ? null : state.selectedCustomerId;
+      state = state.copyWith(selectedCustomerId: nextSelectedId);
+      await Future.wait([
+        refreshCreditState(session: session, customerId: nextSelectedId),
+        ref
+            .read(catalogNotifierProvider.notifier)
+            .refreshCatalog(session: session),
+      ]);
+      state = state.copyWith(isSubmitting: false);
+      return true;
+    } on PosException catch (e) {
+      state = state.copyWith(isSubmitting: false, errorMessage: e.message);
+      return false;
+    } catch (_) {
+      state = state.copyWith(
+        isSubmitting: false,
+        errorMessage: 'ဖောက်သည် ဖျက်၍ မရပါ။',
+      );
+      return false;
     }
   }
 

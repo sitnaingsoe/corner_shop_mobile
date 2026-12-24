@@ -115,6 +115,25 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
     }
   }
 
+  Future<String?> deleteSupplier(String supplierId) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) {
+      return 'အကောင့်ဝင်ထားခြင်း မရှိပါ။';
+    }
+    if (!session.role.canDeleteSupplier) {
+      return 'Supplier ဖျက်ပိုင်ခွင့် ဆိုင်ပိုင်ရှင် (Owner) တွင်သာ ရှိပါသည်။';
+    }
+    try {
+      await _repo.deleteSupplier(session: session, supplierId: supplierId);
+      await refreshPurchases(session: session);
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'Supplier ဖျက်၍ မရပါ။';
+    }
+  }
+
   Future<({PurchaseOrder? order, String? error})> createPurchaseOrder({
     required String supplierId,
     required List<CreatePurchaseOrderItemInput> items,

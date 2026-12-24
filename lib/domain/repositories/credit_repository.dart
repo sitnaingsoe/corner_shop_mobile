@@ -25,4 +25,9 @@ abstract class CreditRepository {
     String? referenceNo,
     String? note,
   });
+
+  Future<void> deleteCustomer({
+    required UserSession session,
+    required String customerId,
+  });
 }

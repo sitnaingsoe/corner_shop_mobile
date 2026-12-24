@@ -14,6 +14,11 @@ abstract class PurchaseRepository {
     String? note,
   });
 
+  Future<void> deleteSupplier({
+    required UserSession session,
+    required String supplierId,
+  });
+
   Future<List<PurchaseOrder>> fetchPurchaseOrders({String? supplierId});
 
   Future<PurchaseOrder> createPurchaseOrder({

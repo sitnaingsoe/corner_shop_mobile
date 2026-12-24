@@ -6,6 +6,7 @@ import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/product_entities.dart';
 import '../../domain/entities/purchase_entities.dart';
 import '../../domain/usecases/calculate_weighted_average_cost_usecase.dart';
+import '../../domain/utils/phone_validator.dart';
 import '../providers/auth_provider.dart';
 import '../providers/catalog_provider.dart';
 import '../providers/inventory_provider.dart';
@@ -1381,12 +1382,52 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
     );
   }
 
+  Future<void> _confirmDeleteSupplier(Supplier supplier) async {
+    final hasPayable = supplier.payableBalance > 0;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('confirm_delete_supplier_dialog'),
+        title: const Text('Supplier ဖျက်မလား?'),
+        content: Text(
+          hasPayable
+              ? '"${supplier.name}" တွင် ပေးရန်ကျန်ငွေ (${formatMmk(supplier.payableBalance)}) ရှိနေသဖြင့် ဖျက်၍ မရပါ။ ငွေအရင် ရှင်းလင်းပေးပါ။'
+              : '"${supplier.name}" ကို စာရင်းမှ ဖျက်မည်လား? ယခင် အဝယ်အော်ဒါ (PO) နှင့် AP မှတ်တမ်းများ မပျက်ပါ။',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('မလုပ်တော့ပါ'),
+          ),
+          if (!hasPayable)
+            FilledButton(
+              key: const Key('confirm_delete_supplier_button'),
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: FilledButton.styleFrom(backgroundColor: PosColors.danger),
+              child: const Text('ဖျက်မည်'),
+            ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    final err = await ref
+        .read(purchaseNotifierProvider.notifier)
+        .deleteSupplier(supplier.id);
+    if (!mounted) return;
+    _showToast(
+      err ?? '"${supplier.name}" ကို ဖျက်ပြီးပါပြီ',
+      isError: err != null,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(purchaseNotifierProvider);
     final role = ref.watch(authNotifierProvider.select((s) => s.session?.role));
     final canManage = role?.canManageSuppliersAndPurchases ?? false;
     final canPay = role?.canRecordSupplierPayment ?? false;
+    final canDelete = role?.canDeleteSupplier ?? false;
 
     final filteredSuppliers = state.suppliers.where((s) {
       if (_payableOnly && s.payableBalance <= 0) return false;
@@ -1574,8 +1615,10 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                               supplier: s,
                               canManage: canManage,
                               canPay: canPay,
+                              canDelete: canDelete,
                               onEdit: () => _openSupplierForm(s),
                               onPay: () => _openPaySupplier(s),
+                              onDelete: () => _confirmDeleteSupplier(s),
                             );
                           },
                         )
@@ -1612,6 +1655,8 @@ class _SupplierCard extends StatelessWidget {
     required this.canPay,
     required this.onEdit,
     required this.onPay,
+    this.canDelete = false,
+    this.onDelete,
   });
 
   final Supplier supplier;
@@ -1619,13 +1664,15 @@ class _SupplierCard extends StatelessWidget {
   final bool canPay;
   final VoidCallback onEdit;
   final VoidCallback onPay;
+  final bool canDelete;
+  final VoidCallback? onDelete;
 
   @override
   Widget build(BuildContext context) {
     final s = supplier;
     final hasPayable = s.hasPayable;
     final balanceColor = hasPayable ? PosColors.danger : PosColors.success;
-    final hasActions = canManage || (canPay && hasPayable);
+    final hasActions = canManage || canDelete || (canPay && hasPayable);
 
     return Container(
       key: Key('supplier_card_${s.id}'),
@@ -1703,6 +1750,18 @@ class _SupplierCard extends StatelessWidget {
               runSpacing: 6,
               alignment: WrapAlignment.end,
               children: [
+                if (canDelete && onDelete != null)
+                  IconButton(
+                    key: Key('delete_supplier_${s.id}'),
+                    tooltip: 'ဖျက်မည်',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: onDelete,
+                    icon: const Icon(
+                      Icons.delete_outline,
+                      size: 19,
+                      color: PosColors.danger,
+                    ),
+                  ),
                 if (canManage)
                   OutlinedButton.icon(
                     onPressed: onEdit,
@@ -2988,6 +3047,14 @@ class _SupplierFormDialogState extends ConsumerState<SupplierFormDialog> {
   }
 
   Future<void> _submit() async {
+    final phoneError = PhoneValidator.validateOptional(_phoneController.text);
+    if (phoneError != null) {
+      setState(() {
+        _saving = false;
+        _error = phoneError;
+      });
+      return;
+    }
     setState(() {
       _saving = true;
       _error = null;

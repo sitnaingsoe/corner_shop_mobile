@@ -151,6 +151,24 @@ class ReceiptShopProfile {
   }
 }
 
+/// Static MMQR / KBZPay EMVCo QR payload saved on this device per shop so
+/// checkout can generate offline dynamic amount-embedded QR codes.
+class MmqrProfile {
+  const MmqrProfile({this.basePayload = '', this.merchantName = ''});
+
+  final String basePayload;
+  final String merchantName;
+
+  bool get isConfigured => basePayload.trim().isNotEmpty;
+
+  MmqrProfile copyWith({String? basePayload, String? merchantName}) {
+    return MmqrProfile(
+      basePayload: basePayload ?? this.basePayload,
+      merchantName: merchantName ?? this.merchantName,
+    );
+  }
+}
+
 class Category {
   const Category({required this.id, required this.name});
 
