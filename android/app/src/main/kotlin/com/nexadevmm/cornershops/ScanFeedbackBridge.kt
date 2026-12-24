@@ -1,4 +1,4 @@
-package com.example.corner_shop_mobile
+package com.nexadevmm.cornershops
 
 import android.content.Context
 import android.media.AudioManager

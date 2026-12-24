@@ -6,6 +6,7 @@ import '../widgets/language_toggle.dart';
 import '../../data/local/app_database.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/product_entities.dart';
+import '../providers/app_update_provider.dart';
 import '../providers/auth_provider.dart';
 import '../providers/cart_provider.dart';
 import '../providers/catalog_provider.dart';
@@ -18,6 +19,7 @@ import '../providers/sales_provider.dart';
 import '../providers/shift_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
+import '../widgets/app_update_dialog.dart';
 import '../widgets/backup_restore_dialog.dart';
 import '../widgets/barcode_label_print_dialog.dart';
 import '../widgets/camera_scanner_sheet.dart';
@@ -81,6 +83,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     WidgetsBinding.instance.addObserver(this);
     Future.microtask(() {
       ref.read(printerNotifierProvider.notifier).loadConnected();
+      ref.read(appUpdateNotifierProvider.notifier).checkForUpdate();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
@@ -195,6 +198,24 @@ class _PosScreenState extends ConsumerState<PosScreen>
       context: context,
       builder: (_) => const PrinterSettingsDialog(),
     );
+  }
+
+  Future<void> _checkForUpdateManually() async {
+    final msg = await ref
+        .read(appUpdateNotifierProvider.notifier)
+        .checkForUpdate(manual: true);
+    if (!mounted) return;
+    final updateState = ref.read(appUpdateNotifierProvider);
+    if (updateState.hasUpdate) {
+      await showAppUpdateDialog(
+        context,
+        currentVersion: updateState.currentVersion,
+        updateInfo: updateState.availableUpdate!,
+        isForceUpdate: updateState.isForceUpdate,
+      );
+    } else if (msg != null) {
+      _showToast(msg);
+    }
   }
 
   Future<void> _openShopReceiptProfile() async {
@@ -1056,6 +1077,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       _openShopReceiptProfile();
                     } else if (value == 'printer_tax') {
                       _openPrinterSettings();
+                    } else if (value == 'check_update') {
+                      _checkForUpdateManually();
                     } else if (value == 'logout') {
                       authNotifier.logout();
                     }
@@ -1226,6 +1249,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       ),
                     ),
                     const PopupMenuItem(
+                      value: 'check_update',
+                      child: ListTile(
+                        dense: true,
+                        contentPadding: EdgeInsets.zero,
+                        leading: Icon(Icons.system_update_outlined),
+                        title: Text('Update စစ်ဆေးမည်'),
+                      ),
+                    ),
+                    const PopupMenuItem(
                       value: 'logout',
                       child: ListTile(
                         dense: true,
@@ -1253,6 +1285,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     padding: const EdgeInsets.all(12),
                     child: Text(licenseNotice),
                   ),
+                const AppUpdateBanner(),
                 Expanded(
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.stretch,

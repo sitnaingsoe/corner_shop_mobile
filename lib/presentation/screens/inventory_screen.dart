@@ -2811,7 +2811,7 @@ class _PackagingUnitsEditor extends StatelessWidget {
                 key: addButtonKey,
                 onPressed: onAdd,
                 icon: const Icon(Icons.add, size: 16),
-                label: Text(english ? 'Add Carton' : '+ ဖာ/ကတ် ထည့်'),
+                label: Text(english ? 'Add Carton' : 'ဖာ/ကတ် ထည့်'),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   foregroundColor: PosColors.primaryDark,
@@ -2840,62 +2840,72 @@ class _PackagingUnitsEditor extends StatelessWidget {
               final unitLabel = r.unitName.text.trim().isEmpty
                   ? (english ? 'Carton' : 'ဖာ')
                   : r.unitName.text.trim();
-              return Padding(
-                padding: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 8),
-                child: Row(
+              return Container(
+                margin: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 10),
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: PosColors.border),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: r.unitName,
-                        onChanged: (_) => onChanged(),
-                        decoration: InputDecoration(
-                          labelText: english ? 'Bulk unit' : 'အဝယ်ယူနစ် (ဖာ/ကတ်)',
-                          isDense: true,
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextField(
+                            controller: r.unitName,
+                            onChanged: (_) => onChanged(),
+                            decoration: InputDecoration(
+                              labelText: english
+                                  ? 'Unit name (e.g. Carton, Pack)'
+                                  : 'ယူနစ်အမည် (ဥပမာ - ဖာ၊ ကတ်)',
+                              isDense: true,
+                            ),
+                          ),
                         ),
+                        const SizedBox(width: 6),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          tooltip: english ? 'Remove' : 'ဖယ်ရှားမည်',
+                          onPressed: () => onRemove(i),
+                          icon: const Icon(
+                            Icons.delete_outline,
+                            size: 20,
+                            color: PosColors.danger,
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: r.conversion,
+                      onChanged: (_) => onChanged(),
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      decoration: InputDecoration(
+                        labelText: english
+                            ? '$baseUnitName inside 1 $unitLabel'
+                            : '၁ $unitLabel တွင် ပါဝင်သော $baseUnitName',
+                        suffixText: baseUnitName,
+                        isDense: true,
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: r.conversion,
-                        onChanged: (_) => onChanged(),
-                        keyboardType: const TextInputType.numberWithOptions(
-                          decimal: true,
-                        ),
-                        decoration: InputDecoration(
-                          labelText: english
-                              ? '1 $unitLabel = ? $baseUnitName'
-                              : '၁ $unitLabel = ဘယ်နှစ်$baseUnitName',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      flex: 3,
-                      child: TextField(
-                        controller: r.price,
-                        onChanged: (_) => onChanged(),
-                        keyboardType: TextInputType.number,
-                        decoration: InputDecoration(
-                          labelText: english
-                              ? '1 $unitLabel price'
-                              : '၁ $unitLabel ရောင်းဈေး',
-                          hintText: english ? 'Auto' : 'အလိုအလျောက်',
-                          isDense: true,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      visualDensity: VisualDensity.compact,
-                      tooltip: english ? 'Remove' : 'ဖယ်ရှားမည်',
-                      onPressed: () => onRemove(i),
-                      icon: const Icon(
-                        Icons.delete_outline,
-                        size: 19,
-                        color: PosColors.danger,
+                    const SizedBox(height: 10),
+                    TextField(
+                      controller: r.price,
+                      onChanged: (_) => onChanged(),
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: english
+                            ? 'Selling price for 1 $unitLabel (MMK)'
+                            : '၁ $unitLabel ရောင်းဈေး (ကျပ်)',
+                        hintText: english
+                            ? 'Auto-calculated if blank'
+                            : 'မထည့်ပါက အလိုအလျောက် တွက်မည်',
+                        isDense: true,
                       ),
                     ),
                   ],
@@ -3195,7 +3205,12 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                 TextFormField(
                   key: const Key('create_product_name_field'),
                   controller: _nameController,
-                  decoration: const InputDecoration(labelText: 'ပစ္စည်းအမည် *'),
+                  decoration: InputDecoration(
+                    labelText: english ? 'Product name *' : 'ပစ္စည်းအမည် *',
+                    hintText: english
+                        ? 'e.g. Coca-Cola 330ml'
+                        : 'ဥပမာ - ကိုကာကိုလာ 330ml',
+                  ),
                   validator: (v) =>
                       v == null || v.trim().isEmpty ? 'အမည်ထည့်ပါ' : null,
                 ),
@@ -3328,7 +3343,12 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                     controller: _stockController,
                     keyboardType: TextInputType.number,
                     decoration: InputDecoration(
-                      labelText: english ? 'Initial Stock' : 'ကနဦး Stock',
+                      labelText: english
+                          ? 'Opening stock ($_unitName)'
+                          : 'စတင်လက်ကျန် အရေအတွက် ($_unitName)',
+                      hintText: english
+                          ? 'Enter starting quantity'
+                          : 'လက်ရှိဆိုင်ထဲရှိ အရေအတွက်',
                     ),
                   ),
                 ],
@@ -3352,35 +3372,32 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                 ),
                 if (!_hasVariants) ...[
                   const SizedBox(height: 6),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: TextFormField(
-                          key: const Key('create_product_retail_field'),
-                          controller: _retailController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'လက်လီဈေး (ကျပ်) *',
-                          ),
-                          validator: (v) {
-                            final val = int.tryParse(v?.trim() ?? '');
-                            if (val == null || val < 0) return 'ဈေးမှန်ထည့်ပါ';
-                            return null;
-                          },
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: TextFormField(
-                          key: const Key('create_product_wholesale_field'),
-                          controller: _wholesaleController,
-                          keyboardType: TextInputType.number,
-                          decoration: const InputDecoration(
-                            labelText: 'လက်ကားဈေး',
-                          ),
-                        ),
-                      ),
-                    ],
+                  TextFormField(
+                    key: const Key('create_product_retail_field'),
+                    controller: _retailController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: english
+                          ? 'Retail price / $_unitName (MMK) *'
+                          : '၁ $_unitName လက်လီရောင်းဈေး (ကျပ်) *',
+                    ),
+                    validator: (v) {
+                      final val = int.tryParse(v?.trim() ?? '');
+                      if (val == null || val < 0) return 'ဈေးမှန်ထည့်ပါ';
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 10),
+                  TextFormField(
+                    key: const Key('create_product_wholesale_field'),
+                    controller: _wholesaleController,
+                    keyboardType: TextInputType.number,
+                    decoration: InputDecoration(
+                      labelText: english
+                          ? 'Wholesale price / $_unitName (MMK)'
+                          : '၁ $_unitName လက်ကားဈေး (ကျပ်)',
+                      hintText: english ? 'Optional' : 'မထည့်လည်းရ',
+                    ),
                   ),
                   if (widget.canEditCost) ...[
                     const SizedBox(height: 10),
@@ -3388,8 +3405,13 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       key: const Key('create_product_cost_field'),
                       controller: _costController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'အရင်းဈေး (Cost Price - ကျပ်)',
+                      decoration: InputDecoration(
+                        labelText: english
+                            ? 'Cost price / $_unitName (MMK)'
+                            : '၁ $_unitName အရင်းဈေး (ကျပ်)',
+                        hintText: english
+                            ? 'Used to calculate profit & COGS'
+                            : 'အမြတ်နှင့် COGS တွက်ချက်ရန်',
                       ),
                     ),
                   ],
@@ -3401,7 +3423,8 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                           key: const Key('create_product_barcode_field'),
                           controller: _barcodeController,
                           decoration: InputDecoration(
-                            labelText: 'ဘားကုဒ်',
+                            labelText: english ? 'Barcode' : 'ဘားကုဒ်',
+                            hintText: english ? 'Optional' : 'မထည့်လည်းရ',
                             suffixIcon: IconButton(
                               tooltip: 'EAN-13 Barcode ထုတ်ရန်',
                               icon: const Icon(Icons.auto_awesome, size: 18),
@@ -3421,9 +3444,11 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                         child: TextFormField(
                           key: const Key('create_product_sku_field'),
                           controller: _skuController,
-                          decoration: const InputDecoration(
-                            labelText: 'SKU (မထည့်လည်းရ)',
-                            hintText: 'အလိုအလျောက်ထုတ်မည်',
+                          decoration: InputDecoration(
+                            labelText: english ? 'SKU code' : 'SKU ကုဒ်',
+                            hintText: english
+                                ? 'Auto if blank'
+                                : 'အလိုအလျောက်',
                           ),
                         ),
                       ),
@@ -3538,8 +3563,10 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                   key: Key('variant_retail_field_$i'),
                                   controller: r.retail,
                                   keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    labelText: 'လက်လီဈေး *',
+                                  decoration: InputDecoration(
+                                    labelText: english
+                                        ? 'Retail price (MMK) *'
+                                        : 'လက်လီရောင်းဈေး (ကျပ်) *',
                                     isDense: true,
                                   ),
                                 ),
@@ -3550,8 +3577,10 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                   key: Key('variant_wholesale_field_$i'),
                                   controller: r.wholesale,
                                   keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    labelText: 'လက်ကားဈေး',
+                                  decoration: InputDecoration(
+                                    labelText: english
+                                        ? 'Wholesale (MMK)'
+                                        : 'လက်ကားဈေး (ကျပ်)',
                                     isDense: true,
                                   ),
                                 ),
@@ -3562,8 +3591,10 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                   key: Key('variant_stock_field_$i'),
                                   controller: r.stock,
                                   keyboardType: TextInputType.number,
-                                  decoration: const InputDecoration(
-                                    labelText: 'Stock',
+                                  decoration: InputDecoration(
+                                    labelText: english
+                                        ? 'Opening stock ($_unitName)'
+                                        : 'စတင်လက်ကျန် ($_unitName)',
                                     isDense: true,
                                   ),
                                 ),
@@ -4534,7 +4565,9 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                                   Icons.keyboard_arrow_down_rounded,
                                 ),
                                 decoration: InputDecoration(
-                                  labelText: english ? 'Base unit' : 'ယူနစ်',
+                                  labelText: english
+                                      ? 'Base retail unit *'
+                                      : 'လက်လီရောင်းသည့် အခြေခံယူနစ် *',
                                   prefixIcon: const Icon(
                                     Icons.straighten_outlined,
                                     size: 20,
@@ -4574,9 +4607,10 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                           key: const Key('edit_product_barcode_field'),
                           controller: _barcodeController,
                           decoration: InputDecoration(
-                            labelText: english
-                                ? 'Barcodes (comma separated)'
-                                : 'ဘားကုဒ်များ (ကော်မာခံထည့်နိုင်)',
+                            labelText: english ? 'Barcodes' : 'ဘားကုဒ်များ',
+                            hintText: english
+                                ? 'Separate multiple with commas'
+                                : 'ကော်မာခံပြီး အများအပြားထည့်နိုင်',
                           ),
                         ),
                       ],
@@ -4621,8 +4655,8 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
                             labelText: english
-                                ? 'Retail price (MMK) *'
-                                : 'လက်လီဈေး (ကျပ်) *',
+                                ? 'Retail price / $_unitName (MMK) *'
+                                : '၁ $_unitName လက်လီရောင်းဈေး (ကျပ်) *',
                           ),
                         ),
                         const SizedBox(height: 12),
@@ -4632,8 +4666,8 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                           keyboardType: TextInputType.number,
                           decoration: InputDecoration(
                             labelText: english
-                                ? 'Wholesale price (MMK)'
-                                : 'လက်ကားဈေး (ကျပ်)',
+                                ? 'Wholesale price / $_unitName (MMK)'
+                                : '၁ $_unitName လက်ကားဈေး (ကျပ်)',
                           ),
                         ),
                         if (widget.canEditCost) ...[
@@ -4644,8 +4678,11 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                             keyboardType: TextInputType.number,
                             decoration: InputDecoration(
                               labelText: english
-                                  ? 'Cost price (MMK)'
-                                  : 'အရင်းဈေး (ကျပ်)',
+                                  ? 'Cost price / $_unitName (MMK)'
+                                  : '၁ $_unitName အရင်းဈေး (ကျပ်)',
+                              helperText: english
+                                  ? 'Used to calculate profit & COGS'
+                                  : 'အမြတ်နှင့် COGS တွက်ချက်ရာတွင် အသုံးပြုသည်',
                             ),
                           ),
                         ],
@@ -4658,8 +4695,11 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                           ),
                           decoration: InputDecoration(
                             labelText: english
-                                ? 'Low-stock alert threshold'
-                                : 'Stock နည်းသတိပေးအဆင့်',
+                                ? 'Low-stock alert threshold ($_unitName)'
+                                : 'Stock နည်းသတိပေးအဆင့် ($_unitName)',
+                            helperText: english
+                                ? 'Warn when stock drops below this number'
+                                : 'ဤအရေအတွက်အောက် ရောက်လျှင် သတိပေးပါမည်',
                           ),
                         ),
                         const SizedBox(height: 14),

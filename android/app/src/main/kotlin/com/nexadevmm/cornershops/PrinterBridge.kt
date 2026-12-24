@@ -1,4 +1,4 @@
-package com.example.corner_shop_mobile
+package com.nexadevmm.cornershops
 
 import android.Manifest
 import android.app.Activity
@@ -948,7 +948,7 @@ class PrinterBridge(
         private const val BLE_CHUNK_DELAY_MS = 12L
         private const val USB_CHUNK_SIZE = 4096
         private const val USB_WRITE_TIMEOUT_MS = 5000
-        private const val ACTION_USB_PERMISSION = "com.example.corner_shop_mobile.USB_PERMISSION"
+        private const val ACTION_USB_PERMISSION = "com.nexadevmm.cornershops.USB_PERMISSION"
 
         private val SPP_UUID: UUID =
             UUID.fromString("00001101-0000-1000-8000-00805F9B34FB")

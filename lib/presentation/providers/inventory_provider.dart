@@ -546,6 +546,7 @@ class InventoryNotifier extends Notifier<InventoryState> {
   Future<({Product? product, ProductUnit? unit, String? error})>
   upsertPackagingUnit({
     required Product product,
+    String? editingUnitId,
     required String unitName,
     required double conversionToBase,
     int? retailPrice,
@@ -574,11 +575,29 @@ class InventoryNotifier extends Notifier<InventoryState> {
       );
     }
 
+    if (editingUnitId != null) {
+      final clash = product.secondaryUnits.any(
+        (u) =>
+            u.id != editingUnitId &&
+            u.unitName.trim().toLowerCase() == trimmed.toLowerCase(),
+      );
+      if (clash) {
+        return (
+          product: null,
+          unit: null,
+          error: '"$trimmed" ယူနစ် ရှိပြီးသား ဖြစ်ပါသည်။',
+        );
+      }
+    }
+
     final base = product.defaultUnit;
     final nextExtras = <PackagingUnitInput>[];
     var replaced = false;
     for (final u in product.secondaryUnits) {
-      if (u.unitName.trim().toLowerCase() == trimmed.toLowerCase()) {
+      final isTarget = editingUnitId != null
+          ? u.id == editingUnitId
+          : u.unitName.trim().toLowerCase() == trimmed.toLowerCase();
+      if (isTarget) {
         nextExtras.add(
           PackagingUnitInput(
             id: u.id,
@@ -635,10 +654,70 @@ class InventoryNotifier extends Notifier<InventoryState> {
         .cast<Product?>()
         .firstWhere((p) => p?.id == product.id, orElse: () => null);
     final savedUnit = refreshed?.secondaryUnits.cast<ProductUnit?>().firstWhere(
-      (u) => u?.unitName.trim().toLowerCase() == trimmed.toLowerCase(),
+      (u) => editingUnitId != null
+          ? u?.id == editingUnitId ||
+                u?.unitName.trim().toLowerCase() == trimmed.toLowerCase()
+          : u?.unitName.trim().toLowerCase() == trimmed.toLowerCase(),
       orElse: () => null,
     );
     return (product: refreshed, unit: savedUnit, error: null);
+  }
+
+  Future<({Product? product, String? error})> deletePackagingUnit({
+    required Product product,
+    required String unitId,
+  }) async {
+    final target = product.units.cast<ProductUnit?>().firstWhere(
+      (u) => u?.id == unitId,
+      orElse: () => null,
+    );
+    if (target == null) {
+      return (product: null, error: 'ယူနစ်ကို ရှာမတွေ့ပါ။');
+    }
+    if (target.isBase) {
+      return (
+        product: null,
+        error: 'အခြေခံလက်လီယူနစ် (${target.unitName}) ကို ဖျက်၍မရပါ။',
+      );
+    }
+
+    final base = product.defaultUnit;
+    final nextExtras = product.secondaryUnits
+        .where((u) => u.id != unitId)
+        .map(
+          (u) => PackagingUnitInput(
+            id: u.id,
+            unitName: u.unitName,
+            conversionToBase: u.conversionToBase,
+            retailPrice: u.retailPrice,
+            wholesalePrice: u.wholesalePrice,
+          ),
+        )
+        .toList();
+
+    final err = await updateProduct(
+      UpdateProductInput(
+        productId: product.id,
+        name: product.name,
+        sku: product.sku,
+        baseUnitName: product.baseUnitName,
+        retailPrice: base.retailPrice,
+        wholesalePrice: base.wholesalePrice,
+        categoryId: product.categoryId,
+        barcodes: product.barcodes,
+        lowStockThreshold: product.lowStockThreshold,
+        extraUnits: nextExtras,
+      ),
+    );
+    if (err != null) {
+      return (product: null, error: err);
+    }
+    final refreshed = ref
+        .read(catalogNotifierProvider)
+        .products
+        .cast<Product?>()
+        .firstWhere((p) => p?.id == product.id, orElse: () => null);
+    return (product: refreshed, error: null);
   }
 
   Future<ProductLogBundle> fetchProductLog({

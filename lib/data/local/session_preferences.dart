@@ -21,7 +21,7 @@ class SessionPreferences {
   static const _keyPrinterType = 'cs_printer_type';
   static const _keyPrinterPaperWidth = 'cs_printer_paper_width_mm';
 
-  static const defaultBaseUrl = 'https://10.0.2.2:3000';
+  static const defaultBaseUrl = 'https://corner-shop-beta.vercel.app';
 
   ConnectionConfig _memoryConfig = const ConnectionConfig(
     useLiveServer: true,
