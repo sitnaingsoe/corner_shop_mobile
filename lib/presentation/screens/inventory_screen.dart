@@ -17,6 +17,7 @@ import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/barcode_label_print_dialog.dart';
 import '../widgets/date_filter_bar.dart';
+import '../widgets/pos_ui_kit.dart';
 import '../widgets/pin_dialogs.dart';
 import '../widgets/product_import_dialog.dart';
 import '../widgets/purchase_management_view.dart';
@@ -25,6 +26,61 @@ import '../widgets/product_photo.dart';
 enum InventorySection { stock, purchaseOrders, suppliers }
 
 enum PurchaseSection { purchaseOrders, suppliers }
+
+class _SectionPillTab extends StatelessWidget {
+  const _SectionPillTab({
+    super.key,
+    required this.icon,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(10),
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          decoration: BoxDecoration(
+            color: selected ? PosColors.primary : Colors.transparent,
+            borderRadius: BorderRadius.circular(10),
+            boxShadow: selected ? PosShadows.primaryGlow : null,
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                icon,
+                size: 16,
+                color: selected ? Colors.white : PosColors.textSecondary,
+              ),
+              const SizedBox(width: 6),
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                  color: selected ? Colors.white : PosColors.textSecondary,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class PurchaseView extends ConsumerStatefulWidget {
   const PurchaseView({
@@ -73,31 +129,41 @@ class _PurchaseViewState extends ConsumerState<PurchaseView> {
       children: [
         Container(
           color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          alignment: Alignment.centerLeft,
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ChoiceChip(
-                  key: const Key('inv_section_po'),
-                  label: Text(
-                    english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: PosColors.surfaceMuted,
+                borderRadius: BorderRadius.circular(13),
+                border: Border.all(color: PosColors.border),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  _SectionPillTab(
+                    key: const Key('inv_section_po'),
+                    icon: Icons.shopping_cart_checkout_rounded,
+                    label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+                    selected: _section == PurchaseSection.purchaseOrders,
+                    onTap: () => setState(
+                      () => _section = PurchaseSection.purchaseOrders,
+                    ),
                   ),
-                  selected: _section == PurchaseSection.purchaseOrders,
-                  onSelected: (_) => setState(
-                    () => _section = PurchaseSection.purchaseOrders,
+                  const SizedBox(width: 4),
+                  _SectionPillTab(
+                    key: const Key('inv_section_suppliers'),
+                    icon: Icons.storefront_outlined,
+                    label: english ? 'Suppliers' : 'Supplier',
+                    selected: _section == PurchaseSection.suppliers,
+                    onTap: () => setState(
+                      () => _section = PurchaseSection.suppliers,
+                    ),
                   ),
-                ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  key: const Key('inv_section_suppliers'),
-                  label: Text(english ? 'Suppliers' : 'Supplier'),
-                  selected: _section == PurchaseSection.suppliers,
-                  onSelected: (_) => setState(
-                    () => _section = PurchaseSection.suppliers,
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),
@@ -544,39 +610,50 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         children: [
           Container(
             color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            alignment: Alignment.centerLeft,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  ChoiceChip(
-                    key: const Key('inv_section_stock'),
-                    label: Text(english ? 'Stock' : 'Stock စာရင်း'),
-                    selected: _section == InventorySection.stock,
-                    onSelected: (_) =>
-                        setState(() => _section = InventorySection.stock),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    key: const Key('inv_section_po'),
-                    label: Text(
-                      english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: PosColors.surfaceMuted,
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: PosColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _SectionPillTab(
+                      key: const Key('inv_section_stock'),
+                      icon: Icons.inventory_2_outlined,
+                      label: english ? 'Stock' : 'Stock စာရင်း',
+                      selected: _section == InventorySection.stock,
+                      onTap: () =>
+                          setState(() => _section = InventorySection.stock),
                     ),
-                    selected: _section == InventorySection.purchaseOrders,
-                    onSelected: (_) => setState(
-                      () => _section = InventorySection.purchaseOrders,
+                    const SizedBox(width: 4),
+                    _SectionPillTab(
+                      key: const Key('inv_section_po'),
+                      icon: Icons.shopping_cart_checkout_rounded,
+                      label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+                      selected: _section == InventorySection.purchaseOrders,
+                      onTap: () => setState(
+                        () => _section = InventorySection.purchaseOrders,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    key: const Key('inv_section_suppliers'),
-                    label: Text(english ? 'Suppliers' : 'Supplier'),
-                    selected: _section == InventorySection.suppliers,
-                    onSelected: (_) => setState(
-                      () => _section = InventorySection.suppliers,
+                    const SizedBox(width: 4),
+                    _SectionPillTab(
+                      key: const Key('inv_section_suppliers'),
+                      icon: Icons.storefront_outlined,
+                      label: english ? 'Suppliers' : 'Supplier',
+                      selected: _section == InventorySection.suppliers,
+                      onTap: () => setState(
+                        () => _section = InventorySection.suppliers,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -621,39 +698,50 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         if (widget.showSections) ...[
           Container(
             color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            alignment: Alignment.centerLeft,
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
-              child: Row(
-                children: [
-                  ChoiceChip(
-                    key: const Key('inv_section_stock'),
-                    label: Text(english ? 'Stock' : 'Stock စာရင်း'),
-                    selected: _section == InventorySection.stock,
-                    onSelected: (_) =>
-                        setState(() => _section = InventorySection.stock),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    key: const Key('inv_section_po'),
-                    label: Text(
-                      english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+              child: Container(
+                padding: const EdgeInsets.all(4),
+                decoration: BoxDecoration(
+                  color: PosColors.surfaceMuted,
+                  borderRadius: BorderRadius.circular(13),
+                  border: Border.all(color: PosColors.border),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    _SectionPillTab(
+                      key: const Key('inv_section_stock'),
+                      icon: Icons.inventory_2_outlined,
+                      label: english ? 'Stock' : 'Stock စာရင်း',
+                      selected: _section == InventorySection.stock,
+                      onTap: () =>
+                          setState(() => _section = InventorySection.stock),
                     ),
-                    selected: _section == InventorySection.purchaseOrders,
-                    onSelected: (_) => setState(
-                      () => _section = InventorySection.purchaseOrders,
+                    const SizedBox(width: 4),
+                    _SectionPillTab(
+                      key: const Key('inv_section_po'),
+                      icon: Icons.shopping_cart_checkout_rounded,
+                      label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+                      selected: _section == InventorySection.purchaseOrders,
+                      onTap: () => setState(
+                        () => _section = InventorySection.purchaseOrders,
+                      ),
                     ),
-                  ),
-                  const SizedBox(width: 8),
-                  ChoiceChip(
-                    key: const Key('inv_section_suppliers'),
-                    label: Text(english ? 'Suppliers' : 'Supplier'),
-                    selected: _section == InventorySection.suppliers,
-                    onSelected: (_) => setState(
-                      () => _section = InventorySection.suppliers,
+                    const SizedBox(width: 4),
+                    _SectionPillTab(
+                      key: const Key('inv_section_suppliers'),
+                      icon: Icons.storefront_outlined,
+                      label: english ? 'Suppliers' : 'Supplier',
+                      selected: _section == InventorySection.suppliers,
+                      onTap: () => setState(
+                        () => _section = InventorySection.suppliers,
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
@@ -666,25 +754,50 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        english ? 'Stock List' : 'Stock စာရင်း',
-                        style: const TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                        ),
-                      ),
+                PosPageHeader(
+                  icon: Icons.inventory_2_outlined,
+                  title: english ? 'Products & Stock' : 'ကုန်ပစ္စည်းစာရင်း',
+                  subtitle: english
+                      ? '$activeCount active products · $lowCount low stock'
+                      : 'ပစ္စည်း $activeCount မျိုး · လက်ကျန်နည်း $lowCount မျိုး',
+                  trailing: _filter != _InventoryFilter.movements
+                      ? _StockViewModeToggle(
+                          mode: _viewMode,
+                          english: english,
+                          onChanged: (next) => setState(() => _viewMode = next),
+                        )
+                      : null,
+                ),
+                const SizedBox(height: 10),
+                PosKpiStrip(
+                  tiles: [
+                    PosKpiTile(
+                      icon: Icons.inventory_2_outlined,
+                      label: english ? 'Active' : 'ပစ္စည်းစုစုပေါင်း',
+                      value: '$activeCount',
+                      onTap: () =>
+                          setState(() => _filter = _InventoryFilter.all),
                     ),
-                    if (_filter != _InventoryFilter.movements) ...[
-                      _StockViewModeToggle(
-                        mode: _viewMode,
-                        english: english,
-                        onChanged: (next) => setState(() => _viewMode = next),
-                      ),
-                      const SizedBox(width: 8),
-                    ],
+                    PosKpiTile(
+                      icon: Icons.warning_amber_rounded,
+                      label: english ? 'Low Stock' : 'လက်ကျန်နည်း',
+                      value: '$lowCount',
+                      accentColor: lowCount > 0
+                          ? PosColors.warning
+                          : PosColors.success,
+                      onTap: () =>
+                          setState(() => _filter = _InventoryFilter.lowStock),
+                    ),
+                    PosKpiTile(
+                      icon: Icons.error_outline_rounded,
+                      label: english ? 'Out of Stock' : 'ကုန်နေသည်',
+                      value:
+                          '${allItems.where((i) => !i.isArchived && i.qtyOnHand <= 0).length}',
+                      accentColor:
+                          allItems.any((i) => !i.isArchived && i.qtyOnHand <= 0)
+                          ? PosColors.danger
+                          : PosColors.success,
+                    ),
                   ],
                 ),
                 if (canManage) ...[
@@ -1069,17 +1182,17 @@ class _AdjustPayload {
   final int? newCostPrice;
 }
 
-class _AdjustStockDialog extends StatefulWidget {
+class _AdjustStockDialog extends ConsumerStatefulWidget {
   const _AdjustStockDialog({required this.item, this.canEditCost = false});
 
   final InventoryItem item;
   final bool canEditCost;
 
   @override
-  State<_AdjustStockDialog> createState() => _AdjustStockDialogState();
+  ConsumerState<_AdjustStockDialog> createState() => _AdjustStockDialogState();
 }
 
-class _AdjustStockDialogState extends State<_AdjustStockDialog> {
+class _AdjustStockDialogState extends ConsumerState<_AdjustStockDialog> {
   StockAdjustmentType _type = StockAdjustmentType.purchaseReceive;
   final _qtyController = TextEditingController(text: '10');
   final _noteController = TextEditingController();
@@ -1087,11 +1200,18 @@ class _AdjustStockDialogState extends State<_AdjustStockDialog> {
   late final TextEditingController _costController;
   String? _error;
 
-  static const _deductionReasons = [
+  static const _deductionReasonsMy = [
     'ပျက်စီး/ကွဲအက်',
     'ပျောက်ဆုံး',
     'သက်တမ်းကုန် (Expired)',
     'ဆိုင်သုံး',
+  ];
+
+  static const _deductionReasonsEn = [
+    'Damaged / Broken',
+    'Lost / Missing',
+    'Expired',
+    'Shop use',
   ];
 
   @override
@@ -1122,7 +1242,7 @@ class _AdjustStockDialogState extends State<_AdjustStockDialog> {
     return parsed;
   }
 
-  void _submit() {
+  void _submit(bool english) {
     final signed = _computedSignedQty;
     final newThreshold = double.tryParse(_thresholdController.text.trim());
     final newCost = widget.canEditCost
@@ -1135,15 +1255,27 @@ class _AdjustStockDialogState extends State<_AdjustStockDialog> {
     final costChanged =
         newCost != null && newCost >= 0 && newCost != widget.item.costPrice;
     if (signed == 0 && !thresholdChanged && !costChanged) {
-      setState(() => _error = 'အရေအတွက် ထည့်သွင်းပါ။');
+      setState(
+        () => _error = english
+            ? 'Please enter a quantity or change alert/cost.'
+            : 'အရေအတွက် ထည့်သွင်းပါ။',
+      );
       return;
     }
     if (newThreshold != null && newThreshold < 0) {
-      setState(() => _error = 'သတိပေးအဆင့်သည် 0 ထက် မနည်းရပါ။');
+      setState(
+        () => _error = english
+            ? 'Alert threshold cannot be negative.'
+            : 'သတိပေးအဆင့်သည် 0 ထက် မနည်းရပါ။',
+      );
       return;
     }
     if (newCost != null && newCost < 0) {
-      setState(() => _error = 'အရင်းဈေးသည် 0 ထက် မနည်းရပါ။');
+      setState(
+        () => _error = english
+            ? 'Cost price cannot be negative.'
+            : 'အရင်းဈေးသည် 0 ထက် မနည်းရပါ။',
+      );
       return;
     }
     Navigator.of(context).pop(
@@ -1157,140 +1289,459 @@ class _AdjustStockDialogState extends State<_AdjustStockDialog> {
     );
   }
 
+  Widget _buildStatChip({
+    required String label,
+    required String value,
+    required Color valueColor,
+    required Color bgColor,
+  }) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      decoration: BoxDecoration(
+        color: bgColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: const TextStyle(
+              fontSize: 11,
+              fontWeight: FontWeight.w600,
+              color: PosColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 1),
+          Text(
+            value,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w800,
+              color: valueColor,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final english = ref.watch(appLanguageProvider) == AppLanguage.en;
     final signed = _computedSignedQty;
     final nextBalance = widget.item.qtyOnHand + signed;
+    final baseUnit = widget.item.baseUnitName;
+    final isDeduction = _type.isDeduction;
+    final accentColor = isDeduction ? PosColors.danger : PosColors.primary;
+    final reasons = english ? _deductionReasonsEn : _deductionReasonsMy;
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+      backgroundColor: PosColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 460),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                '${widget.item.name} Stock ပြင်ဆင်ရန်',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
+        constraints: const BoxConstraints(maxWidth: 500, maxHeight: 720),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
               ),
-              const SizedBox(height: 6),
-              Text(
-                'လက်ရှိ: ${formatQty(widget.item.qtyOnHand)} ${widget.item.baseUnitName}'
-                '${signed != 0 ? ' → အသစ်: ${formatQty(nextBalance)} ${widget.item.baseUnitName}' : ''}',
-                style: TextStyle(
-                  fontSize: 13,
-                  fontWeight: signed != 0 ? FontWeight.w700 : FontWeight.w400,
-                  color: _type.isDeduction
-                      ? PosColors.danger
-                      : PosColors.textSecondary,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 6,
-                runSpacing: 6,
-                children: StockAdjustmentType.values.map((t) {
-                  final selected = _type == t;
-                  return ChoiceChip(
-                    key: Key('adjust_type_${t.apiValue}'),
-                    label: Text(t.label),
-                    selected: selected,
-                    selectedColor: t.isDeduction
-                        ? PosColors.danger.withValues(alpha: 0.14)
-                        : PosColors.primaryLight,
-                    onSelected: (_) => setState(() {
-                      _type = t;
-                      _error = null;
-                    }),
-                  );
-                }).toList(),
-              ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('adjust_qty_field'),
-                controller: _qtyController,
-                onChanged: (_) => setState(() => _error = null),
-                keyboardType: const TextInputType.numberWithOptions(
-                  signed: true,
-                ),
-                decoration: InputDecoration(
-                  labelText: _type == StockAdjustmentType.adjustment
-                      ? 'အပြောင်းအလဲ အရေအတွက် (+/-)'
-                      : _type.isDeduction
-                      ? 'နှုတ်မည့် အရေအတွက် (${widget.item.baseUnitName})'
-                      : 'အရေအတွက် (${widget.item.baseUnitName})',
-                ),
-              ),
-              if (_type.isDeduction) ...[
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  children: _deductionReasons
-                      .map(
-                        (reason) => ActionChip(
-                          label: Text(reason),
-                          onPressed: () {
-                            _noteController.text = reason;
-                            setState(() {});
-                          },
+              child: Row(
+                children: [
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: isDeduction
+                          ? PosColors.danger.withValues(alpha: 0.12)
+                          : PosColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      isDeduction
+                          ? Icons.remove_circle_outline_rounded
+                          : Icons.tune_rounded,
+                      color: isDeduction
+                          ? PosColors.danger
+                          : PosColors.primaryDark,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          english
+                              ? 'Adjust Stock — ${widget.item.name}'
+                              : '${widget.item.name} Stock ပြင်ဆင်ရန်',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w800,
+                            color: PosColors.textPrimary,
+                          ),
                         ),
-                      )
-                      .toList(),
-                ),
-              ],
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('adjust_note_field'),
-                controller: _noteController,
-                decoration: InputDecoration(
-                  labelText: _type.isDeduction
-                      ? 'ပျက်စီး/ပျောက်ဆုံး အကြောင်းအရင်း'
-                      : 'မှတ်ချက် (ထည့်လိုပါက)',
+                        const SizedBox(height: 2),
+                        Text(
+                          '${widget.item.sku} · ${english ? 'Stock in / out / damage' : 'Stock အဝင် / အထွက် / ပျက်စီး ညှိနှိုင်းရန်'}',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: PosColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(
+                      Icons.close,
+                      color: PosColors.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Live stock preview strip
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: PosColors.border),
+                      ),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          _buildStatChip(
+                            label: english ? 'Current stock' : 'လက်ရှိလက်ကျန်',
+                            value:
+                                '${formatQty(widget.item.qtyOnHand)} $baseUnit',
+                            valueColor: PosColors.textPrimary,
+                            bgColor: PosColors.surfaceMuted,
+                          ),
+                          if (signed != 0)
+                            _buildStatChip(
+                              label: english ? 'Change' : 'အပြောင်းအလဲ',
+                              value:
+                                  '${signed > 0 ? '+' : ''}${formatQty(signed)} $baseUnit',
+                              valueColor: signed < 0
+                                  ? PosColors.danger
+                                  : PosColors.primaryDark,
+                              bgColor: signed < 0
+                                  ? PosColors.danger.withValues(alpha: 0.08)
+                                  : PosColors.primaryLight.withValues(
+                                      alpha: 0.45,
+                                    ),
+                            ),
+                          _buildStatChip(
+                            label: english ? 'New stock' : 'လက်ကျန်အသစ်',
+                            value: '${formatQty(nextBalance)} $baseUnit',
+                            valueColor: nextBalance <= 0
+                                ? PosColors.danger
+                                : PosColors.success,
+                            bgColor: nextBalance <= 0
+                                ? PosColors.danger.withValues(alpha: 0.08)
+                                : PosColors.success.withValues(alpha: 0.08),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Section 1: Type & Quantity
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: PosColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: accentColor,
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                                child: const Text(
+                                  '1',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  english
+                                      ? 'Adjustment Type & Quantity'
+                                      : 'ပြင်ဆင်မှုအမျိုးအစားနှင့် အရေအတွက်',
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: PosColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: StockAdjustmentType.values.map((t) {
+                              final selected = _type == t;
+                              return ChoiceChip(
+                                key: Key('adjust_type_${t.apiValue}'),
+                                label: Text(t.label),
+                                selected: selected,
+                                selectedColor: t.isDeduction
+                                    ? PosColors.danger.withValues(alpha: 0.14)
+                                    : PosColors.primaryLight,
+                                onSelected: (_) => setState(() {
+                                  _type = t;
+                                  _error = null;
+                                }),
+                              );
+                            }).toList(),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            key: const Key('adjust_qty_field'),
+                            controller: _qtyController,
+                            onChanged: (_) => setState(() => _error = null),
+                            keyboardType: const TextInputType.numberWithOptions(
+                              signed: true,
+                              decimal: true,
+                            ),
+                            decoration: InputDecoration(
+                              labelText: _type == StockAdjustmentType.adjustment
+                                  ? (english
+                                        ? 'Quantity change (+/- $baseUnit)'
+                                        : 'အပြောင်းအလဲ အရေအတွက် (+/- $baseUnit)')
+                                  : isDeduction
+                                  ? (english
+                                        ? 'Quantity to deduct ($baseUnit)'
+                                        : 'နှုတ်မည့် အရေအတွက် ($baseUnit)')
+                                  : (english
+                                        ? 'Quantity to add ($baseUnit)'
+                                        : 'ထပ်တိုးမည့် အရေအတွက် ($baseUnit)'),
+                              suffixText: baseUnit,
+                              prefixIcon: Icon(
+                                isDeduction
+                                    ? Icons.remove_circle_outline
+                                    : Icons.add_circle_outline,
+                                size: 20,
+                                color: accentColor,
+                              ),
+                            ),
+                          ),
+                          if (isDeduction) ...[
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: reasons
+                                  .map(
+                                    (reason) => ActionChip(
+                                      label: Text(reason),
+                                      onPressed: () {
+                                        _noteController.text = reason;
+                                        setState(() {});
+                                      },
+                                    ),
+                                  )
+                                  .toList(),
+                            ),
+                          ],
+                          const SizedBox(height: 12),
+                          TextField(
+                            key: const Key('adjust_note_field'),
+                            controller: _noteController,
+                            decoration: InputDecoration(
+                              labelText: isDeduction
+                                  ? (english
+                                        ? 'Reason for damage / loss'
+                                        : 'ပျက်စီး/ပျောက်ဆုံး အကြောင်းအရင်း')
+                                  : (english
+                                        ? 'Note'
+                                        : 'မှတ်ချက်'),
+                              prefixIcon: const Icon(
+                                Icons.notes_outlined,
+                                size: 20,
+                              ),
+                              isDense: true,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+
+                    // Section 2: Threshold & Cost (optional)
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: PosColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Container(
+                                width: 22,
+                                height: 22,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: PosColors.primary,
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                                child: const Text(
+                                  '2',
+                                  style: TextStyle(
+                                    fontSize: 11.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Expanded(
+                                child: Text(
+                                  english
+                                      ? 'Alert Level & Cost (Optional)'
+                                      : 'သတိပေးအဆင့်နှင့် အရင်းဈေး (ပြင်လိုပါက)',
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: PosColors.textPrimary,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            key: const Key('adjust_threshold_field'),
+                            controller: _thresholdController,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: english
+                                  ? 'Low-stock alert threshold ($baseUnit)'
+                                  : 'Stock နည်းသတိပေးအဆင့် ($baseUnit)',
+                              prefixIcon: const Icon(
+                                Icons.notifications_active_outlined,
+                                size: 20,
+                              ),
+                              isDense: true,
+                            ),
+                          ),
+                          if (widget.canEditCost) ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              key: const Key('adjust_cost_price_field'),
+                              controller: _costController,
+                              keyboardType: TextInputType.number,
+                              decoration: InputDecoration(
+                                labelText: english
+                                    ? 'Cost price / $baseUnit (MMK)'
+                                    : '၁ $baseUnit အရင်းဈေး (ကျပ်)',
+                                prefixIcon: const Icon(
+                                  Icons.price_change_outlined,
+                                  size: 20,
+                                ),
+                                isDense: true,
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: PosColors.danger.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: PosColors.danger.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 18,
+                              color: PosColors.danger,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _error!,
+                                style: const TextStyle(
+                                  color: PosColors.danger,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const Key('adjust_threshold_field'),
-                controller: _thresholdController,
-                keyboardType: TextInputType.number,
-                decoration: InputDecoration(
-                  labelText:
-                      'Stock နည်း သတိပေးအဆင့် (${widget.item.baseUnitName})',
-                  prefixIcon: const Icon(Icons.notifications_active_outlined),
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(20),
                 ),
               ),
-              if (widget.canEditCost) ...[
-                const SizedBox(height: 12),
-                TextField(
-                  key: const Key('adjust_cost_price_field'),
-                  controller: _costController,
-                  keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
-                    labelText: 'အရင်းဈေး (Cost Price - ကျပ်)',
-                    prefixIcon: Icon(Icons.price_change_outlined),
-                  ),
-                ),
-              ],
-              if (_error != null) ...[
-                const SizedBox(height: 8),
-                Text(
-                  _error!,
-                  style: const TextStyle(
-                    color: PosColors.danger,
-                    fontSize: 12.5,
-                  ),
-                ),
-              ],
-              const SizedBox(height: 18),
-              Wrap(
+              child: Wrap(
                 alignment: WrapAlignment.end,
                 spacing: 8,
                 runSpacing: 8,
@@ -1299,22 +1750,28 @@ class _AdjustStockDialogState extends State<_AdjustStockDialog> {
                     onPressed: () => Navigator.of(context).pop(),
                     child: const Text('မလုပ်တော့ပါ'),
                   ),
-                  FilledButton(
+                  FilledButton.icon(
                     key: const Key('confirm_adjust_button'),
-                    onPressed: _submit,
-                    style: _type.isDeduction
-                        ? FilledButton.styleFrom(
-                            backgroundColor: PosColors.danger,
-                          )
-                        : null,
-                    child: Text(
-                      _type.isDeduction ? 'စာရင်းနှုတ်မည်' : 'သိမ်းဆည်းမည်',
+                    onPressed: () => _submit(english),
+                    icon: Icon(
+                      isDeduction
+                          ? Icons.remove_circle_outline
+                          : Icons.save_outlined,
+                      size: 18,
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: accentColor,
+                    ),
+                    label: Text(
+                      isDeduction
+                          ? (english ? 'Deduct Stock' : 'စာရင်းနှုတ်မည်')
+                          : (english ? 'Save Changes' : 'သိမ်းဆည်းမည်'),
                     ),
                   ),
                 ],
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -3426,7 +3883,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                             labelText: english ? 'Barcode' : 'ဘားကုဒ်',
                             hintText: english ? 'Optional' : 'မထည့်လည်းရ',
                             suffixIcon: IconButton(
-                              tooltip: 'EAN-13 Barcode ထုတ်ရန်',
+                              tooltip: tr('EAN-13 Barcode ထုတ်ရန်'),
                               icon: const Icon(Icons.auto_awesome, size: 18),
                               onPressed: () {
                                 final seq =
@@ -3499,8 +3956,8 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                 child: TextField(
                                   key: Key('variant_color_field_$i'),
                                   controller: r.color,
-                                  decoration: const InputDecoration(
-                                    labelText: 'အရောင် (Color)',
+                                  decoration: InputDecoration(
+                                    labelText: tr('အရောင်'),
                                     isDense: true,
                                   ),
                                 ),
@@ -3510,8 +3967,8 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                 child: TextField(
                                   key: Key('variant_size_field_$i'),
                                   controller: r.size,
-                                  decoration: const InputDecoration(
-                                    labelText: 'ဆိုဒ် (Size)',
+                                  decoration: InputDecoration(
+                                    labelText: tr('ဆိုဒ်'),
                                     isDense: true,
                                   ),
                                 ),
@@ -3521,8 +3978,8 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                 child: TextField(
                                   key: Key('variant_flavor_field_$i'),
                                   controller: r.flavor,
-                                  decoration: const InputDecoration(
-                                    labelText: 'အရသာ (Flavor)',
+                                  decoration: InputDecoration(
+                                    labelText: tr('အရသာ'),
                                     isDense: true,
                                   ),
                                 ),
@@ -3782,8 +4239,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                     Expanded(
                       child: TextField(
                         controller: _baseColorController,
-                        decoration: const InputDecoration(
-                          labelText: 'မူရင်း Color',
+                        decoration: InputDecoration(
+                          labelText: tr('မူရင်း Color'),
                           isDense: true,
                         ),
                       ),
@@ -3792,8 +4249,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                     Expanded(
                       child: TextField(
                         controller: _baseSizeController,
-                        decoration: const InputDecoration(
-                          labelText: 'မူရင်း Size',
+                        decoration: InputDecoration(
+                          labelText: tr('မူရင်း Size'),
                           isDense: true,
                         ),
                       ),
@@ -3802,8 +4259,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                     Expanded(
                       child: TextField(
                         controller: _baseFlavorController,
-                        decoration: const InputDecoration(
-                          labelText: 'မူရင်း Flavor',
+                        decoration: InputDecoration(
+                          labelText: tr('မူရင်း Flavor'),
                           isDense: true,
                         ),
                       ),
@@ -3823,8 +4280,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                     child: TextField(
                       key: const Key('add_variant_color_field'),
                       controller: _colorController,
-                      decoration: const InputDecoration(
-                        labelText: 'အရောင် (Color)',
+                      decoration: InputDecoration(
+                        labelText: tr('အရောင်'),
                       ),
                     ),
                   ),
@@ -3833,8 +4290,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                     child: TextField(
                       key: const Key('add_variant_size_field'),
                       controller: _sizeController,
-                      decoration: const InputDecoration(
-                        labelText: 'ဆိုဒ် (Size)',
+                      decoration: InputDecoration(
+                        labelText: tr('ဆိုဒ်'),
                       ),
                     ),
                   ),
@@ -3843,8 +4300,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                     child: TextField(
                       key: const Key('add_variant_flavor_field'),
                       controller: _flavorController,
-                      decoration: const InputDecoration(
-                        labelText: 'အရသာ (Flavor)',
+                      decoration: InputDecoration(
+                        labelText: tr('အရသာ'),
                       ),
                     ),
                   ),
@@ -3880,8 +4337,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                       key: const Key('add_variant_retail_field'),
                       controller: _retailController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'လက်လီဈေး *',
+                      decoration: InputDecoration(
+                        labelText: tr('လက်လီဈေး *'),
                       ),
                     ),
                   ),
@@ -3891,7 +4348,7 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                       key: const Key('add_variant_wholesale_field'),
                       controller: _wholesaleController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(labelText: 'လက်ကားဈေး'),
+                      decoration: InputDecoration(labelText: tr('လက်ကားဈေး')),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -3900,8 +4357,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                       key: const Key('add_variant_stock_field'),
                       controller: _stockController,
                       keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'ကနဦး Stock',
+                      decoration: InputDecoration(
+                        labelText: tr('ကနဦး Stock'),
                       ),
                     ),
                   ),

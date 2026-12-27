@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/utils/phone_validator.dart';
+import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
 import '../providers/receipt_profile_provider.dart';
 import '../theme/pos_theme.dart';
@@ -130,8 +131,8 @@ class _ShopReceiptProfileDialogState
                 controller: _addressController,
                 maxLines: 2,
                 textInputAction: TextInputAction.next,
-                decoration: const InputDecoration(
-                  labelText: 'ဆိုင်လိပ်စာ',
+                decoration: InputDecoration(
+                  labelText: tr('ဆိုင်လိပ်စာ'),
                   prefixIcon: Icon(Icons.location_on_outlined),
                 ),
               ),
@@ -147,7 +148,7 @@ class _ShopReceiptProfileDialogState
                   }
                 },
                 decoration: InputDecoration(
-                  labelText: 'ဖုန်းနံပါတ်',
+                  labelText: tr('ဖုန်းနံပါတ်'),
                   hintText: '09123456789',
                   prefixIcon: const Icon(Icons.phone_outlined),
                   errorText: _phoneError,

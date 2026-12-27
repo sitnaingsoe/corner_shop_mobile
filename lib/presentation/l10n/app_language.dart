@@ -26,10 +26,104 @@ final ValueNotifier<AppLanguage> appLanguageListenable = ValueNotifier(
 /// Returns [source] in the active language. Falls back to Burmese.
 String tr(String source) => trFor(appLanguageListenable.value, source);
 
+final RegExp _myanmarCharRegex = RegExp(r'[\u1000-\u109F]');
+
+/// Ordered phrase replacements used as a fallback when an interpolated
+/// Burmese string is not an exact key in [enTranslations].
+const List<(String, String)> _dynamicEnReplacements = [
+  // Multi-word prefixes & labels (longest first)
+  ('ခဏဆိုင်းထားသော ဘောင်ချာများ', 'Held Bills'),
+  ('ဆိုင်းပိတ် စာရင်းချုပ် မှတ်တမ်း', 'Closed Shift Z-Reports'),
+  ('အသေးသုံး / ငွေသွင်းထုတ် မှတ်တမ်း', 'Cash In/Out Log'),
+  ('စုစုပေါင်း ပေးရန်ကျန် (AP):', 'Total Payable (AP):'),
+  ('စုစုပေါင်း ရရန်ရှိငွေ:', 'Total Receivable:'),
+  ('ပေးရန်ကျန်ငွေ (AP):', 'Payable (AP):'),
+  ('ပေးရန်ကျန် (AP):', 'Payable (AP):'),
+  ('လက်ရှိအကြွေးကျန်:', 'Current Debt:'),
+  ('လက်ရှိအကြွေး:', 'Current Debt:'),
+  ('အကြွေးကျန်:', 'Debt Due:'),
+  ('အသားတင်အမြတ် (Profit', 'Net Profit ('),
+  ('အရောင်းအစီရင်ခံစာ', 'Sales Report'),
+  ('လုပ်ဆောင်ချက် မှတ်တမ်း', 'Audit Trail'),
+  ('လုပ်ဆောင်ချက်', 'Audit'),
+  ('လုပ်ဆောင်သူ:', 'Actor:'),
+  ('ခွင့်ပြုသူ:', 'Approved by:'),
+  ('ဆိုင်းပိတ်မှတ်ချက်:', 'Closing note:'),
+  ('Print Preview ကြည့်မည်', 'Print Preview'),
+  ('Print ထုတ်မည်', 'Print'),
+  ('MMQR / KBZPay QR ပြမည်', 'Show MMQR / KBZPay QR'),
+  ('တစ်စိတ်တစ်ပိုင်းပေး + ကျန်', 'Partial pay + remaining'),
+  ('အကြွေးမှတ်', 'on credit'),
+  ('လက်ရှိအရောင်း', 'Current Sale'),
+  ('ငွေရှင်းမည်', 'Checkout'),
+  ('ဆိုင်းဘောင်ချာ', 'Held Bill'),
+  ('Sync စောင့်ဆိုင်း', 'Pending Sync'),
+  ('Sync ပြီး:', 'Synced:'),
+  ('Sync ပြီး', 'Synced'),
+  ('စောင့်ဆိုင်း:', 'Pending:'),
+  ('သတိပြုရန်:', 'Attention:'),
+  ('သတိပြုရန်', 'Attention'),
+  ('Stock အားလုံး', 'All Stock'),
+  ('လက်ကျန်နည်း', 'Low Stock'),
+  ('အဝင်/အထွက်', 'Movements'),
+  ('Archive လုပ်ထားသည်', 'Archived'),
+  ('Stock လှုပ်ရှားမှု', 'Stock Movements'),
+  ('ပြင်ဆင်မှု မှတ်တမ်း', 'Edit History'),
+  ('ဖောက်သည်စာရင်း', 'Customers'),
+  ('အကြွေးမှတ်တမ်း', 'Credit Ledger'),
+  ('ဖောက်သည်:', 'Customer:'),
+  ('အော်ဒါတန်ဖိုး:', 'Order total:'),
+  ('လက်ခံရန်ကျန်', 'Pending Receive'),
+  ('လက်ခံ:', 'Received:'),
+  ('ပေးပြီး:', 'Paid:'),
+  ('အားလုံး', 'All'),
+  ('အခွန်', 'Tax'),
+  ('လျှော့ဈေး', 'Discount'),
+  ('အများဆုံး:', 'Max:'),
+  ('မူရင်း:', 'Original:'),
+  ('အမှတ်စဉ်:', 'Ref:'),
+  ('ပြီးစီးအရောင်း', 'Completed Sales'),
+  ('(+) ငွေသားအရောင်း', '(+) Cash Sales'),
+  ('ဖွင့်သူ:', 'Opened by:'),
+  ('ပိတ်သူ:', 'Closed by:'),
+  ('ဖွင့်:', 'Opened:'),
+  ('ပြန်ပိတ်', 'Lock'),
+  ('ဖိုင်တည်နေရာ:', 'File location:'),
+  ('ပြေစာ', 'Receipt'),
+  ('ကျသင့်ငွေ', 'Total'),
+  ('အရင်း:', 'Cost:'),
+  ('အမြတ်', 'Profit'),
+  ('ရောင်းရ', 'sold'),
+  ('သတိပေး <=', 'Alert <='),
+  ('Low-stock သတိပေး:', 'Low-stock alert:'),
+  ('အရောင်:', 'Color:'),
+  ('ဆိုဒ်:', 'Size:'),
+  ('အရသာ:', 'Flavor:'),
+  ('လက်လီယူနစ်', 'base units'),
+  ('ပြီးနောက်:', 'After:'),
+  ('ဆိုင်း', 'Held'),
+  ('ကျန်', 'Due'),
+  // Common trailing units/counters
+  (' ကျပ်', ' MMK'),
+  (' မျိုး', ' items'),
+  (' ကြိမ်', ' sales'),
+  (' ဦး', ' customers'),
+];
+
 /// Returns [source] in [language]. Falls back to the Burmese source text.
 String trFor(AppLanguage language, String source) {
   if (language == AppLanguage.my) return source;
-  return enTranslations[source] ?? source;
+  final exact = enTranslations[source];
+  if (exact != null) return exact;
+  if (!_myanmarCharRegex.hasMatch(source)) return source;
+
+  var translated = source;
+  for (final (mm, en) in _dynamicEnReplacements) {
+    if (translated.contains(mm)) {
+      translated = translated.replaceAll(mm, en);
+    }
+  }
+  return translated;
 }
 
 final appLanguageProvider =

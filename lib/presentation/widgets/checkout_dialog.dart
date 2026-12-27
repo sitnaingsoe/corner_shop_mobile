@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
 
 import '../../domain/entities/cart_entities.dart';
@@ -330,7 +331,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   initialValue: _selectedCustomer,
                   isExpanded: true,
                   decoration: InputDecoration(
-                    labelText: 'အကြွေးဝယ်သူ ရွေးချယ်ပါ',
+                    labelText: tr('အကြွေးဝယ်သူ ရွေးချယ်ပါ'),
                     errorText: needsCustomer
                         ? 'အကြွေးရောင်းရန် ဝယ်သူရွေးချယ်ပါ'
                         : null,
@@ -388,8 +389,8 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 controller: _amountController,
                 keyboardType: TextInputType.number,
                 onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  labelText: 'ပေးချေငွေ ပမာဏ (ကျပ်)',
+                decoration: InputDecoration(
+                  labelText: tr('ပေးချေငွေ ပမာဏ (ကျပ်)'),
                   prefixIcon: Icon(Icons.attach_money),
                 ),
               ),
@@ -473,9 +474,9 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 TextField(
                   key: const Key('payment_reference_field'),
                   controller: _referenceController,
-                  decoration: const InputDecoration(
-                    labelText: 'ပြေစာ/လွှဲပြောင်းအမှတ် (ထည့်လိုပါက)',
-                    hintText: 'ဥပမာ - KBZPay / 849201',
+                  decoration: InputDecoration(
+                    labelText: tr('ပြေစာ/လွှဲပြောင်းအမှတ်'),
+                    hintText: tr('ဥပမာ - KBZPay / 849201'),
                     prefixIcon: Icon(Icons.tag),
                   ),
                 ),

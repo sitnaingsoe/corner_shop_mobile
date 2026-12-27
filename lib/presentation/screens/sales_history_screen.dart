@@ -8,7 +8,9 @@ import '../providers/di_providers.dart';
 import '../providers/sales_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
+import '../l10n/app_language.dart';
 import '../widgets/date_filter_bar.dart';
+import '../widgets/pos_ui_kit.dart';
 import '../widgets/receipt_dialog.dart';
 import '../widgets/sync_status_dialog.dart';
 
@@ -78,9 +80,16 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
     final dateReceipts = allReceipts
         .where((r) => _dateFilter.matches(r.createdAt))
         .toList();
+    final english = ref.watch(appLanguageProvider) == AppLanguage.en;
     final receipts = _syncFilter == null
         ? dateReceipts
         : dateReceipts.where((r) => r.syncStatus == _syncFilter).toList();
+    final completedTotal = receipts
+        .where((r) => r.status == SaleStatus.completed)
+        .fold<int>(0, (sum, r) => sum + r.totalAmount);
+    final voidRefundCount = receipts
+        .where((r) => r.status != SaleStatus.completed)
+        .length;
     final overallColor = syncHealthColor(salesState.overallStatus);
 
     return RefreshIndicator(
@@ -93,29 +102,45 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'အရောင်းပြေစာ မှတ်တမ်းများ',
-                        style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.w700,
-                          color: PosColors.textPrimary,
-                        ),
+                PosPageHeader(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'အရောင်းပြေစာ မှတ်တမ်းများ',
+                  subtitle: english
+                      ? 'View receipts, reprint, void or refund'
+                      : 'ပြေစာကြည့်ရှုခြင်း၊ Print ထုတ်ခြင်းနှင့် Void/Refund',
+                  trailing: OutlinedButton.icon(
+                    onPressed: _refreshing ? null : _refresh,
+                    icon: _refreshing
+                        ? const SizedBox(
+                            width: 14,
+                            height: 14,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          )
+                        : const Icon(Icons.refresh, size: 17),
+                    label: const Text('ပြန်ဖတ်မည်'),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                PosKpiStrip(
+                  tiles: [
+                    PosKpiTile(
+                      icon: Icons.receipt_outlined,
+                      label: english ? 'Receipts' : 'ပြေစာအရေအတွက်',
+                      value: '${receipts.length}',
+                    ),
+                    PosKpiTile(
+                      icon: Icons.payments_outlined,
+                      label: english ? 'Completed Sales' : 'ပြီးစီးအရောင်း',
+                      value: formatMmk(completedTotal),
+                      accentColor: PosColors.success,
+                    ),
+                    if (voidRefundCount > 0)
+                      PosKpiTile(
+                        icon: Icons.undo_rounded,
+                        label: english ? 'Void / Refund' : 'Void / Refund',
+                        value: '$voidRefundCount',
+                        accentColor: PosColors.danger,
                       ),
-                    ),
-                    OutlinedButton.icon(
-                      onPressed: _refreshing ? null : _refresh,
-                      icon: _refreshing
-                          ? const SizedBox(
-                              width: 14,
-                              height: 14,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh, size: 17),
-                      label: const Text('ပြန်ဖတ်မည်'),
-                    ),
                   ],
                 ),
                 if (showSync) ...[
@@ -273,128 +298,226 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                     separatorBuilder: (_, _) => const SizedBox(height: 10),
                     itemBuilder: (context, index) {
                       final receipt = receipts[index];
-                      return InkWell(
-                        key: Key('history_receipt_${receipt.invoiceNumber}'),
-                        onTap: () => _openReceipt(receipt),
-                        borderRadius: BorderRadius.circular(14),
-                        child: Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                            border: Border.all(
-                              color:
-                                  showSync &&
-                                      receipt.syncStatus ==
-                                          SyncStatus.needsAttention
-                                  ? PosColors.danger.withValues(alpha: 0.45)
-                                  : PosColors.border,
-                            ),
+                      final isIssue =
+                          receipt.status != SaleStatus.completed ||
+                          (showSync &&
+                              receipt.syncStatus == SyncStatus.needsAttention);
+                      final accent = isIssue
+                          ? PosColors.danger
+                          : (showSync &&
+                                receipt.syncStatus == SyncStatus.pending)
+                          ? PosColors.warning
+                          : PosColors.primary;
+
+                      return Container(
+                        decoration: BoxDecoration(
+                          color: Colors.white,
+                          borderRadius: BorderRadius.circular(14),
+                          border: Border.all(
+                            color: isIssue
+                                ? PosColors.danger.withValues(alpha: 0.35)
+                                : PosColors.border,
                           ),
-                          child: Row(
-                            children: [
-                              const CircleAvatar(
-                                backgroundColor: PosColors.primaryLight,
-                                child: Icon(
-                                  Icons.receipt_long_outlined,
-                                  color: PosColors.primary,
-                                  size: 20,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Wrap(
-                                      spacing: 6,
-                                      runSpacing: 4,
-                                      crossAxisAlignment:
-                                          WrapCrossAlignment.center,
-                                      children: [
-                                        Text(
-                                          receipt.invoiceNumber,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 14,
-                                            color: PosColors.textPrimary,
-                                          ),
-                                        ),
-                                        if (showSync)
-                                          SyncStatusBadge(
-                                            status: receipt.syncStatus,
-                                          ),
-                                        if (receipt.status !=
-                                            SaleStatus.completed)
-                                          Container(
-                                            padding: const EdgeInsets.symmetric(
-                                              horizontal: 6,
-                                              vertical: 2,
-                                            ),
-                                            decoration: BoxDecoration(
-                                              color: PosColors.danger
-                                                  .withValues(alpha: 0.12),
-                                              borderRadius:
-                                                  BorderRadius.circular(6),
-                                            ),
-                                            child: Text(
-                                              receipt.status.label,
-                                              style: const TextStyle(
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.w700,
-                                                color: PosColors.danger,
-                                              ),
-                                            ),
-                                          ),
-                                      ],
-                                    ),
-                                    const SizedBox(height: 3),
-                                    Text(
-                                      '${formatDateTime(receipt.createdAt)} • ${receipt.items.length} မျိုး • ${receipt.cashierName}',
-                                      style: const TextStyle(
-                                        fontSize: 12,
-                                        color: PosColors.textSecondary,
-                                      ),
-                                    ),
-                                    if (showSync &&
-                                        receipt.syncError != null &&
-                                        receipt.syncError!.isNotEmpty) ...[
-                                      const SizedBox(height: 3),
-                                      Text(
-                                        receipt.syncError!,
-                                        style: const TextStyle(
-                                          fontSize: 11.5,
-                                          fontWeight: FontWeight.w600,
-                                          color: PosColors.danger,
-                                        ),
-                                      ),
-                                    ],
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 8),
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.end,
+                          boxShadow: PosShadows.subtle,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            key: Key('history_receipt_${receipt.invoiceNumber}'),
+                            onTap: () => _openReceipt(receipt),
+                            child: IntrinsicHeight(
+                              child: Row(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Text(
-                                    formatMmk(receipt.totalAmount),
-                                    style: const TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.w800,
-                                      color: PosColors.primary,
-                                    ),
-                                  ),
-                                  Text(
-                                    receipt.priceTier.label,
-                                    style: const TextStyle(
-                                      fontSize: 11,
-                                      color: PosColors.textSecondary,
+                                  Container(width: 3.5, color: accent),
+                                  Expanded(
+                                    child: Padding(
+                                      padding: const EdgeInsets.fromLTRB(
+                                        12,
+                                        12,
+                                        10,
+                                        12,
+                                      ),
+                                      child: Row(
+                                        children: [
+                                          Container(
+                                            width: 40,
+                                            height: 40,
+                                            decoration: BoxDecoration(
+                                              color: accent == PosColors.primary
+                                                  ? PosColors.primaryLight
+                                                  : accent.withValues(
+                                                      alpha: 0.12,
+                                                    ),
+                                              borderRadius:
+                                                  BorderRadius.circular(11),
+                                            ),
+                                            child: Icon(
+                                              isIssue
+                                                  ? Icons.receipt_outlined
+                                                  : Icons.receipt_long_outlined,
+                                              color: accent == PosColors.primary
+                                                  ? PosColors.primaryDark
+                                                  : accent,
+                                              size: 20,
+                                            ),
+                                          ),
+                                          const SizedBox(width: 11),
+                                          Expanded(
+                                            child: Column(
+                                              crossAxisAlignment:
+                                                  CrossAxisAlignment.start,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
+                                              children: [
+                                                Wrap(
+                                                  spacing: 6,
+                                                  runSpacing: 4,
+                                                  crossAxisAlignment:
+                                                      WrapCrossAlignment.center,
+                                                  children: [
+                                                    Text(
+                                                      receipt.invoiceNumber,
+                                                      overflow:
+                                                          TextOverflow.ellipsis,
+                                                      style: const TextStyle(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 14,
+                                                        color: PosColors
+                                                            .textPrimary,
+                                                      ),
+                                                    ),
+                                                    if (showSync)
+                                                      SyncStatusBadge(
+                                                        status:
+                                                            receipt.syncStatus,
+                                                      ),
+                                                    if (receipt.status !=
+                                                        SaleStatus.completed)
+                                                      Container(
+                                                        padding:
+                                                            const EdgeInsets.symmetric(
+                                                              horizontal: 6,
+                                                              vertical: 2,
+                                                            ),
+                                                        decoration:
+                                                            BoxDecoration(
+                                                              color: PosColors
+                                                                  .danger
+                                                                  .withValues(
+                                                                    alpha: 0.12,
+                                                                  ),
+                                                              borderRadius:
+                                                                  BorderRadius.circular(
+                                                                    6,
+                                                                  ),
+                                                            ),
+                                                        child: Text(
+                                                          receipt.status.label,
+                                                          style:
+                                                              const TextStyle(
+                                                                fontSize: 10,
+                                                                fontWeight:
+                                                                    FontWeight
+                                                                        .w700,
+                                                                color: PosColors
+                                                                    .danger,
+                                                              ),
+                                                        ),
+                                                      ),
+                                                  ],
+                                                ),
+                                                const SizedBox(height: 3),
+                                                Text(
+                                                  '${formatDateTime(receipt.createdAt)} • ${receipt.items.length} မျိုး • ${receipt.cashierName}',
+                                                  maxLines: 1,
+                                                  overflow:
+                                                      TextOverflow.ellipsis,
+                                                  style: const TextStyle(
+                                                    fontSize: 12,
+                                                    color:
+                                                        PosColors.textSecondary,
+                                                  ),
+                                                ),
+                                                if (showSync &&
+                                                    receipt.syncError != null &&
+                                                    receipt
+                                                        .syncError!
+                                                        .isNotEmpty) ...[
+                                                  const SizedBox(height: 3),
+                                                  Text(
+                                                    receipt.syncError!,
+                                                    style: const TextStyle(
+                                                      fontSize: 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: PosColors.danger,
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.end,
+                                            mainAxisAlignment:
+                                                MainAxisAlignment.center,
+                                            children: [
+                                              Text(
+                                                formatMmk(receipt.totalAmount),
+                                                style: TextStyle(
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color:
+                                                      receipt.status !=
+                                                          SaleStatus.completed
+                                                      ? PosColors.danger
+                                                      : PosColors.primaryDark,
+                                                ),
+                                              ),
+                                              Container(
+                                                margin: const EdgeInsets.only(
+                                                  top: 3,
+                                                ),
+                                                padding:
+                                                    const EdgeInsets.symmetric(
+                                                      horizontal: 6,
+                                                      vertical: 2,
+                                                    ),
+                                                decoration: BoxDecoration(
+                                                  color: PosColors.surfaceMuted,
+                                                  borderRadius:
+                                                      BorderRadius.circular(5),
+                                                ),
+                                                child: Text(
+                                                  receipt.priceTier.label,
+                                                  style: const TextStyle(
+                                                    fontSize: 10.5,
+                                                    fontWeight: FontWeight.w600,
+                                                    color:
+                                                        PosColors.textSecondary,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                          const SizedBox(width: 4),
+                                          const Icon(
+                                            Icons.chevron_right_rounded,
+                                            size: 20,
+                                            color: PosColors.textMuted,
+                                          ),
+                                        ],
+                                      ),
                                     ),
                                   ),
                                 ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       );

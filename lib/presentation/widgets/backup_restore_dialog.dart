@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -459,7 +460,7 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
                 controller: _passwordController,
                 obscureText: _obscurePassword,
                 decoration: InputDecoration(
-                  labelText: 'Backup စကားဝှက် (အနည်းဆုံး ၆ လုံး)',
+                  labelText: tr('Backup စကားဝှက် (အနည်းဆုံး ၆ လုံး)'),
                   prefixIcon: const Icon(Icons.lock_outline),
                   suffixIcon: IconButton(
                     onPressed: () =>
@@ -637,8 +638,8 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
                 key: const Key('restore_text_field'),
                 controller: _restoreController,
                 maxLines: 4,
-                decoration: const InputDecoration(
-                  labelText: 'Backup စာသား ထည့်ပါ',
+                decoration: InputDecoration(
+                  labelText: tr('Backup စာသား ထည့်ပါ'),
                   hintText: 'CSBAK1....',
                 ),
               ),

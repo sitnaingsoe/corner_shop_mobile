@@ -46,9 +46,9 @@ void main() {
       await tester.tap(find.byKey(const Key('tablet_nav_rail_toggle')));
       await tester.pumpAndSettle();
       expect(tester.getSize(railFinder).width, 252);
-      expect(find.text('အရောင်းနှင့် ဝန်ဆောင်မှု'), findsOneWidget);
-      expect(find.text('ငွေစာရင်းနှင့် အစီရင်ခံစာ'), findsOneWidget);
-      expect(find.text('ကုန်ပစ္စည်း စီမံခန့်ခွဲမှု'), findsOneWidget);
+      expect(find.text('အရောင်းစနစ်'), findsOneWidget);
+      expect(find.text('ငွေစာရင်းနှင့် သုံးသပ်ချက်'), findsOneWidget);
+      expect(find.text('ကုန်ပစ္စည်းနှင့် အဝယ်'), findsOneWidget);
 
       // Navigate directly to Purchase Orders, Suppliers, and AP from the left rail
       await tester.tap(find.byKey(const Key('nav_tab_purchaseOrders')));
@@ -70,7 +70,7 @@ void main() {
         120,
         scrollable: railScrollable,
       );
-      expect(find.text('စနစ် ဆက်တင်'), findsOneWidget);
+      expect(find.text('စနစ်နှင့် ဆက်တင်'), findsOneWidget);
       await tester.tap(find.byKey(const Key('nav_action_backup_restore')));
       await tester.pumpAndSettle();
       expect(find.byType(BackupRestoreDialog), findsOneWidget);

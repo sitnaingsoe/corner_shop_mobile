@@ -1121,9 +1121,9 @@ class _HoldBillLabelDialogState extends State<_HoldBillLabelDialog> {
         key: const Key('hold_bill_label_field'),
         controller: _controller,
         autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'မှတ်ချက် / ဝယ်သူအမည်',
-          hintText: 'ဥပမာ - ကိုမင်း / ပစ္စည်းသွားထပ်ယူ',
+        decoration: InputDecoration(
+          labelText: tr('မှတ်ချက် / ဝယ်သူအမည်'),
+          hintText: tr('ဥပမာ - ကိုမင်း / ပစ္စည်းသွားထပ်ယူ'),
         ),
       ),
       actions: [
@@ -1347,9 +1347,9 @@ class _CustomerNameDialogState extends State<_CustomerNameDialog> {
       content: TextField(
         controller: _controller,
         autofocus: true,
-        decoration: const InputDecoration(
-          labelText: 'ဝယ်သူအမည် (သို့မဟုတ် စားပွဲနံပါတ်)',
-          hintText: 'ဥပမာ - ကိုမင်း / စားပွဲ ၂',
+        decoration: InputDecoration(
+          labelText: tr('ဝယ်သူအမည် (သို့မဟုတ် စားပွဲနံပါတ်)'),
+          hintText: tr('ဥပမာ - ကိုမင်း / စားပွဲ ၂'),
         ),
       ),
       actions: [

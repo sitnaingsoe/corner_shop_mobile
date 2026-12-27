@@ -11,6 +11,7 @@ import '../providers/credit_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
 import 'date_filter_bar.dart';
+import 'pos_ui_kit.dart';
 
 class CreditLedgerPage extends ConsumerStatefulWidget {
   const CreditLedgerPage({super.key});
@@ -219,22 +220,23 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: Row(
-                    children: [
-                      ChoiceChip(
+                Align(
+                  alignment: Alignment.centerLeft,
+                  child: PosPillTabBar(
+                    tabs: [
+                      PosPillTab(
                         key: const Key('credit_tab_customers'),
-                        label: Text(s.customersTab(state.customers.length)),
+                        icon: Icons.people_outline_rounded,
+                        label: s.customersTab(state.customers.length),
                         selected: _tabIndex == 0,
-                        onSelected: (_) => setState(() => _tabIndex = 0),
+                        onTap: () => setState(() => _tabIndex = 0),
                       ),
-                      const SizedBox(width: 8),
-                      ChoiceChip(
+                      PosPillTab(
                         key: const Key('credit_tab_ledger'),
-                        label: Text(s.ledgerTab(state.ledger.length)),
+                        icon: Icons.receipt_long_outlined,
+                        label: s.ledgerTab(state.ledger.length),
                         selected: _tabIndex == 1,
-                        onSelected: (_) => setState(() => _tabIndex = 1),
+                        onTap: () => setState(() => _tabIndex = 1),
                       ),
                     ],
                   ),
@@ -535,18 +537,26 @@ class _CustomerCreditCard extends StatelessWidget {
         : null;
 
     return Container(
-      padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: hasDebt
-              ? PosColors.danger.withValues(alpha: 0.25)
+              ? PosColors.danger.withValues(alpha: 0.28)
               : PosColors.border,
         ),
-        boxShadow: PosShadows.card,
+        boxShadow: PosShadows.subtle,
       ),
-      child: Column(
+      clipBehavior: Clip.antiAlias,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(width: 3.5, color: accent),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Row(
@@ -730,6 +740,11 @@ class _CustomerCreditCard extends StatelessWidget {
             ],
           ),
         ],
+      ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -985,7 +1000,7 @@ class _RecordRepaymentDialogState extends ConsumerState<RecordRepaymentDialog> {
                 keyboardType: TextInputType.number,
                 onChanged: (_) => setState(() => _error = null),
                 decoration: InputDecoration(
-                  labelText: 'ပြန်ဆပ်ငွေ ပမာဏ (ကျပ်) *',
+                  labelText: tr('ပြန်ဆပ်ငွေ ပမာဏ (ကျပ်) *'),
                   prefixIcon: const Icon(Icons.payments_outlined),
                   errorText: _error,
                 ),
@@ -1044,8 +1059,8 @@ class _RecordRepaymentDialogState extends ConsumerState<RecordRepaymentDialog> {
                 TextField(
                   key: const Key('repayment_ref_field'),
                   controller: _refController,
-                  decoration: const InputDecoration(
-                    labelText: 'ပြေစာ/လွှဲပြောင်းအမှတ် (KBZPay/Wave)',
+                  decoration: InputDecoration(
+                    labelText: tr('ပြေစာ/လွှဲပြောင်းအမှတ် (KBZPay/Wave)'),
                   ),
                 ),
               ],
@@ -1053,8 +1068,8 @@ class _RecordRepaymentDialogState extends ConsumerState<RecordRepaymentDialog> {
               TextField(
                 key: const Key('repayment_note_field'),
                 controller: _noteController,
-                decoration: const InputDecoration(
-                  labelText: 'မှတ်ချက် (ထည့်လိုပါက)',
+                decoration: InputDecoration(
+                  labelText: tr('မှတ်ချက်'),
                 ),
               ),
               const SizedBox(height: 12),
@@ -1186,88 +1201,261 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final english = ref.watch(appLanguageProvider) == AppLanguage.en;
     final submitting = ref.watch(
       creditNotifierProvider.select((s) => s.isSubmitting),
     );
+    const limitPresets = [0, 50000, 100000, 300000];
 
     return Dialog(
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
+      backgroundColor: PosColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 420),
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
+        constraints: const BoxConstraints(maxWidth: 460, maxHeight: 640),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Header
+            Container(
+              padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              ),
+              child: Row(
                 children: [
-                  const Expanded(
-                    child: Text(
-                      'အကြွေးဝယ်သူ / ဖောက်သည်အသစ်',
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.w700,
-                      ),
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: PosColors.primaryLight,
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: const Icon(
+                      Icons.person_add_alt_1_outlined,
+                      color: PosColors.primaryDark,
+                      size: 22,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'ဖောက်သည်အသစ်',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 16.5,
+                            fontWeight: FontWeight.w800,
+                            color: PosColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          english
+                              ? 'Add customer info & credit limit'
+                              : 'ဖောက်သည်အချက်အလက်နှင့် အကြွေးကန့်သတ်ချက် ထည့်ပါ',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: PosColors.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   IconButton(
                     onPressed: submitting
                         ? null
                         : () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close),
+                    icon: const Icon(
+                      Icons.close,
+                      color: PosColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const Key('customer_name_field'),
-                controller: _nameController,
-                autofocus: true,
-                decoration: InputDecoration(
-                  labelText: 'ဖောက်သည်အမည် *',
-                  errorText: _error,
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: Colors.white,
+                        borderRadius: BorderRadius.circular(14),
+                        border: Border.all(color: PosColors.border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          TextField(
+                            key: const Key('customer_name_field'),
+                            controller: _nameController,
+                            autofocus: true,
+                            onChanged: (_) {
+                              if (_error != null) setState(() => _error = null);
+                            },
+                            decoration: InputDecoration(
+                              labelText: tr('ဖောက်သည်အမည် *'),
+                              prefixIcon: const Icon(
+                                Icons.person_outline_rounded,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            key: const Key('customer_phone_field'),
+                            controller: _phoneController,
+                            keyboardType: TextInputType.phone,
+                            onChanged: (_) {
+                              if (_phoneError != null) {
+                                setState(() => _phoneError = null);
+                              }
+                            },
+                            decoration: InputDecoration(
+                              labelText: tr('ဖုန်းနံပါတ်'),
+                              hintText: '09123456789',
+                              prefixIcon: const Icon(
+                                Icons.phone_outlined,
+                                size: 20,
+                              ),
+                              errorText: _phoneError == null
+                                  ? null
+                                  : tr(_phoneError!),
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          TextField(
+                            key: const Key('customer_limit_field'),
+                            controller: _limitController,
+                            keyboardType: TextInputType.number,
+                            onChanged: (_) => setState(() => _error = null),
+                            decoration: InputDecoration(
+                              labelText: tr('အကြွေးကန့်သတ်ချက် (ကျပ်)'),
+                              hintText: tr('0 = ကန့်သတ်မထား'),
+                              prefixIcon: const Icon(
+                                Icons.account_balance_wallet_outlined,
+                                size: 20,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 6,
+                            runSpacing: 6,
+                            children: limitPresets.map((preset) {
+                              final current =
+                                  int.tryParse(_limitController.text.trim()) ??
+                                  0;
+                              final selected = current == preset;
+                              return ChoiceChip(
+                                label: Text(
+                                  preset == 0
+                                      ? (english ? 'Unlimited' : 'ကန့်သတ်မထား')
+                                      : formatMmk(preset),
+                                ),
+                                selected: selected,
+                                onSelected: (_) {
+                                  _limitController.text = preset.toString();
+                                  setState(() => _error = null);
+                                },
+                              );
+                            }).toList(),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (_error != null) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 10,
+                        ),
+                        decoration: BoxDecoration(
+                          color: PosColors.danger.withValues(alpha: 0.08),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: PosColors.danger.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            const Icon(
+                              Icons.error_outline_rounded,
+                              size: 18,
+                              color: PosColors.danger,
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                _error!,
+                                style: const TextStyle(
+                                  color: PosColors.danger,
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const Key('customer_phone_field'),
-                controller: _phoneController,
-                keyboardType: TextInputType.phone,
-                onChanged: (_) {
-                  if (_phoneError != null) {
-                    setState(() => _phoneError = null);
-                  }
-                },
-                decoration: InputDecoration(
-                  labelText: 'ဖုန်းနံပါတ် (ထည့်လိုပါက)',
-                  hintText: '09123456789',
-                  errorText: _phoneError,
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(20),
                 ),
               ),
-              const SizedBox(height: 10),
-              TextField(
-                key: const Key('customer_limit_field'),
-                controller: _limitController,
-                keyboardType: TextInputType.number,
-                decoration: const InputDecoration(
-                  labelText: 'အကြွေးကန့်သတ်ချက် (Credit Limit - ကျပ်)',
-                  hintText: '0 = ကန့်သတ်မထား',
-                ),
+              child: Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  TextButton(
+                    onPressed: submitting
+                        ? null
+                        : () => Navigator.of(context).pop(),
+                    child: const Text('မလုပ်တော့ပါ'),
+                  ),
+                  FilledButton.icon(
+                    key: const Key('confirm_create_customer_button'),
+                    onPressed: submitting ? null : _submit,
+                    icon: submitting
+                        ? const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.person_add_outlined, size: 18),
+                    label: Text(submitting ? 'သိမ်းနေသည်...' : 'သိမ်းဆည်းမည်'),
+                  ),
+                ],
               ),
-              const SizedBox(height: 16),
-              FilledButton(
-                key: const Key('confirm_create_customer_button'),
-                onPressed: submitting ? null : _submit,
-                style: FilledButton.styleFrom(
-                  backgroundColor: PosColors.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                ),
-                child: const Text('သိမ်းဆည်းမည်'),
-              ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );

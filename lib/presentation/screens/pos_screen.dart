@@ -44,19 +44,19 @@ import 'sales_history_screen.dart';
 import 'suppliers_screen.dart';
 
 enum _PosTab {
-  register('POS အရောင်း', 'အရောင်း', Icons.point_of_sale_outlined),
-  history('ပြေစာမှတ်တမ်း', 'ပြေစာ', Icons.receipt_long_outlined),
-  inventory('ပစ္စည်း', 'ပစ္စည်း', Icons.inventory_2_outlined),
-  suppliers('Supplier များ', 'Supplier', Icons.local_shipping_outlined),
-  purchaseOrders('အဝယ်အော်ဒါ (PO)', 'PO အဝယ်', Icons.shopping_cart_checkout),
+  register('အရောင်းကောင်တာ', 'အရောင်း', Icons.point_of_sale_outlined),
+  history('အရောင်းပြေစာများ', 'ပြေစာ', Icons.receipt_long_outlined),
+  inventory('ကုန်ပစ္စည်းစာရင်း', 'Stock', Icons.inventory_2_outlined),
+  suppliers('ပစ္စည်းပေးသွင်းသူများ', 'Supplier', Icons.local_shipping_outlined),
+  purchaseOrders('အဝယ်အော်ဒါ (PO)', 'PO', Icons.shopping_cart_checkout),
   accountsPayable(
-    'ပေးရန်ကျန်ငွေ (AP)',
-    'ပေးရန် (AP)',
+    'ပေးရန်ကျန် (AP)',
+    'AP',
     Icons.request_quote_outlined,
   ),
-  reports('အစီရင်ခံစာ', 'အစီရင်ခံစာ', Icons.analytics_outlined),
-  credit('အကြွေးစာရင်း', 'အကြွေး', Icons.account_balance_wallet_outlined),
-  shift('ဆိုင်းနှင့် ငွေသားအံဆွဲ', 'ဆိုင်း', Icons.savings_outlined);
+  reports('အရောင်းအစီရင်ခံစာ', 'အစီရင်ခံ', Icons.analytics_outlined),
+  credit('ဖောက်သည်အကြွေး', 'အကြွေး', Icons.account_balance_wallet_outlined),
+  shift('ဆိုင်းနှင့် ငွေသား', 'ဆိုင်း', Icons.savings_outlined);
 
   const _PosTab(this.label, this.compactLabel, this.icon);
   final String label;
@@ -344,12 +344,13 @@ class _PosScreenState extends ConsumerState<PosScreen>
 
   Widget _drawerSectionLabel(String text) {
     return Padding(
-      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
       child: Text(
         text,
         style: const TextStyle(
-          fontSize: 11.5,
-          fontWeight: FontWeight.w700,
+          fontSize: 11,
+          fontWeight: FontWeight.w800,
+          letterSpacing: 0.6,
           color: PosColors.textMuted,
         ),
       ),
@@ -398,17 +399,22 @@ class _PosScreenState extends ConsumerState<PosScreen>
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Container(
-                    width: 46,
-                    height: 26,
+                  AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    width: 48,
+                    height: 30,
                     decoration: BoxDecoration(
                       color: selected
-                          ? PosColors.primary.withValues(alpha: 0.14)
+                          ? PosColors.primary
                           : Colors.transparent,
-                      borderRadius: BorderRadius.circular(999),
+                      borderRadius: BorderRadius.circular(10),
+                      boxShadow: selected ? PosShadows.primaryGlow : null,
                     ),
                     alignment: Alignment.center,
-                    child: iconWidget,
+                    child: selected && badgeIcon == null
+                        ? Icon(icon, size: 19, color: Colors.white)
+                        : iconWidget,
                   ),
                   const SizedBox(height: 2),
                   Text(
@@ -443,17 +449,19 @@ class _PosScreenState extends ConsumerState<PosScreen>
         visualDensity: VisualDensity.compact,
         horizontalTitleGap: 12,
         minLeadingWidth: 36,
-        leading: Container(
+        leading: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: selected
-                ? PosColors.primary.withValues(alpha: 0.12)
-                : PosColors.surfaceMuted,
+            color: selected ? PosColors.primary : PosColors.surfaceMuted,
             borderRadius: BorderRadius.circular(10),
+            boxShadow: selected ? PosShadows.primaryGlow : null,
           ),
           alignment: Alignment.center,
-          child: iconWidget,
+          child: selected && badgeIcon == null
+              ? Icon(icon, size: 20, color: Colors.white)
+              : iconWidget,
         ),
         title: Text(
           title,
@@ -523,7 +531,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     return [
       if (expanded)
         _drawerSectionLabel(
-          isEnglish ? 'Sales & Services' : 'အရောင်းနှင့် ဝန်ဆောင်မှု',
+          isEnglish ? 'POINT OF SALE' : 'အရောင်းစနစ်',
         ),
       tabItem(_PosTab.register),
       tabItem(_PosTab.history),
@@ -541,21 +549,21 @@ class _PosScreenState extends ConsumerState<PosScreen>
           child: Icon(
             Icons.account_balance_wallet_outlined,
             size: expanded ? 20 : 19,
-            color: creditSelected ? PosColors.primary : PosColors.textSecondary,
+            color: creditSelected ? Colors.white : PosColors.textSecondary,
           ),
         ),
         title: creditSummary.indebted > 0
             ? (isEnglish
-                  ? 'Credit Ledger (${formatMmk(creditSummary.receivable)})'
-                  : 'အကြွေးစာရင်း (${formatMmk(creditSummary.receivable)})')
-            : (isEnglish ? 'Credit Ledger' : 'အကြွေးစာရင်း'),
+                  ? 'Receivables (${formatMmk(creditSummary.receivable)})'
+                  : 'ဖောက်သည်အကြွေး (${formatMmk(creditSummary.receivable)})')
+            : (isEnglish ? 'Receivables (AR)' : 'ဖောက်သည်အကြွေး'),
         compactTitle: _PosTab.credit.compactLabel,
         onTap: () => _selectTab(_PosTab.credit),
       ),
       divider(),
       if (expanded)
         _drawerSectionLabel(
-          isEnglish ? 'Finance & Reports' : 'ငွေစာရင်းနှင့် အစီရင်ခံစာ',
+          isEnglish ? 'FINANCE & ANALYTICS' : 'ငွေစာရင်းနှင့် သုံးသပ်ချက်',
         ),
       _navEntry(
         key: Key(isDrawer ? 'drawer_shift_drawer' : 'nav_tab_shift'),
@@ -571,17 +579,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
             hasOpenShift ? Icons.lock_open_outlined : Icons.savings_outlined,
             size: expanded ? 20 : 19,
             color: shiftSelected
-                ? PosColors.primary
+                ? Colors.white
                 : (hasOpenShift ? PosColors.success : PosColors.warning),
           ),
         ),
         title: hasOpenShift
             ? (isEnglish
-                  ? 'Shift & Cash Drawer (Open)'
-                  : 'ဆိုင်းနှင့် ငွေသားအံဆွဲ (ဖွင့်ထား)')
-            : (isEnglish
-                  ? 'Open Shift (Opening Cash)'
-                  : 'ဆိုင်ဖွင့်ရန် (Opening Cash)'),
+                  ? 'Shift & Drawer (Open)'
+                  : 'ဆိုင်းနှင့် ငွေသား (ဖွင့်ထား)')
+            : (isEnglish ? 'Open Shift' : 'ဆိုင်းဖွင့်ရန်'),
         compactTitle: _PosTab.shift.compactLabel,
         onTap: () => _selectTab(_PosTab.shift),
       ),
@@ -591,8 +597,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
         isDrawer: isDrawer,
         expanded: expanded,
         icon: Icons.swap_horiz_outlined,
-        title: 'ငွေသွင်း / ငွေထုတ် (အသေးသုံး)',
-        compactTitle: 'အသေးသုံး',
+        title: isEnglish ? 'Cash In / Out' : 'ငွေသွင်း / ငွေထုတ်',
+        compactTitle: isEnglish ? 'Cash' : 'အသေးသုံး',
         onTap: () {
           if (hasOpenShift) {
             showCashMovementDialog(context);
@@ -604,7 +610,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
       divider(),
       if (expanded)
         _drawerSectionLabel(
-          isEnglish ? 'Inventory Management' : 'ကုန်ပစ္စည်း စီမံခန့်ခွဲမှု',
+          isEnglish ? 'INVENTORY & SUPPLY' : 'ကုန်ပစ္စည်းနှင့် အဝယ်',
         ),
       tabItem(
         _PosTab.inventory,
@@ -616,7 +622,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   _PosTab.inventory.icon,
                   size: expanded ? 20 : 19,
                   color: inventorySelected
-                      ? PosColors.primary
+                      ? Colors.white
                       : PosColors.textSecondary,
                 ),
               )
@@ -633,14 +639,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
           isDrawer: isDrawer,
           expanded: expanded,
           icon: Icons.qr_code_2,
-          title: 'Barcode စတစ်ကာ ထုတ်ရန်',
-          compactTitle: 'စတစ်ကာ',
+          title: isEnglish ? 'Barcode Labels' : 'Barcode စတစ်ကာ',
+          compactTitle: isEnglish ? 'Labels' : 'စတစ်ကာ',
           onTap: () => showBarcodeLabelPrintDialog(context),
         ),
       ],
       divider(),
       if (expanded)
-        _drawerSectionLabel(isEnglish ? 'System Settings' : 'စနစ် ဆက်တင်'),
+        _drawerSectionLabel(
+          isEnglish ? 'ADMINISTRATION' : 'စနစ်နှင့် ဆက်တင်',
+        ),
       _navEntry(
         key: Key(
           isDrawer ? 'drawer_switch_staff_pin' : 'nav_action_switch_staff_pin',
@@ -649,9 +657,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
         expanded: expanded,
         icon: Icons.pin_outlined,
         title: isEnglish
-            ? 'Switch staff by PIN'
+            ? 'Switch Staff (PIN)'
             : 'PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်',
-        compactTitle: 'PIN ပြောင်း',
+        compactTitle: isEnglish ? 'Staff' : 'ဝန်ထမ်း',
         onTap: () => showStaffPinSwitchDialog(context),
       ),
       if (showSync)
@@ -678,7 +686,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
         isDrawer: isDrawer,
         expanded: expanded,
         icon: Icons.backup_outlined,
-        title: 'Backup / Restore',
+        title: isEnglish ? 'Backup & Restore' : 'ဒေတာသိမ်းဆည်းမှု',
         compactTitle: 'Backup',
         onTap: () => showBackupRestoreDialog(context),
       ),
@@ -691,10 +699,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
         isDrawer: isDrawer,
         expanded: expanded,
         icon: Icons.storefront_outlined,
-        title: isEnglish
-            ? 'Shop & Receipt Info'
-            : 'ဆိုင်အချက်အလက် / ပြေစာ',
-        compactTitle: 'ဆိုင်',
+        title: isEnglish ? 'Shop & Receipt' : 'ဆိုင်နှင့် ပြေစာပုံစံ',
+        compactTitle: isEnglish ? 'Shop' : 'ဆိုင်',
         onTap: _openShopReceiptProfile,
       ),
       _navEntry(

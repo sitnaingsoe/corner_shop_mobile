@@ -12,6 +12,7 @@ import '../providers/shift_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/date_filter_bar.dart';
+import '../widgets/pos_ui_kit.dart';
 import '../widgets/pin_dialogs.dart';
 import '../widgets/shift_dialogs.dart';
 
@@ -141,51 +142,42 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
         Container(
           color: Colors.white,
           width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 8),
-          child: SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                ChoiceChip(
-                  key: const Key('reports_section_sales'),
-                  avatar: const Icon(Icons.analytics_outlined, size: 16),
-                  label: const Text('အရောင်း & EOD'),
-                  selected: effectiveSection == ReportSection.salesEod,
-                  onSelected: (_) =>
-                      setState(() => _section = ReportSection.salesEod),
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          alignment: Alignment.centerLeft,
+          child: PosPillTabBar(
+            tabs: [
+              PosPillTab(
+                key: const Key('reports_section_sales'),
+                icon: Icons.analytics_outlined,
+                label: isEnglish ? 'Sales & EOD' : 'အရောင်း & EOD',
+                selected: effectiveSection == ReportSection.salesEod,
+                onTap: () =>
+                    setState(() => _section = ReportSection.salesEod),
+              ),
+              PosPillTab(
+                key: const Key('reports_section_z_reports'),
+                icon: Icons.fact_check_outlined,
+                label: shiftHistory.isNotEmpty
+                    ? 'Z-Reports (${shiftHistory.length})'
+                    : 'Z-Reports',
+                selected: effectiveSection == ReportSection.zReports,
+                onTap: () =>
+                    setState(() => _section = ReportSection.zReports),
+              ),
+              if (!isCashier)
+                PosPillTab(
+                  key: const Key('reports_section_audit'),
+                  icon: Icons.policy_outlined,
+                  label: auditLogs.isNotEmpty
+                      ? (isEnglish
+                            ? 'Audit Trail (${auditLogs.length})'
+                            : 'လုပ်ဆောင်ချက် (${auditLogs.length})')
+                      : (isEnglish ? 'Audit Trail' : 'လုပ်ဆောင်ချက်'),
+                  selected: _section == ReportSection.auditTrail,
+                  onTap: () =>
+                      setState(() => _section = ReportSection.auditTrail),
                 ),
-                const SizedBox(width: 8),
-                ChoiceChip(
-                  key: const Key('reports_section_z_reports'),
-                  avatar: const Icon(Icons.fact_check_outlined, size: 16),
-                  label: Text(
-                    shiftHistory.isNotEmpty
-                        ? 'Z-Reports (${shiftHistory.length})'
-                        : 'Z-Reports',
-                  ),
-                  selected: effectiveSection == ReportSection.zReports,
-                  onSelected: (_) =>
-                      setState(() => _section = ReportSection.zReports),
-                ),
-                const SizedBox(width: 8),
-                if (!isCashier)
-                  ChoiceChip(
-                    key: const Key('reports_section_audit'),
-                    avatar: const Icon(Icons.policy_outlined, size: 16),
-                    label: Text(
-                      auditLogs.isNotEmpty
-                          ? (isEnglish
-                              ? 'Audit Trail (${auditLogs.length})'
-                              : 'လုပ်ဆောင်ချက် (${auditLogs.length})')
-                          : (isEnglish ? 'Audit Trail' : 'လုပ်ဆောင်ချက်'),
-                    ),
-                    selected: _section == ReportSection.auditTrail,
-                    onSelected: (_) =>
-                        setState(() => _section = ReportSection.auditTrail),
-                  ),
-                const SizedBox(width: 16),
-              ],
-            ),
+            ],
           ),
         ),
         const Divider(height: 1, color: PosColors.border),
@@ -381,6 +373,16 @@ class _SalesEodReportTab extends StatelessWidget {
             child: Center(child: CircularProgressIndicator()),
           )
         else ...[
+          if (summary != null) ...[
+            _HeroRevenueCard(
+              summary: summary!,
+              dateLabel: dateText,
+              canViewProfit: canViewProfit,
+              showProfit: !isCashier,
+              onUnlockProfit: onUnlockProfit,
+            ),
+            const SizedBox(height: 12),
+          ],
           LayoutBuilder(
             builder: (context, constraints) {
               final width = constraints.maxWidth;
@@ -437,13 +439,7 @@ class _SalesEodReportTab extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (summary != null) ...[
-            _CompactEodStrip(
-              summary: summary!,
-              canViewProfit: canViewProfit,
-              showProfit: !isCashier,
-              onUnlockProfit: onUnlockProfit,
-            ),
-            const SizedBox(height: 20),
+            const SizedBox(height: 8),
             _SectionTitle(
               isCashier
                   ? 'End-of-Day အသေးစိတ် (ငွေပေးချေမှု)'
@@ -984,17 +980,23 @@ class _ClosedShiftTile extends StatelessWidget {
         color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: PosColors.border),
-        boxShadow: PosShadows.card,
+        boxShadow: PosShadows.subtle,
       ),
+      clipBehavior: Clip.antiAlias,
       child: Material(
         color: Colors.transparent,
         child: InkWell(
           key: Key('closed_shift_${shift.id}'),
           onTap: onTap,
-          borderRadius: BorderRadius.circular(14),
-          child: Padding(
-            padding: const EdgeInsets.all(12),
+          child: IntrinsicHeight(
             child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(width: 3.5, color: varColor),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.all(12),
+                    child: Row(
               children: [
                 Container(
                   width: 38,
@@ -1063,9 +1065,13 @@ class _ClosedShiftTile extends StatelessWidget {
                 ),
                 const SizedBox(width: 6),
                 const Icon(
-                  Icons.chevron_right,
+                  Icons.chevron_right_rounded,
                   size: 20,
                   color: PosColors.textMuted,
+                ),
+              ],
+            ),
+                  ),
                 ),
               ],
             ),
@@ -1076,100 +1082,229 @@ class _ClosedShiftTile extends StatelessWidget {
   }
 }
 
-class _CompactEodStrip extends StatelessWidget {
-  const _CompactEodStrip({
+class _HeroRevenueCard extends StatelessWidget {
+  const _HeroRevenueCard({
     required this.summary,
+    required this.dateLabel,
     required this.canViewProfit,
     required this.showProfit,
     required this.onUnlockProfit,
   });
 
   final DailySalesSummary summary;
+  final String dateLabel;
   final bool canViewProfit;
   final bool showProfit;
   final VoidCallback onUnlockProfit;
 
   @override
   Widget build(BuildContext context) {
-    return Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        _StripStat(
-          color: PosColors.success,
-          label: 'Cash',
-          value: formatMmk(summary.cashAmount),
-        ),
-        _StripStat(
-          color: const Color(0xFF0284C7),
-          label: 'Digital Pay',
-          value: formatMmk(summary.digitalPayAmount),
-        ),
-        if (showProfit) ...[
-          if (canViewProfit)
-            _StripStat(
-              color: PosColors.primary,
-              label: 'အသားတင်အမြတ်',
-              value: formatMmk(summary.grossProfitAmount),
-            )
-          else
-            ActionChip(
-              key: const Key('strip_unlock_profit_button'),
-              avatar: const Icon(Icons.lock_outline, size: 15),
-              label: const Text('အမြတ်ကြည့်ရန် Manager PIN'),
-              onPressed: onUnlockProfit,
+    final english = appLanguageListenable.value == AppLanguage.en;
+    final avgBasket = summary.saleCount > 0
+        ? (summary.totalAmount / summary.saleCount).round()
+        : 0;
+
+    return Container(
+      key: const Key('eod_hero_revenue_card'),
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        gradient: PosGradients.primary,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: PosShadows.primaryGlow,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4),
+                decoration: BoxDecoration(
+                  color: Colors.white.withValues(alpha: 0.18),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    const Icon(
+                      Icons.calendar_today_outlined,
+                      size: 12,
+                      color: Colors.white,
+                    ),
+                    const SizedBox(width: 5),
+                    Text(
+                      dateLabel,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w700,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Spacer(),
+              if (showProfit && canViewProfit)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 9,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.2),
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '${english ? 'Margin' : 'အမြတ်'} ${summary.profitMarginPercent.toStringAsFixed(1)}%',
+                    style: const TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w800,
+                      color: Colors.white,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Text(
+            english ? 'Total Sales Revenue' : 'စုစုပေါင်း ရောင်းရငွေ',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: Colors.white.withValues(alpha: 0.86),
             ),
+          ),
+          const SizedBox(height: 2),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              formatMmk(summary.totalAmount),
+              style: const TextStyle(
+                fontSize: 28,
+                fontWeight: FontWeight.w800,
+                letterSpacing: -0.5,
+                color: Colors.white,
+              ),
+            ),
+          ),
+          const SizedBox(height: 14),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              _HeroGlassPill(
+                icon: Icons.receipt_long_outlined,
+                label: english ? 'Sales' : 'အရောင်း',
+                value: '${summary.saleCount} ကြိမ်',
+              ),
+              _HeroGlassPill(
+                icon: Icons.shopping_basket_outlined,
+                label: english ? 'Avg Basket' : 'ပျမ်းမျှတန်ဖိုး',
+                value: formatMmk(avgBasket),
+              ),
+              if (showProfit)
+                canViewProfit
+                    ? _HeroGlassPill(
+                        icon: Icons.trending_up_rounded,
+                        label: english ? 'Net Profit' : 'အသားတင်အမြတ်',
+                        value: formatMmk(summary.grossProfitAmount),
+                      )
+                    : Material(
+                        color: Colors.white.withValues(alpha: 0.16),
+                        borderRadius: BorderRadius.circular(11),
+                        child: InkWell(
+                          onTap: onUnlockProfit,
+                          borderRadius: BorderRadius.circular(11),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 11,
+                              vertical: 8,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                const Icon(
+                                  Icons.lock_outline,
+                                  size: 15,
+                                  color: Colors.white,
+                                ),
+                                const SizedBox(width: 6),
+                                Text(
+                                  english
+                                      ? 'Unlock Profit'
+                                      : 'အမြတ်ကြည့်ရန် PIN',
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+              else
+                _HeroGlassPill(
+                  icon: Icons.account_balance_wallet_outlined,
+                  label: english ? 'Collected' : 'လက်ခံရရှိငွေ',
+                  value: formatMmk(summary.paidAmount),
+                ),
+            ],
+          ),
         ],
-      ],
+      ),
     );
   }
 }
 
-class _StripStat extends StatelessWidget {
-  const _StripStat({
-    required this.color,
+class _HeroGlassPill extends StatelessWidget {
+  const _HeroGlassPill({
+    required this.icon,
     required this.label,
     required this.value,
   });
 
-  final Color color;
+  final IconData icon;
   final String label;
   final String value;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
       decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.07),
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: color.withValues(alpha: 0.18)),
+        color: Colors.white.withValues(alpha: 0.15),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 6),
-          Text(
-            '$label: ',
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: PosColors.textSecondary,
-            ),
-          ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 12.5,
-              fontWeight: FontWeight.w800,
-              color: color,
-            ),
+          Icon(icon, size: 15, color: Colors.white.withValues(alpha: 0.92)),
+          const SizedBox(width: 7),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  fontSize: 10,
+                  fontWeight: FontWeight.w600,
+                  color: Colors.white.withValues(alpha: 0.82),
+                ),
+              ),
+              Text(
+                value,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w800,
+                  color: Colors.white,
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -1419,14 +1554,35 @@ class _ProfitSummaryCard extends StatelessWidget {
                   color: PosColors.warning,
                 ),
                 const Divider(height: 14),
-                _BreakdownRow(
-                  label:
-                      'အသားတင်အမြတ် (Profit • ${summary.profitMarginPercent.toStringAsFixed(1)}%)',
-                  value: formatMmk(summary.grossProfitAmount),
-                  color: summary.grossProfitAmount >= 0
-                      ? PosColors.success
-                      : PosColors.danger,
-                  isBold: true,
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color:
+                        (summary.grossProfitAmount >= 0
+                                ? PosColors.success
+                                : PosColors.danger)
+                            .withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(11),
+                    border: Border.all(
+                      color:
+                          (summary.grossProfitAmount >= 0
+                                  ? PosColors.success
+                                  : PosColors.danger)
+                              .withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: _BreakdownRow(
+                    label:
+                        'အသားတင်အမြတ် (Profit • ${summary.profitMarginPercent.toStringAsFixed(1)}%)',
+                    value: formatMmk(summary.grossProfitAmount),
+                    color: summary.grossProfitAmount >= 0
+                        ? PosColors.success
+                        : PosColors.danger,
+                    isBold: true,
+                  ),
                 ),
                 if (summary.cashOutExpenses > 0)
                   _BreakdownRow(
@@ -1476,29 +1632,40 @@ class _TopSellingCard extends StatelessWidget {
           else
             ...List.generate(products.length, (i) {
               final p = products[i];
-              final isTop = i == 0;
+              final maxRev = products.fold<int>(
+                1,
+                (m, e) => e.revenueAmount > m ? e.revenueAmount : m,
+              );
+              final ratio = (p.revenueAmount / maxRev).clamp(0.05, 1.0);
+              final Color badgeBg = switch (i) {
+                0 => const Color(0xFFF59E0B),
+                1 => const Color(0xFF64748B),
+                2 => const Color(0xFFB45309),
+                _ => PosColors.primaryLight,
+              };
+              final Color badgeFg = i < 3 ? Colors.white : PosColors.primaryDark;
+
               return Padding(
-                padding: EdgeInsets.only(top: i == 0 ? 0 : 8, bottom: 8),
+                padding: EdgeInsets.only(top: i == 0 ? 2 : 10, bottom: 8),
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     Row(
                       children: [
                         Container(
-                          width: 26,
-                          height: 26,
+                          width: 28,
+                          height: 28,
                           alignment: Alignment.center,
                           decoration: BoxDecoration(
-                            color: isTop
-                                ? PosColors.primary
-                                : PosColors.primaryLight,
-                            borderRadius: BorderRadius.circular(7),
+                            color: badgeBg,
+                            borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            '${i + 1}',
+                            '#${i + 1}',
                             style: TextStyle(
-                              fontSize: 12,
+                              fontSize: 11.5,
                               fontWeight: FontWeight.w800,
-                              color: isTop ? Colors.white : PosColors.primary,
+                              color: badgeFg,
                             ),
                           ),
                         ),
@@ -1509,9 +1676,11 @@ class _TopSellingCard extends StatelessWidget {
                             children: [
                               Text(
                                 p.productName,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontSize: 13.5,
-                                  fontWeight: FontWeight.w600,
+                                  fontWeight: FontWeight.w700,
                                   color: PosColors.textPrimary,
                                 ),
                               ),
@@ -1533,8 +1702,8 @@ class _TopSellingCard extends StatelessWidget {
                               formatMmk(p.revenueAmount),
                               style: const TextStyle(
                                 fontSize: 13.5,
-                                fontWeight: FontWeight.w700,
-                                color: PosColors.primary,
+                                fontWeight: FontWeight.w800,
+                                color: PosColors.primaryDark,
                               ),
                             ),
                             if (canViewProfit)
@@ -1550,9 +1719,21 @@ class _TopSellingCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    const SizedBox(height: 6),
+                    ClipRRect(
+                      borderRadius: BorderRadius.circular(999),
+                      child: LinearProgressIndicator(
+                        value: ratio,
+                        minHeight: 6,
+                        backgroundColor: PosColors.surfaceMuted,
+                        valueColor: AlwaysStoppedAnimation<Color>(
+                          i == 0 ? const Color(0xFFF59E0B) : PosColors.primary,
+                        ),
+                      ),
+                    ),
                     if (i != products.length - 1)
                       const Padding(
-                        padding: EdgeInsets.only(top: 8),
+                        padding: EdgeInsets.only(top: 10),
                         child: Divider(height: 1, color: PosColors.border),
                       ),
                   ],

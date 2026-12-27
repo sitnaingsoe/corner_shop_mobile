@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
 
 import '../../domain/entities/pos_enums.dart';
@@ -421,7 +422,7 @@ class _OpenShiftFormState extends ConsumerState<_OpenShiftForm> {
           controller: _cashController,
           keyboardType: TextInputType.number,
           decoration: InputDecoration(
-            labelText: 'အံဆွဲထဲရှိ အရင်းငွေ (Opening Cash - ကျပ်) *',
+            labelText: tr('အဖွင့် အရင်းငွေ (ကျပ်) *'),
             prefixIcon: const Icon(Icons.savings_outlined),
             errorText: _error,
           ),
@@ -443,9 +444,9 @@ class _OpenShiftFormState extends ConsumerState<_OpenShiftForm> {
         TextField(
           key: const Key('opening_note_field'),
           controller: _noteController,
-          decoration: const InputDecoration(
-            labelText: 'မှတ်ချက် (ထည့်လိုပါက)',
-            hintText: 'ဥပမာ - မနက်ပိုင်း အကြွေစုံ အရင်းငွေ',
+          decoration: InputDecoration(
+            labelText: tr('မှတ်ချက်'),
+            hintText: tr('ဥပမာ - မနက်ပိုင်း အကြွေစုံ အရင်းငွေ'),
             prefixIcon: Icon(Icons.note_outlined),
           ),
         ),
@@ -625,7 +626,7 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                 keyboardType: TextInputType.number,
                 autofocus: true,
                 decoration: InputDecoration(
-                  labelText: 'ငွေပမာဏ (ကျပ်) *',
+                  labelText: tr('ငွေပမာဏ (ကျပ်) *'),
                   prefixIcon: Icon(
                     isOut
                         ? Icons.remove_circle_outline
@@ -638,9 +639,9 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
               TextField(
                 key: const Key('cash_movement_reason_field'),
                 controller: _reasonController,
-                decoration: const InputDecoration(
-                  labelText: 'အကြောင်းအရင်း *',
-                  hintText: 'ဥပမာ - ရေသန့်ဖိုး၊ ကားခ',
+                decoration: InputDecoration(
+                  labelText: tr('အကြောင်းအရင်း *'),
+                  hintText: tr('ဥပမာ - ရေသန့်ဖိုး၊ ကားခ'),
                   prefixIcon: Icon(Icons.edit_note),
                 ),
               ),
@@ -664,8 +665,8 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
               TextField(
                 key: const Key('cash_movement_note_field'),
                 controller: _noteController,
-                decoration: const InputDecoration(
-                  labelText: 'အသေးစိတ်မှတ်ချက် (ထည့်လိုပါက)',
+                decoration: InputDecoration(
+                  labelText: tr('မှတ်ချက်'),
                   prefixIcon: Icon(Icons.notes_outlined),
                 ),
               ),
@@ -871,7 +872,7 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                 keyboardType: TextInputType.number,
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
-                  labelText: 'အံဆွဲထဲရှိ တကယ့်ငွေသား (Actual Counted Cash) *',
+                  labelText: tr('အံဆွဲထဲရှိ ငွေသား (ကျပ်) *'),
                   prefixIcon: const Icon(Icons.payments_outlined),
                   errorText: _error,
                 ),
@@ -949,8 +950,8 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
               TextField(
                 key: const Key('closing_note_field'),
                 controller: _noteController,
-                decoration: const InputDecoration(
-                  labelText: 'ဆိုင်ပိတ်မှတ်ချက် (ကွာဟချက်ရှိပါက ရေးမှတ်ရန်)',
+                decoration: InputDecoration(
+                  labelText: tr('ဆိုင်ပိတ်မှတ်ချက် (ကွာဟချက်ရှိပါက ရေးမှတ်ရန်)'),
                   prefixIcon: Icon(Icons.note_outlined),
                 ),
               ),
