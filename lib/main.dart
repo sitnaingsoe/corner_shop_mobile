@@ -54,7 +54,7 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
     return ValueListenableBuilder<AppLanguage>(
       valueListenable: appLanguageListenable,
       builder: (context, _, _) => MaterialApp(
-      title: 'Corner Shop POS',
+      title: 'MyshopPos',
       debugShowCheckedModeBanner: false,
       theme: buildPosTheme(),
       home: Builder(
@@ -67,9 +67,7 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
                   auth.legacyConfirmRequest != null);
           final Widget content;
           if (auth.isBootstrapping) {
-            content = const Scaffold(
-              body: Center(child: CircularProgressIndicator()),
-            );
+            content = const _BrandSplashScreen();
           } else if (!auth.isAuthenticated) {
             content = const LoginScreen();
           } else if (isCheckingAccess) {
@@ -108,6 +106,97 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
           return Stack(fit: StackFit.expand, children: [content, ...overlays]);
         },
       ),
+      ),
+    );
+  }
+}
+
+/// Branded splash screen shown while the app bootstraps local config/session.
+class _BrandSplashScreen extends StatelessWidget {
+  const _BrandSplashScreen();
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      key: const Key('brand_splash_screen'),
+      body: Container(
+        width: double.infinity,
+        height: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [PosColors.primary, PosColors.primaryDark],
+          ),
+        ),
+        child: SafeArea(
+          child: Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 108,
+                  height: 108,
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.14),
+                    borderRadius: BorderRadius.circular(28),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.25),
+                      width: 1.5,
+                    ),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x33000000),
+                        blurRadius: 24,
+                        offset: Offset(0, 10),
+                      ),
+                    ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(26),
+                    child: Image.asset(
+                      'assets/branding/app_icon.png',
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => const Icon(
+                        Icons.storefront_rounded,
+                        size: 56,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 20),
+                const Text(
+                  'MyshopPos',
+                  style: TextStyle(
+                    fontSize: 28,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.4,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  'Smart Point of Sale',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                    color: Colors.white.withValues(alpha: 0.85),
+                  ),
+                ),
+                const SizedBox(height: 32),
+                const SizedBox(
+                  width: 24,
+                  height: 24,
+                  child: CircularProgressIndicator(
+                    strokeWidth: 2.5,
+                    color: Colors.white,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

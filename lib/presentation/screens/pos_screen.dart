@@ -774,6 +774,18 @@ class _PosScreenState extends ConsumerState<PosScreen>
     });
   }
 
+  String _accountInitials(String fullName) {
+    final trimmed = fullName.trim();
+    if (trimmed.isEmpty) return 'U';
+    final parts = trimmed.split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+    if (parts.length >= 2) {
+      final first = parts.first.characters.first;
+      final last = parts.last.characters.first;
+      return '$first$last'.toUpperCase();
+    }
+    return trimmed.characters.take(2).toString().toUpperCase();
+  }
+
   @override
   Widget build(BuildContext context) {
     final session = ref.watch(authNotifierProvider.select((s) => s.session))!;
@@ -1078,43 +1090,21 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 ),
                 PopupMenuButton<String>(
                   key: const Key('pos_account_menu'),
-                  tooltip: 'ဆက်လက်လုပ်ဆောင်ရန်',
+                  tooltip: isEnglish
+                      ? 'Account & Quick Actions'
+                      : 'အကောင့်နှင့် အမြန်သုံး',
+                  offset: const Offset(0, 44),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
                   onSelected: (value) {
-                    if (value == 'recent_receipts') {
-                      _selectTab(_PosTab.history);
-                    } else if (value == 'low_stock') {
+                    if (value == 'low_stock') {
                       showLowStockAlertDialog(
                         context,
                         onGoToInventory: () => _selectTab(_PosTab.inventory),
                       );
-                    } else if (value == 'credit_ledger') {
-                      _selectTab(_PosTab.credit);
-                    } else if (value == 'purchase_orders') {
-                      _selectTab(_PosTab.purchaseOrders);
-                    } else if (value == 'suppliers_ap') {
-                      _selectTab(_PosTab.suppliers);
-                    } else if (value == 'accounts_payable') {
-                      _selectTab(_PosTab.accountsPayable);
-                    } else if (value == 'barcode_labels') {
-                      showBarcodeLabelPrintDialog(context);
-                    } else if (value == 'shift_drawer') {
-                      _selectTab(_PosTab.shift);
-                    } else if (value == 'cash_in_out') {
-                      if (hasOpenShift) {
-                        showCashMovementDialog(context);
-                      } else {
-                        _selectTab(_PosTab.shift);
-                      }
                     } else if (value == 'switch_staff_pin') {
                       showStaffPinSwitchDialog(context);
-                    } else if (value == 'manage_staff') {
-                      showStaffManagementDialog(context);
-                    } else if (value == 'backup_restore') {
-                      showBackupRestoreDialog(context);
-                    } else if (value == 'shop_profile') {
-                      _openShopReceiptProfile();
-                    } else if (value == 'printer_tax') {
-                      _openPrinterSettings();
                     } else if (value == 'check_update') {
                       _checkForUpdateManually();
                     } else if (value == 'logout') {
@@ -1122,24 +1112,56 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     }
                   },
                   itemBuilder: (_) => [
-                    if (!isTabletLandscape)
-                      PopupMenuItem(
-                        value: 'recent_receipts',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Badge(
-                            isLabelVisible: salesSummary.receiptCount > 0,
-                            label: Text('${salesSummary.receiptCount}'),
-                            child: const Icon(Icons.receipt_long_outlined),
+                    PopupMenuItem<String>(
+                      enabled: false,
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 18,
+                            backgroundColor: PosColors.primary.withValues(
+                              alpha: 0.12,
+                            ),
+                            child: Text(
+                              _accountInitials(session.fullName),
+                              style: const TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w700,
+                                color: PosColors.primary,
+                              ),
+                            ),
                           ),
-                          title: Text(
-                            salesSummary.receiptCount > 0
-                                ? 'ပြေစာမှတ်တမ်း (${salesSummary.receiptCount})'
-                                : 'ပြေစာမှတ်တမ်း',
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  session.fullName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 13.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: PosColors.textPrimary,
+                                  ),
+                                ),
+                                Text(
+                                  '${session.role.label} • ${counter.name}',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 11.5,
+                                    color: PosColors.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
-                        ),
+                        ],
                       ),
+                    ),
+                    const PopupMenuDivider(height: 8),
                     if (!isTabletLandscape && lowStockCount > 0)
                       PopupMenuItem(
                         value: 'low_stock',
@@ -1153,169 +1175,85 @@ class _PosScreenState extends ConsumerState<PosScreen>
                               Icons.notifications_active_outlined,
                             ),
                           ),
-                          title: Text('Stock နည်းသတိပေးချက် ($lowStockCount)'),
-                        ),
-                      ),
-                    if (!isTabletLandscape)
-                      PopupMenuItem(
-                        value: 'shift_drawer',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Badge(
-                            smallSize: 8,
-                            backgroundColor: hasOpenShift
-                                ? PosColors.success
-                                : PosColors.warning,
-                            child: const Icon(Icons.savings_outlined),
-                          ),
                           title: Text(
-                            hasOpenShift
-                                ? 'ဆိုင်းနှင့် ငွေသားအံဆွဲ'
-                                : 'ဆိုင်ဖွင့်ရန် (Opening Cash)',
+                            isEnglish
+                                ? 'Low Stock Alerts ($lowStockCount)'
+                                : 'Stock နည်းသတိပေးချက် ($lowStockCount)',
                           ),
                         ),
                       ),
-                    const PopupMenuItem(
-                      value: 'credit_ledger',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.account_balance_wallet_outlined),
-                        title: Text('အကြွေးစာရင်း'),
-                      ),
-                    ),
-                    if (canManagePurchases) ...[
-                      const PopupMenuItem(
-                        value: 'purchase_orders',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.shopping_cart_checkout),
-                          title: Text('အဝယ်အော်ဒါ (PO)'),
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'suppliers_ap',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.local_shipping_outlined),
-                          title: Text('Supplier များ'),
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'accounts_payable',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.request_quote_outlined),
-                          title: Text('ပေးရန်ကျန်ငွေ (AP)'),
-                        ),
-                      ),
-                      const PopupMenuItem(
-                        value: 'barcode_labels',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.qr_code_2),
-                          title: Text('Barcode စတစ်ကာ ထုတ်ရန်'),
-                        ),
-                      ),
-                    ],
-                    if (isTabletLandscape)
-                      PopupMenuItem(
-                        value: 'shift_drawer',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(
-                            hasOpenShift
-                                ? Icons.summarize_outlined
-                                : Icons.lock_open_outlined,
-                          ),
-                          title: Text(
-                            hasOpenShift
-                                ? 'ဆိုင်းစာရင်း (X/Z-Report)'
-                                : 'ဆိုင်ဖွင့်ရန် (Shift Open)',
-                          ),
-                        ),
-                      ),
-                    const PopupMenuItem(
-                      value: 'cash_in_out',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.swap_horiz_outlined),
-                        title: Text('ငွေသွင်း / ငွေထုတ် (အသေးသုံး)'),
-                      ),
-                    ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'switch_staff_pin',
                       child: ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.pin_outlined),
-                        title: Text('PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်'),
-                      ),
-                    ),
-                    if (session.role.isManagerOrOwner)
-                      const PopupMenuItem(
-                        value: 'manage_staff',
-                        child: ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: Icon(Icons.groups_outlined),
-                          title: Text('ဝန်ထမ်းစီမံရန်'),
+                        leading: const Icon(Icons.pin_outlined),
+                        title: Text(
+                          isEnglish
+                              ? 'Switch Staff (PIN)'
+                              : 'PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်',
                         ),
                       ),
-                    const PopupMenuItem(
-                      value: 'backup_restore',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.backup_outlined),
-                        title: Text('Backup / Restore'),
-                      ),
                     ),
-                    const PopupMenuItem(
-                      value: 'shop_profile',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.storefront_outlined),
-                        title: Text('ဆိုင်အချက်အလက် / ပြေစာ'),
-                      ),
-                    ),
-                    const PopupMenuItem(
-                      value: 'printer_tax',
-                      child: ListTile(
-                        dense: true,
-                        contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.print_outlined),
-                        title: Text('Printer နှင့် အခွန်'),
-                      ),
-                    ),
-                    const PopupMenuItem(
+                    PopupMenuItem(
                       value: 'check_update',
                       child: ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.system_update_outlined),
-                        title: Text('Update စစ်ဆေးမည်'),
+                        leading: const Icon(Icons.system_update_outlined),
+                        title: Text(
+                          isEnglish ? 'Check for Update' : 'Update စစ်ဆေးမည်',
+                        ),
                       ),
                     ),
-                    const PopupMenuItem(
+                    const PopupMenuDivider(height: 8),
+                    PopupMenuItem(
                       value: 'logout',
                       child: ListTile(
                         dense: true,
                         contentPadding: EdgeInsets.zero,
-                        leading: Icon(Icons.logout, color: PosColors.danger),
-                        title: Text('အကောင့်မှ ထွက်မည်'),
+                        leading: const Icon(
+                          Icons.logout,
+                          color: PosColors.danger,
+                        ),
+                        title: Text(
+                          isEnglish ? 'Logout' : 'အကောင့်မှ ထွက်မည်',
+                          style: const TextStyle(color: PosColors.danger),
+                        ),
                       ),
                     ),
                   ],
-                  icon: const Icon(Icons.more_vert),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 4,
+                      vertical: 6,
+                    ),
+                    child: Badge(
+                      isLabelVisible: !isTabletLandscape && lowStockCount > 0,
+                      smallSize: 8,
+                      backgroundColor: PosColors.warning,
+                      child: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: PosColors.primary.withValues(alpha: 0.12),
+                          shape: BoxShape.circle,
+                          border: Border.all(
+                            color: PosColors.primary.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        alignment: Alignment.center,
+                        child: Text(
+                          _accountInitials(session.fullName),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: PosColors.primary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
                 ),
                 const SizedBox(width: 4),
               ],
