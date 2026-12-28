@@ -6,7 +6,7 @@ import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../../domain/repositories/catalog_repository.dart';
 import '../../domain/utils/pos_sync_policy.dart';
-import '../local/pos_local_datasource.dart';
+import '../local/datasources/local_datasource_interfaces.dart';
 import '../local/session_preferences.dart';
 import '../remote/dio_pos_api_client.dart';
 
@@ -45,7 +45,7 @@ class CatalogRepositoryImpl implements CatalogRepository {
   }
   CatalogRepositoryImpl({
     required SessionPreferences preferences,
-    required PosLocalDataSource localDataSource,
+    required CatalogLocalDataSource localDataSource,
     required DioPosApiClient apiClient,
     bool enableServerSync = serverPosSyncEnabledDefault,
   }) : _preferences = preferences,
@@ -54,7 +54,7 @@ class CatalogRepositoryImpl implements CatalogRepository {
        _enableServerSync = enableServerSync;
 
   final SessionPreferences _preferences;
-  final PosLocalDataSource _local;
+  final CatalogLocalDataSource _local;
   final DioPosApiClient _apiClient;
   final bool _enableServerSync;
 

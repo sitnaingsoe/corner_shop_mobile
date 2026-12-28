@@ -34,6 +34,63 @@ class PurchaseState {
 
   int get openPoCount => purchaseOrders.where((po) => po.canReceive).length;
 
+  List<PurchaseOrder> unpaidOrdersForSupplier(String supplierId) =>
+      purchaseOrders
+          .where((po) => po.supplierId == supplierId && po.balanceDue > 0)
+          .toList()
+        ..sort((a, b) => a.createdAt.compareTo(b.createdAt));
+
+  List<PurchaseOrder> ordersForSupplier(String supplierId) =>
+      purchaseOrders.where((po) => po.supplierId == supplierId).toList();
+
+  List<SupplierLedgerEntry> ledgerForSupplier(String supplierId) =>
+      supplierLedger.where((e) => e.supplierId == supplierId).toList();
+
+  int maxOverdueDaysForSupplier(Supplier supplier, {DateTime? now}) {
+    var maxDays = 0;
+    for (final po in unpaidOrdersForSupplier(supplier.id)) {
+      final d = po.overdueDaysForTerm(supplier.paymentTermDays, now: now);
+      if (d > maxDays) maxDays = d;
+    }
+    return maxDays;
+  }
+
+  int overdueAmountForSupplier(Supplier supplier, {DateTime? now}) {
+    var total = 0;
+    for (final po in unpaidOrdersForSupplier(supplier.id)) {
+      if (po.overdueDaysForTerm(supplier.paymentTermDays, now: now) > 0) {
+        total += po.balanceDue;
+      }
+    }
+    return total;
+  }
+
+  int get overduePayableTotal => suppliers.fold<int>(
+    0,
+    (sum, s) => sum + overdueAmountForSupplier(s),
+  );
+
+  int get overdueSupplierCount =>
+      suppliers.where((s) => maxOverdueDaysForSupplier(s) > 0).length;
+
+  ({int days0To7, int days8To30, int days31Plus}) get apAgingBuckets {
+    var b0 = 0;
+    var b8 = 0;
+    var b31 = 0;
+    for (final po in purchaseOrders) {
+      if (po.balanceDue <= 0) continue;
+      final age = po.ageDays();
+      if (age <= 7) {
+        b0 += po.balanceDue;
+      } else if (age <= 30) {
+        b8 += po.balanceDue;
+      } else {
+        b31 += po.balanceDue;
+      }
+    }
+    return (days0To7: b0, days8To30: b8, days31Plus: b31);
+  }
+
   PurchaseState copyWith({
     List<Supplier>? suppliers,
     List<PurchaseOrder>? purchaseOrders,
@@ -92,6 +149,7 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
     String? phone,
     String? address,
     String? note,
+    int paymentTermDays = 0,
   }) async {
     final session = ref.read(authNotifierProvider).session;
     if (session == null) {
@@ -105,6 +163,7 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
         phone: phone,
         address: address,
         note: note,
+        paymentTermDays: paymentTermDays,
       );
       await refreshPurchases(session: session);
       return (supplier: saved, error: null);

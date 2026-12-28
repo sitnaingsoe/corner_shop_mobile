@@ -24,6 +24,8 @@ class SalesHistoryView extends ConsumerStatefulWidget {
 class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
   bool _refreshing = false;
   SyncStatus? _syncFilter;
+  SaleStatus? _statusFilter;
+  String _search = '';
   DateFilterSelection _dateFilter = const DateFilterSelection.all();
 
   @override
@@ -81,9 +83,16 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
         .where((r) => _dateFilter.matches(r.createdAt))
         .toList();
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
-    final receipts = _syncFilter == null
-        ? dateReceipts
-        : dateReceipts.where((r) => r.syncStatus == _syncFilter).toList();
+    final q = _search.trim().toLowerCase();
+    final receipts = dateReceipts.where((r) {
+      if (_syncFilter != null && r.syncStatus != _syncFilter) return false;
+      if (_statusFilter != null && r.status != _statusFilter) return false;
+      if (q.isEmpty) return true;
+      return r.invoiceNumber.toLowerCase().contains(q) ||
+          (r.customerName?.toLowerCase().contains(q) ?? false) ||
+          r.cashierName.toLowerCase().contains(q) ||
+          r.items.any((i) => i.productName.toLowerCase().contains(q));
+    }).toList();
     final completedTotal = receipts
         .where((r) => r.status == SaleStatus.completed)
         .fold<int>(0, (sum, r) => sum + r.totalAmount);
@@ -216,6 +225,55 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                   ),
                 ],
                 const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: [
+                    SizedBox(
+                      width: 260,
+                      child: TextField(
+                        key: const Key('sales_history_search_field'),
+                        onChanged: (v) => setState(() => _search = v),
+                        decoration: InputDecoration(
+                          hintText: english
+                              ? 'Search invoice #, customer, or item...'
+                              : 'ပြေစာနံပါတ်၊ ဖောက်သည် သို့မဟုတ် ပစ္စည်းရှာရန်...',
+                          prefixIcon: const Icon(Icons.search),
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    ChoiceChip(
+                      key: const Key('history_status_all'),
+                      label: Text(english ? 'All' : 'အားလုံး'),
+                      selected: _statusFilter == null,
+                      onSelected: (_) => setState(() => _statusFilter = null),
+                    ),
+                    ChoiceChip(
+                      key: const Key('history_status_completed'),
+                      label: Text(english ? 'Completed' : 'ပြီးစီး'),
+                      selected: _statusFilter == SaleStatus.completed,
+                      onSelected: (_) =>
+                          setState(() => _statusFilter = SaleStatus.completed),
+                    ),
+                    ChoiceChip(
+                      key: const Key('history_status_refunded'),
+                      label: Text(english ? 'Refunded' : 'ငွေပြန်အမ်း'),
+                      selected: _statusFilter == SaleStatus.refunded,
+                      onSelected: (_) =>
+                          setState(() => _statusFilter = SaleStatus.refunded),
+                    ),
+                    ChoiceChip(
+                      key: const Key('history_status_voided'),
+                      label: Text(english ? 'Voided' : 'ပယ်ဖျက်'),
+                      selected: _statusFilter == SaleStatus.voided,
+                      onSelected: (_) =>
+                          setState(() => _statusFilter = SaleStatus.voided),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
                 DateFilterBar(
                   keyPrefix: 'history_date',
                   value: _dateFilter,

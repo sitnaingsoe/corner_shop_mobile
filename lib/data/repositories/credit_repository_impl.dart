@@ -2,13 +2,13 @@ import '../../domain/entities/credit_entities.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/repositories/credit_repository.dart';
-import '../local/pos_local_datasource.dart';
+import '../local/datasources/local_datasource_interfaces.dart';
 
 class CreditRepositoryImpl implements CreditRepository {
-  CreditRepositoryImpl({required PosLocalDataSource localDataSource})
+  CreditRepositoryImpl({required CreditLocalDataSource localDataSource})
     : _local = localDataSource;
 
-  final PosLocalDataSource _local;
+  final CreditLocalDataSource _local;
 
   @override
   Future<List<Customer>> fetchCustomers({required UserSession session}) async {

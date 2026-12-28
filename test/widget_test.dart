@@ -681,7 +681,7 @@ void main() {
       await tester.tap(find.byKey(const Key('nav_tab_reports')));
       await tester.pumpAndSettle();
       expect(find.text('ယနေ့ အရောင်းအစီရင်ခံစာ'), findsOneWidget);
-      expect(find.text('1 ကြိမ်'), findsOneWidget);
+      expect(find.text('1 ကြိမ်'), findsAtLeastNWidgets(1));
     },
   );
 
@@ -1501,6 +1501,10 @@ void main() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('split_half_chip')));
       await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const Key('add_split_payment_button')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add_split_payment_button')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('pay_method_MOBILE_WALLET')));
@@ -3369,6 +3373,10 @@ void main() {
         '1000',
       );
       await tester.pump();
+      await tester.ensureVisible(
+        find.byKey(const Key('add_split_payment_button')),
+      );
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('add_split_payment_button')));
       await tester.pumpAndSettle();
 

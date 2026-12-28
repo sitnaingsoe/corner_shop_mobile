@@ -1,12 +1,12 @@
 import '../../domain/entities/audit_entities.dart';
 import '../../domain/repositories/audit_repository.dart';
-import '../local/pos_local_datasource.dart';
+import '../local/datasources/local_datasource_interfaces.dart';
 
 class AuditRepositoryImpl implements AuditRepository {
-  AuditRepositoryImpl({required PosLocalDataSource localDataSource})
+  AuditRepositoryImpl({required AuditLocalDataSource localDataSource})
     : _local = localDataSource;
 
-  final PosLocalDataSource _local;
+  final AuditLocalDataSource _local;
 
   @override
   Future<void> recordAuditLog(AuditLogEntry entry) {

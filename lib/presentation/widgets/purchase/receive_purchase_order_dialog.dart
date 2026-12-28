@@ -1,0 +1,581 @@
+part of '../purchase_management_view.dart';
+
+class ReceivePurchaseOrderDialog extends ConsumerStatefulWidget {
+  const ReceivePurchaseOrderDialog({super.key, required this.order});
+
+  final PurchaseOrder order;
+
+  @override
+  ConsumerState<ReceivePurchaseOrderDialog> createState() =>
+      _ReceivePurchaseOrderDialogState();
+}
+
+class _ReceivePurchaseOrderDialogState
+    extends ConsumerState<ReceivePurchaseOrderDialog> {
+  static const _wac = CalculateWeightedAverageCostUseCase();
+
+  late final Map<String, TextEditingController> _qtyControllers;
+  late final Map<String, TextEditingController> _costControllers;
+  final _paidNowController = TextEditingController(text: '0');
+  PaymentMethod _paymentMethod = PaymentMethod.cash;
+  final _refController = TextEditingController();
+  final _noteController = TextEditingController();
+  bool _submitting = false;
+  String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _qtyControllers = {
+      for (final item in widget.order.items)
+        item.id: TextEditingController(text: formatQty(item.remainingQty)),
+    };
+    _costControllers = {
+      for (final item in widget.order.items)
+        item.id: TextEditingController(text: item.unitCost.toString()),
+    };
+  }
+
+  @override
+  void dispose() {
+    for (final c in _qtyControllers.values) {
+      c.dispose();
+    }
+    for (final c in _costControllers.values) {
+      c.dispose();
+    }
+    _paidNowController.dispose();
+    _refController.dispose();
+    _noteController.dispose();
+    super.dispose();
+  }
+
+  int get _batchValue {
+    var total = 0;
+    for (final item in widget.order.items) {
+      final qty = double.tryParse(_qtyControllers[item.id]!.text.trim()) ?? 0;
+      final cost = int.tryParse(_costControllers[item.id]!.text.trim()) ?? 0;
+      if (qty > 0 && cost >= 0) {
+        total += (qty * cost).round();
+      }
+    }
+    return total;
+  }
+
+  Future<void> _submit() async {
+    final inputs = <ReceivePurchaseItemInput>[];
+    for (final item in widget.order.items) {
+      if (item.isFullyReceived) continue;
+      final qty = double.tryParse(_qtyControllers[item.id]!.text.trim()) ?? 0;
+      final cost = int.tryParse(_costControllers[item.id]!.text.trim()) ?? 0;
+      if (qty <= 0) continue;
+      if (qty > item.remainingQty + 0.0001) {
+        setState(
+          () => _error =
+              '${item.productName} လက်ခံအရေအတွက်သည် ကျန် (${formatQty(item.remainingQty)}) ထက် မကျော်ရပါ။',
+        );
+        return;
+      }
+      inputs.add(
+        ReceivePurchaseItemInput(
+          purchaseOrderItemId: item.id,
+          receiveQty: qty,
+          unitCostOverride: cost,
+        ),
+      );
+    }
+    if (inputs.isEmpty) {
+      setState(() => _error = 'လက်ခံမည့် ပစ္စည်းအရေအတွက် ထည့်သွင်းပါ။');
+      return;
+    }
+
+    final paidNow = int.tryParse(_paidNowController.text.trim()) ?? 0;
+    setState(() {
+      _submitting = true;
+      _error = null;
+    });
+
+    final res = await ref
+        .read(purchaseNotifierProvider.notifier)
+        .receivePurchaseOrder(
+          purchaseOrderId: widget.order.id,
+          items: inputs,
+          paidNow: paidNow,
+          paymentMethod: _paymentMethod,
+          referenceNo: _refController.text.trim(),
+          note: _noteController.text.trim(),
+        );
+    if (!mounted) return;
+    if (res.error != null || res.order == null) {
+      setState(() {
+        _submitting = false;
+        _error = res.error ?? 'ကုန်အဝင်လက်ခံမှု မအောင်မြင်ပါ။';
+      });
+      return;
+    }
+    Navigator.of(context)
+        .pop((order: res.order!, costUpdates: res.costUpdates));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final english = ref.watch(appLanguageProvider) == AppLanguage.en;
+    final products = ref.watch(catalogNotifierProvider).products;
+    final byId = {for (final p in products) p.id: p};
+    final remainingItems =
+        widget.order.items.where((i) => !i.isFullyReceived).toList();
+    final batchTotal = _batchValue;
+    final paidNow = int.tryParse(_paidNowController.text.trim()) ?? 0;
+    final apIncrease = (batchTotal - paidNow).clamp(0, batchTotal);
+
+    return Dialog(
+      insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+      backgroundColor: PosColors.surface,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 640, maxHeight: 740),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _PoModalHeader(
+              icon: Icons.move_to_inbox_rounded,
+              title: english
+                  ? 'Receive ${widget.order.poNumber}'
+                  : '${widget.order.poNumber} ကုန်အဝင်လက်ခံရန်',
+              subtitle: english
+                  ? '${widget.order.supplierName} · ${remainingItems.length} items remaining'
+                  : '${widget.order.supplierName} · လက်ခံရန်ကျန် ${remainingItems.length} မျိုး',
+              onClose: () => Navigator.of(context).pop(),
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Expanded(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final narrow = constraints.maxWidth < 480;
+                  return SingleChildScrollView(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        // Step 1: Items to receive
+                        _PoStepSection(
+                          step: '1',
+                          title: 'လက်ခံမည့် ပစ္စည်းများ',
+                          subtitle:
+                              'ရောက်ရှိလာသည့် အရေအတွက်နှင့် အရင်းဈေးကို စစ်ဆေးပါ',
+                          child: Column(
+                            children: remainingItems.map((item) {
+                              final product = byId[item.productId];
+                              final qty =
+                                  double.tryParse(
+                                    _qtyControllers[item.id]!.text.trim(),
+                                  ) ??
+                                  0;
+                              final unitCost =
+                                  int.tryParse(
+                                    _costControllers[item.id]!.text.trim(),
+                                  ) ??
+                                  0;
+                              final isBulk = item.conversionToBase > 1;
+                              final recvBase = qty * item.conversionToBase;
+                              final incomingTotal = (qty * unitCost).round();
+                              final newCost = product == null
+                                  ? unitCost
+                                  : _wac.execute(
+                                      currentStockBase: product.stockOnHand,
+                                      currentCostPrice: product.costPrice,
+                                      receivedBaseQty: recvBase,
+                                      totalIncomingCostMmk: incomingTotal,
+                                    );
+
+                              return Container(
+                                margin: const EdgeInsets.only(bottom: 10),
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: PosColors.surface,
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(color: PosColors.border),
+                                ),
+                                child: Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment:
+                                          CrossAxisAlignment.start,
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            item.productName,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 13.5,
+                                              color: PosColors.textPrimary,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 3,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: PosColors.warning
+                                                .withValues(alpha: 0.12),
+                                            borderRadius:
+                                                BorderRadius.circular(6),
+                                          ),
+                                          child: Text(
+                                            english
+                                                ? 'Remaining: ${formatQty(item.remainingQty)} ${item.unitName}'
+                                                : 'ကျန်: ${formatQty(item.remainingQty)} ${item.unitName}',
+                                            style: const TextStyle(
+                                              fontSize: 11,
+                                              fontWeight: FontWeight.w700,
+                                              color: PosColors.warning,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 10),
+                                    if (narrow) ...[
+                                      TextField(
+                                        key: Key('receive_qty_${item.sku}'),
+                                        controller: _qtyControllers[item.id],
+                                        onChanged: (_) => setState(() {}),
+                                        keyboardType:
+                                            const TextInputType.numberWithOptions(
+                                              decimal: true,
+                                            ),
+                                        decoration: InputDecoration(
+                                          labelText: english
+                                              ? 'Receive qty (${item.unitName})'
+                                              : 'လက်ခံအရေအတွက် (${item.unitName})',
+                                          isDense: true,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      TextField(
+                                        key: Key('receive_cost_${item.sku}'),
+                                        controller: _costControllers[item.id],
+                                        onChanged: (_) => setState(() {}),
+                                        keyboardType: TextInputType.number,
+                                        decoration: InputDecoration(
+                                          labelText: english
+                                              ? 'Unit cost / ${item.unitName}'
+                                              : 'အရင်းဈေး / ${item.unitName}',
+                                          isDense: true,
+                                        ),
+                                      ),
+                                    ] else
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: TextField(
+                                              key: Key(
+                                                'receive_qty_${item.sku}',
+                                              ),
+                                              controller:
+                                                  _qtyControllers[item.id],
+                                              onChanged: (_) => setState(() {}),
+                                              keyboardType:
+                                                  const TextInputType.numberWithOptions(
+                                                    decimal: true,
+                                                  ),
+                                              decoration: InputDecoration(
+                                                labelText: english
+                                                    ? 'Receive qty (${item.unitName})'
+                                                    : 'လက်ခံအရေအတွက် (${item.unitName})',
+                                                isDense: true,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          Expanded(
+                                            child: TextField(
+                                              key: Key(
+                                                'receive_cost_${item.sku}',
+                                              ),
+                                              controller:
+                                                  _costControllers[item.id],
+                                              onChanged: (_) => setState(() {}),
+                                              keyboardType:
+                                                  TextInputType.number,
+                                              decoration: InputDecoration(
+                                                labelText: english
+                                                    ? 'Unit cost / ${item.unitName}'
+                                                    : 'အရင်းဈေး / ${item.unitName}',
+                                                isDense: true,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    if (isBulk) ...[
+                                      const SizedBox(height: 8),
+                                      Text(
+                                        english
+                                            ? 'Stock in: +${formatQty(recvBase)} ${product?.baseUnitName ?? ''}'
+                                            : 'Stock အဝင်: +${formatQty(recvBase)} ${product?.baseUnitName ?? ''}',
+                                        style: const TextStyle(
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w700,
+                                          color: PosColors.primaryDark,
+                                        ),
+                                      ),
+                                    ],
+                                    const SizedBox(height: 8),
+                                    const Divider(
+                                      height: 1,
+                                      color: PosColors.border,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Wrap(
+                                      alignment: WrapAlignment.spaceBetween,
+                                      spacing: 8,
+                                      runSpacing: 4,
+                                      children: [
+                                        if (product != null)
+                                          Text(
+                                            english
+                                                ? 'Avg cost (COGS): ${formatMmk(product.costPrice)} → ${formatMmk(newCost)} / ${product.baseUnitName}'
+                                                : 'COGS ပျမ်းမျှအရင်း: ${formatMmk(product.costPrice)} → ${formatMmk(newCost)} / ${product.baseUnitName}',
+                                            style: const TextStyle(
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w600,
+                                              color: PosColors.primary,
+                                            ),
+                                          ),
+                                        Text(
+                                          english
+                                              ? 'Subtotal: ${formatMmk(incomingTotal)}'
+                                              : 'သင့်ငွေ: ${formatMmk(incomingTotal)}',
+                                          style: const TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: FontWeight.w800,
+                                            color: PosColors.textPrimary,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }).toList(),
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+
+                        // Step 2: Payment & note
+                        _PoStepSection(
+                          step: '2',
+                          title: 'ငွေပေးချေမှုနှင့် မှတ်ချက်',
+                          subtitle:
+                              'ယခုပေးငွေ ဖြည့်ပါ (မပေးသေးပါက 0 ထားနိုင်သည်)',
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              TextField(
+                                key: const Key('receive_paid_now_field'),
+                                controller: _paidNowController,
+                                onChanged: (_) => setState(() {}),
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: tr('ယခုပေးချေငွေ (ကျပ်)'),
+                                  prefixIcon: const Icon(
+                                    Icons.payments_outlined,
+                                    size: 20,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(
+                                spacing: 8,
+                                runSpacing: 6,
+                                children: [
+                                  ActionChip(
+                                    avatar: const Icon(
+                                      Icons.check_circle_outline,
+                                      size: 16,
+                                      color: PosColors.success,
+                                    ),
+                                    label: Text(
+                                      english
+                                          ? 'Pay full (${formatMmk(batchTotal)})'
+                                          : 'အပြည့်ပေး (${formatMmk(batchTotal)})',
+                                    ),
+                                    onPressed: () {
+                                      _paidNowController.text =
+                                          batchTotal.toString();
+                                      setState(() {});
+                                    },
+                                  ),
+                                  ActionChip(
+                                    avatar: const Icon(
+                                      Icons.schedule_outlined,
+                                      size: 16,
+                                      color: PosColors.warning,
+                                    ),
+                                    label: const Text('အကြွေး (0)'),
+                                    onPressed: () {
+                                      _paidNowController.text = '0';
+                                      setState(() {});
+                                    },
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 12),
+                              if (narrow) ...[
+                                _buildPaymentMethodDropdown(
+                                  value: _paymentMethod,
+                                  onChanged: (v) {
+                                    if (v != null) {
+                                      setState(() => _paymentMethod = v);
+                                    }
+                                  },
+                                ),
+                                const SizedBox(height: 8),
+                                TextField(
+                                  controller: _refController,
+                                  decoration: InputDecoration(
+                                    labelText: tr('ပြေစာအမှတ်'),
+                                    isDense: true,
+                                  ),
+                                ),
+                              ] else
+                                Row(
+                                  children: [
+                                    Expanded(
+                                      child: _buildPaymentMethodDropdown(
+                                        value: _paymentMethod,
+                                        onChanged: (v) {
+                                          if (v != null) {
+                                            setState(() => _paymentMethod = v);
+                                          }
+                                        },
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: TextField(
+                                        controller: _refController,
+                                        decoration: InputDecoration(
+                                          labelText: tr('ပြေစာအမှတ်'),
+                                          isDense: true,
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              const SizedBox(height: 10),
+                              TextField(
+                                controller: _noteController,
+                                decoration: InputDecoration(
+                                  labelText: tr('မှတ်ချက်'),
+                                  prefixIcon: Icon(
+                                    Icons.notes_outlined,
+                                    size: 20,
+                                  ),
+                                  isDense: true,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_error != null) ...[
+                          const SizedBox(height: 10),
+                          _PoErrorBanner(message: _error!),
+                        ],
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ),
+            const Divider(height: 1, color: PosColors.border),
+            Container(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+              decoration: const BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.vertical(
+                  bottom: Radius.circular(20),
+                ),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _PoSummaryChip(
+                        label: 'လက်ခံတန်ဖိုး',
+                        value: formatMmk(batchTotal),
+                      ),
+                      _PoSummaryChip(
+                        label: 'ယခုပေးငွေ',
+                        value: formatMmk(paidNow),
+                        valueColor: PosColors.primaryDark,
+                        backgroundColor: PosColors.primaryLight.withValues(
+                          alpha: 0.45,
+                        ),
+                      ),
+                      _PoSummaryChip(
+                        label: 'AP ပေးရန်ကျန်',
+                        value: formatMmk(apIncrease),
+                        valueColor: apIncrease > 0
+                            ? PosColors.danger
+                            : PosColors.success,
+                        backgroundColor: apIncrease > 0
+                            ? PosColors.danger.withValues(alpha: 0.08)
+                            : PosColors.success.withValues(alpha: 0.08),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Wrap(
+                    alignment: WrapAlignment.end,
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      TextButton(
+                        onPressed: _submitting
+                            ? null
+                            : () => Navigator.of(context).pop(),
+                        child: const Text('မလုပ်တော့ပါ'),
+                      ),
+                      FilledButton.icon(
+                        key: const Key('confirm_receive_po_button'),
+                        onPressed: _submitting ? null : _submit,
+                        icon: _submitting
+                            ? const SizedBox(
+                                width: 16,
+                                height: 16,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(Icons.task_alt_rounded, size: 18),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: PosColors.primary,
+                        ),
+                        label: Text(
+                          _submitting
+                              ? 'လက်ခံနေသည်...'
+                              : 'ကုန်အဝင်လက်ခံ & COGS Update',
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

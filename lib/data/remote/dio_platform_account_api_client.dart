@@ -77,6 +77,13 @@ class DioPlatformAccountApiClient extends DioApiBase {
         : LicenseStatus.fromApi(
             data['status'] == 'ACTIVE' ? 'SUSPENDED' : data['status'] as String,
           );
+    final businessType = StoreBusinessType.fromApi(
+      (tenant?['businessType'] ?? plan?['businessType']) as String?,
+    );
+    final rawFeatures = tenant?['features'] ?? plan?['features'];
+    final features = rawFeatures is Map<String, dynamic>
+        ? ShopFeatureFlags.fromJson(rawFeatures, fallbackType: businessType)
+        : null;
     return ShopLicense(
       id: subscription?['id'] as String? ?? 'license-$tenantId',
       tenantId: tenantId,
@@ -86,6 +93,8 @@ class DioPlatformAccountApiClient extends DioApiBase {
       maxCounters: (plan?['maxBranches'] as num?)?.toInt(),
       maxStaff: (plan?['maxUsers'] as num?)?.toInt(),
       warningAt: DateTime.tryParse(data['warningAt'] as String? ?? ''),
+      businessType: businessType,
+      features: features,
     );
   }
 }

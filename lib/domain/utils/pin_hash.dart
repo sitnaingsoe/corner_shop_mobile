@@ -12,6 +12,7 @@ import 'package:crypto/crypto.dart';
 /// saved by older app versions.
 const String pinHashScheme = 'pbkdf2_sha256';
 const int pinHashIterations = 20000;
+const int pinHashMaxIterations = 500000;
 const int _saltLengthBytes = 16;
 const int _derivedKeyLengthBytes = 32;
 
@@ -63,7 +64,11 @@ bool _matchesPbkdf2(String pin, String stored) {
   final parts = stored.split(':');
   if (parts.length != 4) return false;
   final iterations = int.tryParse(parts[1]);
-  if (iterations == null || iterations <= 0) return false;
+  if (iterations == null ||
+      iterations <= 0 ||
+      iterations > pinHashMaxIterations) {
+    return false;
+  }
   final Uint8List salt;
   final Uint8List expected;
   try {

@@ -6,7 +6,7 @@ import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../../domain/repositories/inventory_repository.dart';
 import '../../domain/utils/pos_sync_policy.dart';
-import '../local/pos_local_datasource.dart';
+import '../local/datasources/local_datasource_interfaces.dart';
 import '../local/session_preferences.dart';
 import '../remote/dio_pos_api_client.dart';
 
@@ -18,7 +18,7 @@ import '../remote/dio_pos_api_client.dart';
 class InventoryRepositoryImpl implements InventoryRepository {
   InventoryRepositoryImpl({
     required SessionPreferences preferences,
-    required PosLocalDataSource localDataSource,
+    required InventoryLocalDataSource localDataSource,
     required DioPosApiClient apiClient,
     bool enableServerSync = serverPosSyncEnabledDefault,
   }) : _preferences = preferences,
@@ -27,7 +27,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
        _enableServerSync = enableServerSync;
 
   final SessionPreferences _preferences;
-  final PosLocalDataSource _local;
+  final InventoryLocalDataSource _local;
   final DioPosApiClient _apiClient;
   final bool _enableServerSync;
 

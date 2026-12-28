@@ -2,13 +2,13 @@ import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/purchase_entities.dart';
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/repositories/purchase_repository.dart';
-import '../local/pos_local_datasource.dart';
+import '../local/datasources/local_datasource_interfaces.dart';
 
 class PurchaseRepositoryImpl implements PurchaseRepository {
-  PurchaseRepositoryImpl({required PosLocalDataSource localDataSource})
+  PurchaseRepositoryImpl({required PurchaseLocalDataSource localDataSource})
     : _local = localDataSource;
 
-  final PosLocalDataSource _local;
+  final PurchaseLocalDataSource _local;
 
   @override
   Future<List<Supplier>> fetchSuppliers() async {
@@ -23,6 +23,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     String? phone,
     String? address,
     String? note,
+    int paymentTermDays = 0,
   }) async {
     return _local.saveLocalSupplier(
       id: id,
@@ -31,6 +32,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       phone: phone,
       address: address,
       note: note,
+      paymentTermDays: paymentTermDays,
     );
   }
 

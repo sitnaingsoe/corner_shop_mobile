@@ -35,8 +35,10 @@ class BarcodeGraphicWidget extends StatelessWidget {
       // Fallback to Code 128 if product SKU/barcode isn't numeric EAN-13.
       try {
         modules = BarcodeEncoder.encodeCode128B(displayCode);
-      } catch (e) {
-        fallbackError = e.toString();
+      } catch (_) {
+        fallbackError = displayCode.isEmpty
+            ? 'Barcode ထည့်သွင်းပါ'
+            : 'Barcode ပုံစံ မမှန်ပါ ($displayCode)';
       }
     }
 

@@ -4,6 +4,7 @@ import '../l10n/ui.dart';
 import '../../domain/entities/barcode_label_entities.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/product_entities.dart';
+import '../../domain/errors/pos_failure.dart';
 import '../../domain/utils/barcode_generator.dart';
 import '../providers/auth_provider.dart';
 import '../providers/catalog_provider.dart';
@@ -135,9 +136,15 @@ class _BarcodeLabelPrintDialogState
       _showToast(
         'Barcode အသစ် ($generated) ကို ${item.productName} တွင် သိမ်းဆည်းပြီးပါပြီ',
       );
-    } catch (e) {
+    } on PosException catch (e) {
       if (!mounted) return;
-      _showToast(e.toString(), isError: true);
+      _showToast(e.message, isError: true);
+    } catch (_) {
+      if (!mounted) return;
+      _showToast(
+        'Barcode သိမ်းဆည်းရာတွင် အမှားဖြစ်ပေါ်နေပါသည်။ ထပ်မံကြိုးစားပါ။',
+        isError: true,
+      );
     } finally {
       if (mounted) setState(() => _isSavingBarcode = false);
     }

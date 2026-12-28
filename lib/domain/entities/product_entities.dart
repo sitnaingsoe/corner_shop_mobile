@@ -69,6 +69,9 @@ class Product {
     this.trackInventory = true,
     this.variant,
     this.archivedAt,
+    this.brand,
+    this.warrantyMonths = 0,
+    this.dimensions,
   });
 
   final String id;
@@ -85,6 +88,13 @@ class Product {
   final String? photoBase64;
   final bool trackInventory;
   final ProductVariantInfo? variant;
+  final String? brand;
+
+  /// Optional warranty duration in months (e.g. 6, 12, 24 for electrical/cabinet).
+  final int warrantyMonths;
+
+  /// Optional dimensions or spec note (e.g. "4x6x2 ft" for cabinet/furniture).
+  final String? dimensions;
 
   /// Set when the product is archived. Archived products are hidden from POS
   /// search and sale screens but keep their sales history.
@@ -154,6 +164,9 @@ class Product {
       trackInventory: trackInventory,
       variant: variant ?? this.variant,
       archivedAt: archivedAt,
+      brand: brand,
+      warrantyMonths: warrantyMonths,
+      dimensions: dimensions,
     );
   }
 }
@@ -189,6 +202,9 @@ class UpdateProductInput {
     this.photoBase64,
     this.updatePhoto = false,
     this.extraUnits,
+    this.brand,
+    this.warrantyMonths,
+    this.dimensions,
   });
 
   final String productId;
@@ -204,4 +220,7 @@ class UpdateProductInput {
   final String? photoBase64;
   final bool updatePhoto;
   final List<PackagingUnitInput>? extraUnits;
+  final String? brand;
+  final int? warrantyMonths;
+  final String? dimensions;
 }

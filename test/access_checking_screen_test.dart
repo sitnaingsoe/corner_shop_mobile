@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:corner_shop_mobile/domain/entities/account_entities.dart';
-import 'package:corner_shop_mobile/domain/repositories/platform_account_repository.dart';
 import 'package:corner_shop_mobile/main.dart';
 import 'package:corner_shop_mobile/presentation/l10n/ui.dart';
 import 'package:corner_shop_mobile/presentation/providers/di_providers.dart';

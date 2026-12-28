@@ -282,6 +282,9 @@ class CreateProductInput {
     this.variantFlavor,
     this.variants = const [],
     this.extraUnits = const [],
+    this.brand,
+    this.warrantyMonths = 0,
+    this.dimensions,
   });
 
   final String sku;
@@ -302,6 +305,9 @@ class CreateProductInput {
   final String? variantFlavor;
   final List<ProductVariantDraft> variants;
   final List<PackagingUnitInput> extraUnits;
+  final String? brand;
+  final int warrantyMonths;
+  final String? dimensions;
 
   bool get hasVariantList => variants.isNotEmpty;
 
@@ -329,6 +335,9 @@ class CreateProductInput {
       variantFlavor: variantFlavor,
       variants: variants ?? this.variants,
       extraUnits: extraUnits ?? this.extraUnits,
+      brand: brand,
+      warrantyMonths: warrantyMonths,
+      dimensions: dimensions,
     );
   }
 }

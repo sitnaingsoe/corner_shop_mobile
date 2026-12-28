@@ -2,13 +2,13 @@ import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/shift_entities.dart';
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/repositories/shift_repository.dart';
-import '../local/pos_local_datasource.dart';
+import '../local/datasources/local_datasource_interfaces.dart';
 
 class ShiftRepositoryImpl implements ShiftRepository {
-  ShiftRepositoryImpl({required PosLocalDataSource localDataSource})
+  ShiftRepositoryImpl({required ShiftLocalDataSource localDataSource})
     : _local = localDataSource;
 
-  final PosLocalDataSource _local;
+  final ShiftLocalDataSource _local;
 
   @override
   Future<ShiftRecord?> getOpenShift({required String counterId}) {

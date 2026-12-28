@@ -910,3 +910,46 @@ class AuthNotifier extends Notifier<AuthState> {
     );
   }
 }
+
+/// Demo-mode local preview override for [StoreBusinessType].
+/// In live server mode, [ShopLicense] from Platform Admin always controls this.
+final demoBusinessTypeOverrideProvider =
+    NotifierProvider<DemoBusinessTypeOverrideNotifier, StoreBusinessType?>(
+      DemoBusinessTypeOverrideNotifier.new,
+    );
+
+class DemoBusinessTypeOverrideNotifier extends Notifier<StoreBusinessType?> {
+  @override
+  StoreBusinessType? build() => null;
+
+  void setOverride(StoreBusinessType? type) {
+    state = type;
+  }
+}
+
+/// Active business vertical and feature flags for the signed-in shop.
+/// Controlled by Platform Admin via GET /api/v1/auth/license.
+final shopBusinessConfigProvider =
+    Provider<({StoreBusinessType businessType, ShopFeatureFlags features})>((
+      ref,
+    ) {
+      final auth = ref.watch(authNotifierProvider);
+      final demoOverride = ref.watch(demoBusinessTypeOverrideProvider);
+      if (!auth.useLiveServer && demoOverride != null) {
+        return (
+          businessType: demoOverride,
+          features: ShopFeatureFlags.defaultsFor(demoOverride),
+        );
+      }
+      final license = auth.license;
+      if (license == null) {
+        return (
+          businessType: StoreBusinessType.general,
+          features: ShopFeatureFlags.defaultsFor(StoreBusinessType.general),
+        );
+      }
+      return (
+        businessType: license.businessType,
+        features: license.effectiveFeatures,
+      );
+    });

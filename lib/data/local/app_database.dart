@@ -62,6 +62,12 @@ class AppDatabase extends GeneratedDatabase {
       await customStatement('PRAGMA busy_timeout = 5000');
       await customStatement('PRAGMA synchronous = FULL');
       try {
+        await customStatement('PRAGMA journal_mode = WAL');
+        await customStatement('PRAGMA temp_store = MEMORY');
+      } catch (_) {
+        // In-memory or restricted SQLite environments keep default journal mode.
+      }
+      try {
         await customStatement(
           'CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_idempotency_key ON sales (idempotency_key)',
         );
@@ -73,8 +79,10 @@ class AppDatabase extends GeneratedDatabase {
       await _ensureProductVariantSchema();
       await _ensureProductPhotoSchema();
       await _ensureProductArchiveSchema();
+      await _ensureProductBusinessMetadataSchema();
       await _ensureCreditSchema();
       await _ensurePurchaseSchema();
+      await _ensurePerformanceIndexes();
     },
     onCreate: (m) async {
       await customStatement('''
@@ -120,7 +128,10 @@ class AppDatabase extends GeneratedDatabase {
               variant_color TEXT,
               variant_size TEXT,
               variant_flavor TEXT,
-              archived_at TEXT
+              archived_at TEXT,
+              brand TEXT,
+              warranty_months INTEGER NOT NULL DEFAULT 0,
+              dimensions TEXT
             );
           ''');
       await customStatement('''
@@ -348,6 +359,22 @@ class AppDatabase extends GeneratedDatabase {
     }
   }
 
+  Future<void> _ensureProductBusinessMetadataSchema() async {
+    final cols = await customSelect('PRAGMA table_info(products)').get();
+    final existing = cols.map((c) => c.read<String>('name')).toSet();
+    if (!existing.contains('brand')) {
+      await customStatement('ALTER TABLE products ADD COLUMN brand TEXT');
+    }
+    if (!existing.contains('warranty_months')) {
+      await customStatement(
+        'ALTER TABLE products ADD COLUMN warranty_months INTEGER NOT NULL DEFAULT 0',
+      );
+    }
+    if (!existing.contains('dimensions')) {
+      await customStatement('ALTER TABLE products ADD COLUMN dimensions TEXT');
+    }
+  }
+
   Future<void> _ensureCreditSchema() async {
     await customStatement('''
       CREATE TABLE IF NOT EXISTS credit_ledger (
@@ -378,9 +405,16 @@ class AppDatabase extends GeneratedDatabase {
         address TEXT,
         note TEXT,
         payable_balance INTEGER NOT NULL DEFAULT 0,
+        payment_term_days INTEGER NOT NULL DEFAULT 0,
         created_at TEXT NOT NULL
       );
     ''');
+    final supCols = await customSelect('PRAGMA table_info(suppliers)').get();
+    if (!supCols.any((c) => c.read<String>('name') == 'payment_term_days')) {
+      await customStatement(
+        'ALTER TABLE suppliers ADD COLUMN payment_term_days INTEGER NOT NULL DEFAULT 0',
+      );
+    }
     await customStatement('''
       CREATE TABLE IF NOT EXISTS purchase_orders (
         id TEXT PRIMARY KEY,
@@ -416,6 +450,35 @@ class AppDatabase extends GeneratedDatabase {
         created_at TEXT NOT NULL
       );
     ''');
+  }
+
+  /// Creates secondary indexes on frequently filtered and sorted columns so
+  /// history, reporting, sync, shift, and ledger queries avoid full-table scans.
+  Future<void> _ensurePerformanceIndexes() async {
+    const statements = <String>[
+      'CREATE INDEX IF NOT EXISTS idx_products_archived_at ON products (archived_at)',
+      'CREATE INDEX IF NOT EXISTS idx_products_category_id ON products (category_id)',
+      'CREATE INDEX IF NOT EXISTS idx_sales_created_at ON sales (created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_sales_sync_status ON sales (sync_status)',
+      'CREATE INDEX IF NOT EXISTS idx_sales_branch_created_at ON sales (branch_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_sales_shift_id ON sales (shift_id)',
+      'CREATE INDEX IF NOT EXISTS idx_sales_customer_id ON sales (customer_id)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_product_created ON stock_movements (product_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_movements_created_at ON stock_movements (created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_shifts_counter_status_opened ON shifts (counter_id, status, opened_at)',
+      'CREATE INDEX IF NOT EXISTS idx_cash_drawer_shift_created ON cash_drawer_movements (shift_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_cash_drawer_type_created ON cash_drawer_movements (type, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_credit_ledger_customer_created ON credit_ledger (customer_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_credit_ledger_created_at ON credit_ledger (created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_purchase_orders_supplier_created ON purchase_orders (supplier_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_purchase_orders_status ON purchase_orders (status)',
+      'CREATE INDEX IF NOT EXISTS idx_supplier_ledger_supplier_created ON supplier_ledger (supplier_id, created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_supplier_ledger_created_at ON supplier_ledger (created_at)',
+    ];
+    for (final sql in statements) {
+      await customStatement(sql);
+    }
   }
 }
 

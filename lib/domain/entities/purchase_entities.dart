@@ -8,6 +8,7 @@ class Supplier {
     this.address,
     this.note,
     this.payableBalance = 0,
+    this.paymentTermDays = 0,
     required this.createdAt,
   });
 
@@ -17,6 +18,9 @@ class Supplier {
   final String? address;
   final String? note;
   final int payableBalance;
+
+  /// Default credit period in days (0 = cash / due on receipt, e.g. 7, 14, 30).
+  final int paymentTermDays;
   final DateTime createdAt;
 
   bool get hasPayable => payableBalance > 0;
@@ -27,6 +31,7 @@ class Supplier {
     String? address,
     String? note,
     int? payableBalance,
+    int? paymentTermDays,
   }) {
     return Supplier(
       id: id,
@@ -35,6 +40,7 @@ class Supplier {
       address: address ?? this.address,
       note: note ?? this.note,
       payableBalance: payableBalance ?? this.payableBalance,
+      paymentTermDays: paymentTermDays ?? this.paymentTermDays,
       createdAt: createdAt,
     );
   }
@@ -137,6 +143,40 @@ class PurchaseOrder {
       status == PurchaseOrderStatus.partiallyReceived;
 
   bool get canCancel => status == PurchaseOrderStatus.ordered;
+
+  /// Reference date used to calculate AP aging and payment due date.
+  DateTime get payableReferenceDate => receivedAt ?? createdAt;
+
+  /// Number of full days elapsed since receipt (or creation).
+  int ageDays({DateTime? now}) {
+    final ref = payableReferenceDate.toLocal();
+    final today = (now ?? DateTime.now()).toLocal();
+    final refDay = DateTime(ref.year, ref.month, ref.day);
+    final todayDay = DateTime(today.year, today.month, today.day);
+    final diff = todayDay.difference(refDay).inDays;
+    return diff < 0 ? 0 : diff;
+  }
+
+  /// Due date based on the supplier's [paymentTermDays] when balance is unpaid.
+  DateTime? dueDateForTerm(int paymentTermDays) {
+    if (balanceDue <= 0) return null;
+    final ref = payableReferenceDate.toLocal();
+    return DateTime(
+      ref.year,
+      ref.month,
+      ref.day,
+    ).add(Duration(days: paymentTermDays < 0 ? 0 : paymentTermDays));
+  }
+
+  /// Number of days past due (> 0 means overdue). Returns 0 when paid or not due.
+  int overdueDaysForTerm(int paymentTermDays, {DateTime? now}) {
+    final due = dueDateForTerm(paymentTermDays);
+    if (due == null) return 0;
+    final today = (now ?? DateTime.now()).toLocal();
+    final todayDay = DateTime(today.year, today.month, today.day);
+    final diff = todayDay.difference(due).inDays;
+    return diff > 0 ? diff : 0;
+  }
 }
 
 class SupplierLedgerEntry {

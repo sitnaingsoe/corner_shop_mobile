@@ -109,6 +109,34 @@ final posLocalDataSourceProvider = Provider<PosLocalDataSource>((ref) {
   return PosLocalDataSource(ref.watch(appDatabaseProvider));
 });
 
+final catalogLocalDataSourceProvider = Provider<CatalogLocalDataSource>(
+  (ref) => ref.watch(posLocalDataSourceProvider),
+);
+
+final salesLocalDataSourceProvider = Provider<SalesLocalDataSource>(
+  (ref) => ref.watch(posLocalDataSourceProvider),
+);
+
+final inventoryLocalDataSourceProvider = Provider<InventoryLocalDataSource>(
+  (ref) => ref.watch(posLocalDataSourceProvider),
+);
+
+final auditLocalDataSourceProvider = Provider<AuditLocalDataSource>(
+  (ref) => ref.watch(posLocalDataSourceProvider),
+);
+
+final shiftLocalDataSourceProvider = Provider<ShiftLocalDataSource>(
+  (ref) => ref.watch(posLocalDataSourceProvider),
+);
+
+final creditLocalDataSourceProvider = Provider<CreditLocalDataSource>(
+  (ref) => ref.watch(posLocalDataSourceProvider),
+);
+
+final purchaseLocalDataSourceProvider = Provider<PurchaseLocalDataSource>(
+  (ref) => ref.watch(posLocalDataSourceProvider),
+);
+
 final authLocalStoreProvider = Provider<AuthLocalStore>((ref) {
   return AuthLocalStore(enabled: ref.watch(enablePersistenceProvider));
 });
@@ -186,7 +214,7 @@ final serverPosSyncEnabledProvider = Provider<bool>(
 final catalogRepositoryProvider = Provider<CatalogRepository>((ref) {
   return CatalogRepositoryImpl(
     preferences: ref.watch(sessionPreferencesProvider),
-    localDataSource: ref.watch(posLocalDataSourceProvider),
+    localDataSource: ref.watch(catalogLocalDataSourceProvider),
     apiClient: ref.watch(dioPosApiClientProvider),
     enableServerSync: ref.watch(serverPosSyncEnabledProvider),
   );
@@ -195,7 +223,7 @@ final catalogRepositoryProvider = Provider<CatalogRepository>((ref) {
 final salesRepositoryProvider = Provider<SalesRepository>((ref) {
   return SalesRepositoryImpl(
     preferences: ref.watch(sessionPreferencesProvider),
-    localDataSource: ref.watch(posLocalDataSourceProvider),
+    localDataSource: ref.watch(salesLocalDataSourceProvider),
     apiClient: ref.watch(dioPosApiClientProvider),
     enableServerSync: ref.watch(serverPosSyncEnabledProvider),
   );
@@ -204,7 +232,7 @@ final salesRepositoryProvider = Provider<SalesRepository>((ref) {
 final inventoryRepositoryProvider = Provider<InventoryRepository>((ref) {
   return InventoryRepositoryImpl(
     preferences: ref.watch(sessionPreferencesProvider),
-    localDataSource: ref.watch(posLocalDataSourceProvider),
+    localDataSource: ref.watch(inventoryLocalDataSourceProvider),
     apiClient: ref.watch(dioPosApiClientProvider),
     enableServerSync: ref.watch(serverPosSyncEnabledProvider),
   );
@@ -220,25 +248,25 @@ final printerRepositoryProvider = Provider<PrinterRepository>((ref) {
 
 final auditRepositoryProvider = Provider<AuditRepository>((ref) {
   return AuditRepositoryImpl(
-    localDataSource: ref.watch(posLocalDataSourceProvider),
+    localDataSource: ref.watch(auditLocalDataSourceProvider),
   );
 });
 
 final shiftRepositoryProvider = Provider<ShiftRepository>((ref) {
   return ShiftRepositoryImpl(
-    localDataSource: ref.watch(posLocalDataSourceProvider),
+    localDataSource: ref.watch(shiftLocalDataSourceProvider),
   );
 });
 
 final creditRepositoryProvider = Provider<CreditRepository>((ref) {
   return CreditRepositoryImpl(
-    localDataSource: ref.watch(posLocalDataSourceProvider),
+    localDataSource: ref.watch(creditLocalDataSourceProvider),
   );
 });
 
 final purchaseRepositoryProvider = Provider<PurchaseRepository>((ref) {
   return PurchaseRepositoryImpl(
-    localDataSource: ref.watch(posLocalDataSourceProvider),
+    localDataSource: ref.watch(purchaseLocalDataSourceProvider),
   );
 });
 

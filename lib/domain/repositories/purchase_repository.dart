@@ -12,6 +12,7 @@ abstract class PurchaseRepository {
     String? phone,
     String? address,
     String? note,
+    int paymentTermDays = 0,
   });
 
   Future<void> deleteSupplier({
