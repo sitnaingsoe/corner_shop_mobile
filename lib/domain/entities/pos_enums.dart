@@ -353,3 +353,23 @@ enum LabelPrinterLanguage {
   final String apiValue;
   final String label;
 }
+
+enum DeliveryStatus {
+  pending('PENDING', 'ပြင်ဆင်ဆဲ'),
+  ready('READY', 'ပို့ရန်အသင့်'),
+  delivered('DELIVERED', 'ပို့ဆောင်ပြီး');
+
+  const DeliveryStatus(this.apiValue, this.label);
+
+  final String apiValue;
+  final String label;
+
+  static DeliveryStatus? tryFromApi(String? raw) {
+    if (raw == null || raw.trim().isEmpty) return null;
+    final normalized = raw.trim().toUpperCase();
+    for (final value in values) {
+      if (value.apiValue == normalized) return value;
+    }
+    return null;
+  }
+}

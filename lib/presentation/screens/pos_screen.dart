@@ -33,6 +33,7 @@ import '../widgets/receipt_dialog.dart';
 import '../widgets/product_photo.dart';
 import '../widgets/shop_receipt_profile_dialog.dart';
 import '../widgets/shift_dialogs.dart';
+import '../widgets/staff_management_dialog.dart';
 import '../widgets/sync_status_dialog.dart';
 import '../widgets/variant_picker_dialog.dart';
 import 'accounts_payable_screen.dart';
@@ -282,10 +283,22 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
 
     if (outcome == null || outcome.payments.isEmpty) return;
-    final receipt = await cartNotifier.completeSale(
+    var receipt = await cartNotifier.completeSale(
       payments: outcome.payments,
       overrideCustomer: outcome.customer,
     );
+
+    if (receipt != null && outcome.hasDelivery) {
+      final updated = await ref
+          .read(salesNotifierProvider.notifier)
+          .updateSaleDelivery(
+            saleId: receipt.id,
+            deliveryStatus: DeliveryStatus.pending,
+            deliveryAddress: outcome.deliveryAddress,
+            deliveryDate: outcome.deliveryDate,
+          );
+      if (updated != null) receipt = updated;
+    }
 
     if (!mounted) return;
     if (receipt == null) {
@@ -303,7 +316,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
 
     await showDialog<void>(
       context: context,
-      builder: (_) => ReceiptDialog(receipt: receipt),
+      builder: (_) => ReceiptDialog(receipt: receipt!),
     );
 
     if (!mounted) return;
@@ -663,6 +676,22 @@ class _PosScreenState extends ConsumerState<PosScreen>
         compactTitle: isEnglish ? 'Staff' : 'ဝန်ထမ်း',
         onTap: () => showStaffPinSwitchDialog(context),
       ),
+      if (ref.watch(
+        authNotifierProvider.select(
+          (s) => s.session?.role.isManagerOrOwner ?? false,
+        ),
+      ))
+        _navEntry(
+          key: Key(
+            isDrawer ? 'drawer_manage_staff' : 'nav_action_manage_staff',
+          ),
+          isDrawer: isDrawer,
+          expanded: expanded,
+          icon: Icons.groups_outlined,
+          title: isEnglish ? 'Manage Staff' : 'ဝန်ထမ်းစီမံရန်',
+          compactTitle: isEnglish ? 'Team' : 'အဖွဲ့',
+          onTap: () => showStaffManagementDialog(context),
+        ),
       if (showSync)
         _navEntry(
           key: Key(isDrawer ? 'drawer_sync_status' : 'nav_action_sync_status'),
@@ -1078,6 +1107,8 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       }
                     } else if (value == 'switch_staff_pin') {
                       showStaffPinSwitchDialog(context);
+                    } else if (value == 'manage_staff') {
+                      showStaffManagementDialog(context);
                     } else if (value == 'backup_restore') {
                       showBackupRestoreDialog(context);
                     } else if (value == 'shop_profile') {
@@ -1228,6 +1259,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         title: Text('PIN ဖြင့် ဝန်ထမ်းပြောင်းမည်'),
                       ),
                     ),
+                    if (session.role.isManagerOrOwner)
+                      const PopupMenuItem(
+                        value: 'manage_staff',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Icon(Icons.groups_outlined),
+                          title: Text('ဝန်ထမ်းစီမံရန်'),
+                        ),
+                      ),
                     const PopupMenuItem(
                       value: 'backup_restore',
                       child: ListTile(

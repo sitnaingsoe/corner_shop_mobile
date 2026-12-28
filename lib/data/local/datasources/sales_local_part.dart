@@ -376,7 +376,7 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
 
   Future<List<SaleReceipt>> getSalesHistory() async {
     final rows = await _db
-        .customSelect('SELECT * FROM sales ORDER BY created_at DESC')
+        .customSelect('SELECT * FROM sales ORDER BY created_at DESC, rowid DESC')
         .get();
     return rows.map(_rowToSaleReceipt).toList();
   }
@@ -535,7 +535,69 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
         return raw != null ? DateTime.tryParse(raw) : null;
       }(),
       approvedByName: r.readNullable<String>('approved_by_name'),
+      deliveryStatus: r.data.containsKey('delivery_status')
+          ? DeliveryStatus.tryFromApi(r.readNullable<String>('delivery_status'))
+          : null,
+      deliveryAddress: r.data.containsKey('delivery_address')
+          ? r.readNullable<String>('delivery_address')
+          : null,
+      deliveryDate: () {
+        if (!r.data.containsKey('delivery_date')) return null;
+        final raw = r.readNullable<String>('delivery_date');
+        return raw != null ? DateTime.tryParse(raw) : null;
+      }(),
+      deliveryFee: r.data.containsKey('delivery_fee')
+          ? _readMoney(r, 'delivery_fee')
+          : 0,
     );
+  }
+
+  Future<SaleReceipt?> updateLocalSaleDelivery({
+    required String saleId,
+    DeliveryStatus? deliveryStatus,
+    String? deliveryAddress,
+    DateTime? deliveryDate,
+    int? deliveryFee,
+  }) async {
+    return _db.transaction(() async {
+      final rows = await _db
+          .customSelect(
+            'SELECT * FROM sales WHERE id = ? LIMIT 1',
+            variables: [Variable.withString(saleId)],
+          )
+          .get();
+      if (rows.isEmpty) return null;
+      final current = _rowToSaleReceipt(rows.first);
+      final nextStatus = deliveryStatus ?? current.deliveryStatus;
+      final nextAddress = deliveryAddress != null
+          ? (deliveryAddress.trim().isNotEmpty ? deliveryAddress.trim() : null)
+          : current.deliveryAddress;
+      final nextDate = deliveryDate ?? current.deliveryDate;
+      final nextFee = deliveryFee != null
+          ? (deliveryFee < 0 ? 0 : deliveryFee)
+          : current.deliveryFee;
+
+      await _db.customStatement(
+        '''
+        UPDATE sales
+        SET delivery_status = ?, delivery_address = ?, delivery_date = ?, delivery_fee = ?
+        WHERE id = ?
+        ''',
+        [
+          nextStatus?.apiValue,
+          nextAddress,
+          nextDate?.toIso8601String(),
+          nextFee,
+          saleId,
+        ],
+      );
+      return current.copyWith(
+        deliveryStatus: nextStatus,
+        deliveryAddress: nextAddress,
+        deliveryDate: nextDate,
+        deliveryFee: nextFee,
+      );
+    });
   }
 
   Future<DailySalesSummary> getLocalDailySummary({
@@ -570,7 +632,7 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
         .toIso8601String();
     final saleRows = await _db
         .customSelect(
-          'SELECT * FROM sales WHERE created_at >= ? AND created_at <= ? ORDER BY created_at DESC',
+          'SELECT * FROM sales WHERE created_at >= ? AND created_at <= ? ORDER BY created_at DESC, rowid DESC',
           variables: [
             Variable.withString(sqlFrom),
             Variable.withString(sqlTo),

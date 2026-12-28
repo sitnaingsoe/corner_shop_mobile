@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
 
+import '../../domain/entities/account_entities.dart';
 import '../../domain/entities/audit_entities.dart';
 import '../../domain/entities/inventory_entities.dart';
 import '../../domain/entities/pos_enums.dart';
@@ -776,38 +777,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         )
                       : null,
                 ),
-                const SizedBox(height: 10),
-                PosKpiStrip(
-                  tiles: [
-                    PosKpiTile(
-                      icon: Icons.inventory_2_outlined,
-                      label: english ? 'Active' : 'ပစ္စည်းစုစုပေါင်း',
-                      value: '$activeCount',
-                      onTap: () =>
-                          setState(() => _filter = _InventoryFilter.all),
-                    ),
-                    PosKpiTile(
-                      icon: Icons.warning_amber_rounded,
-                      label: english ? 'Low Stock' : 'လက်ကျန်နည်း',
-                      value: '$lowCount',
-                      accentColor: lowCount > 0
-                          ? PosColors.warning
-                          : PosColors.success,
-                      onTap: () =>
-                          setState(() => _filter = _InventoryFilter.lowStock),
-                    ),
-                    PosKpiTile(
-                      icon: Icons.error_outline_rounded,
-                      label: english ? 'Out of Stock' : 'ကုန်နေသည်',
-                      value:
-                          '${allItems.where((i) => !i.isArchived && i.qtyOnHand <= 0).length}',
-                      accentColor:
-                          allItems.any((i) => !i.isArchived && i.qtyOnHand <= 0)
-                          ? PosColors.danger
-                          : PosColors.success,
-                    ),
-                  ],
-                ),
+
                 if (canManage) ...[
                   const SizedBox(height: 8),
                   Wrap(

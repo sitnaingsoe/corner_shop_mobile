@@ -62,6 +62,10 @@ class SaleReceipt {
     this.statusReason,
     this.statusUpdatedAt,
     this.approvedByName,
+    this.deliveryStatus,
+    this.deliveryAddress,
+    this.deliveryDate,
+    this.deliveryFee = 0,
   });
 
   final String id;
@@ -88,6 +92,20 @@ class SaleReceipt {
   final String? statusReason;
   final DateTime? statusUpdatedAt;
   final String? approvedByName;
+  final DeliveryStatus? deliveryStatus;
+  final String? deliveryAddress;
+  final DateTime? deliveryDate;
+  final int deliveryFee;
+
+  bool get hasDelivery =>
+      deliveryStatus != null ||
+      (deliveryAddress?.trim().isNotEmpty ?? false) ||
+      deliveryDate != null ||
+      deliveryFee > 0;
+
+  bool get isDeliveryPending =>
+      deliveryStatus == DeliveryStatus.pending ||
+      deliveryStatus == DeliveryStatus.ready;
 
   SaleReceipt copyWith({
     SyncStatus? syncStatus,
@@ -98,6 +116,10 @@ class SaleReceipt {
     String? statusReason,
     DateTime? statusUpdatedAt,
     String? approvedByName,
+    DeliveryStatus? deliveryStatus,
+    String? deliveryAddress,
+    DateTime? deliveryDate,
+    int? deliveryFee,
   }) {
     return SaleReceipt(
       id: id ?? this.id,
@@ -126,6 +148,10 @@ class SaleReceipt {
       statusReason: statusReason ?? this.statusReason,
       statusUpdatedAt: statusUpdatedAt ?? this.statusUpdatedAt,
       approvedByName: approvedByName ?? this.approvedByName,
+      deliveryStatus: deliveryStatus ?? this.deliveryStatus,
+      deliveryAddress: deliveryAddress ?? this.deliveryAddress,
+      deliveryDate: deliveryDate ?? this.deliveryDate,
+      deliveryFee: deliveryFee ?? this.deliveryFee,
     );
   }
 }

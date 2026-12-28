@@ -124,7 +124,7 @@ mixin _CatalogLocalMixin on _PosLocalDataSourceBase {
   }
 
   Future<List<Category>> getCategories() async {
-    final rows = await _db.customSelect('SELECT * FROM categories').get();
+    final rows = await _db.customSelect('SELECT * FROM categories ORDER BY rowid DESC').get();
     return rows
         .map(
           (r) =>
@@ -144,14 +144,14 @@ mixin _CatalogLocalMixin on _PosLocalDataSourceBase {
   /// history but are hidden from POS search and sale screens.
   Future<List<Product>> getProducts() async {
     final rows = await _db
-        .customSelect('SELECT * FROM products WHERE archived_at IS NULL')
+        .customSelect('SELECT * FROM products WHERE archived_at IS NULL ORDER BY rowid DESC')
         .get();
     return rows.map(_rowToProduct).toList();
   }
 
   /// Every product, including archived ones.
   Future<List<Product>> getAllProducts() async {
-    final rows = await _db.customSelect('SELECT * FROM products').get();
+    final rows = await _db.customSelect('SELECT * FROM products ORDER BY rowid DESC').get();
     return rows.map(_rowToProduct).toList();
   }
 

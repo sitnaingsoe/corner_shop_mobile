@@ -294,4 +294,31 @@ class SalesNotifier extends Notifier<SalesState> {
     _stopMonitor();
     state = const SalesState();
   }
+
+  /// Updates delivery status / address / date / fee for a local sale receipt
+  /// (used by Cabinet / Furniture deposit & delivery workflow).
+  Future<SaleReceipt?> updateSaleDelivery({
+    required String saleId,
+    DeliveryStatus? deliveryStatus,
+    String? deliveryAddress,
+    DateTime? deliveryDate,
+    int? deliveryFee,
+  }) async {
+    final updated = await ref
+        .read(salesLocalDataSourceProvider)
+        .updateLocalSaleDelivery(
+          saleId: saleId,
+          deliveryStatus: deliveryStatus,
+          deliveryAddress: deliveryAddress,
+          deliveryDate: deliveryDate,
+          deliveryFee: deliveryFee,
+        );
+    if (updated != null) {
+      final nextHistory = state.salesHistory
+          .map((r) => r.id == updated.id ? updated : r)
+          .toList();
+      state = state.copyWith(salesHistory: nextHistory);
+    }
+    return updated;
+  }
 }

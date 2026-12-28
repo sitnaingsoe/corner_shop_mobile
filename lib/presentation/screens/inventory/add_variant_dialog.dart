@@ -14,15 +14,15 @@ class _AddVariantResult {
   final String? baseFlavor;
 }
 
-class _AddVariantDialog extends StatefulWidget {
+class _AddVariantDialog extends ConsumerStatefulWidget {
   const _AddVariantDialog({required this.baseProduct});
   final Product baseProduct;
 
   @override
-  State<_AddVariantDialog> createState() => _AddVariantDialogState();
+  ConsumerState<_AddVariantDialog> createState() => _AddVariantDialogState();
 }
 
-class _AddVariantDialogState extends State<_AddVariantDialog> {
+class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
   final _baseColorController = TextEditingController();
   final _baseSizeController = TextEditingController();
   final _baseFlavorController = TextEditingController();
@@ -97,6 +97,8 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final english = ref.watch(appLanguageProvider) == AppLanguage.en;
+    final businessType = ref.watch(shopBusinessConfigProvider).businessType;
     final needsBaseMeta = widget.baseProduct.variant == null;
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -173,7 +175,9 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                       key: const Key('add_variant_color_field'),
                       controller: _colorController,
                       decoration: InputDecoration(
-                        labelText: tr('အရောင်'),
+                        labelText: businessType.colorAttributeLabel(
+                          english: english,
+                        ),
                       ),
                     ),
                   ),
@@ -183,7 +187,9 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                       key: const Key('add_variant_size_field'),
                       controller: _sizeController,
                       decoration: InputDecoration(
-                        labelText: tr('ဆိုဒ်'),
+                        labelText: businessType.sizeAttributeLabel(
+                          english: english,
+                        ),
                       ),
                     ),
                   ),
@@ -193,7 +199,9 @@ class _AddVariantDialogState extends State<_AddVariantDialog> {
                       key: const Key('add_variant_flavor_field'),
                       controller: _flavorController,
                       decoration: InputDecoration(
-                        labelText: tr('အရသာ'),
+                        labelText: businessType.thirdAttributeLabel(
+                          english: english,
+                        ),
                       ),
                     ),
                   ),

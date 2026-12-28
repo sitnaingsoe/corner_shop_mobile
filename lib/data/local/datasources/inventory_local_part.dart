@@ -7,7 +7,7 @@ mixin _InventoryLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
   }) async {
     final rows = await _db
         .customSelect(
-          'SELECT * FROM stock_movements WHERE product_id = ? ORDER BY created_at DESC LIMIT ?',
+          'SELECT * FROM stock_movements WHERE product_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
           variables: [
             Variable.withString(productId),
             Variable.withInt(limit),
@@ -127,7 +127,7 @@ mixin _InventoryLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
   Future<InventorySnapshot> getInventorySnapshot() async {
     return _db.transaction(() async {
       final productRows = await _db
-          .customSelect('SELECT * FROM products')
+          .customSelect('SELECT * FROM products ORDER BY rowid DESC')
           .get();
       final items = productRows.map((r) {
         final barcodes = (jsonDecode(
@@ -150,7 +150,7 @@ mixin _InventoryLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
 
       final movRows = await _db
           .customSelect(
-            'SELECT * FROM stock_movements ORDER BY created_at DESC LIMIT 300',
+            'SELECT * FROM stock_movements ORDER BY created_at DESC, rowid DESC LIMIT 300',
           )
           .get();
       final movements = movRows

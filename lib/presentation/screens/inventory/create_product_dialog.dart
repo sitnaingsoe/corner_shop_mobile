@@ -15,7 +15,16 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
   final _skuController = TextEditingController();
   final _nameController = TextEditingController();
   final Set<String> _extraUnits = {};
-  String _unitName = 'ခု';
+  late String _unitName;
+
+  @override
+  void initState() {
+    super.initState();
+    _unitName = ref
+        .read(shopBusinessConfigProvider)
+        .businessType
+        .defaultBaseUnit;
+  }
   final _retailController = TextEditingController();
   final _wholesaleController = TextEditingController();
   final _costController = TextEditingController(text: '0');
@@ -53,13 +62,15 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
   }
 
   Future<void> _createUnit() async {
+    final english = ref.read(appLanguageProvider) == AppLanguage.en;
+    final businessType = ref.read(shopBusinessConfigProvider).businessType;
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => const _NameInputDialog(
+      builder: (_) => _NameInputDialog(
         title: 'ယူနစ်အသစ် ဖန်တီးရန်',
-        label: 'ယူနစ်အမည် (ဥပမာ - ဘူး၊ ထုပ်၊ ခု)',
-        fieldKey: Key('new_unit_name_field'),
-        confirmKey: Key('confirm_new_unit_button'),
+        label: businessType.baseUnitHint(english: english),
+        fieldKey: const Key('new_unit_name_field'),
+        confirmKey: const Key('confirm_new_unit_button'),
       ),
     );
     if (name == null || !mounted) return;
@@ -401,7 +412,13 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                             .map(
                               (u) => DropdownMenuItem<String>(
                                 value: u,
-                                child: Text(u, overflow: TextOverflow.ellipsis),
+                                child: Text(
+                                  businessType.unitDisplayLabel(
+                                    u,
+                                    english: english,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
                               ),
                             )
                             .toList(),
@@ -430,9 +447,15 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                   rows: _pkgRows,
                   baseUnitName: _unitName,
                   english: english,
+                  businessType: businessType,
                   addButtonKey: const Key('create_add_packaging_unit_button'),
                   onAdd: () => setState(() {
-                    _pkgRows.add(_PackagingUnitRowControllers());
+                    _pkgRows.add(
+                      _PackagingUnitRowControllers(
+                        unitName: businessType.defaultPackagingUnitName,
+                        conversion: businessType.defaultPackagingConversion,
+                      ),
+                    );
                     _variantError = null;
                   }),
                   onRemove: (i) => setState(() {

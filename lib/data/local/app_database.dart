@@ -75,6 +75,7 @@ class AppDatabase extends GeneratedDatabase {
         // Existing legacy databases with historical non-unique rows keep operating.
       }
       await _ensureAuditAndStatusSchema();
+      await _ensureSaleDeliverySchema();
       await _ensureShiftSchema();
       await _ensureProductVariantSchema();
       await _ensureProductPhotoSchema();
@@ -282,6 +283,25 @@ class AppDatabase extends GeneratedDatabase {
     }
     if (!existing.contains('sync_error')) {
       await customStatement('ALTER TABLE sales ADD COLUMN sync_error TEXT');
+    }
+  }
+
+  Future<void> _ensureSaleDeliverySchema() async {
+    final cols = await customSelect('PRAGMA table_info(sales)').get();
+    final existing = cols.map((c) => c.read<String>('name')).toSet();
+    if (!existing.contains('delivery_status')) {
+      await customStatement('ALTER TABLE sales ADD COLUMN delivery_status TEXT');
+    }
+    if (!existing.contains('delivery_address')) {
+      await customStatement('ALTER TABLE sales ADD COLUMN delivery_address TEXT');
+    }
+    if (!existing.contains('delivery_date')) {
+      await customStatement('ALTER TABLE sales ADD COLUMN delivery_date TEXT');
+    }
+    if (!existing.contains('delivery_fee')) {
+      await customStatement(
+        'ALTER TABLE sales ADD COLUMN delivery_fee INTEGER NOT NULL DEFAULT 0',
+      );
     }
   }
 

@@ -274,11 +274,13 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
   @override
   Widget build(BuildContext context) {
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
+    final businessType = ref.watch(shopBusinessConfigProvider).businessType;
     final catalog = ref.watch(catalogNotifierProvider);
     final categories = catalog.categories;
     final validCategoryId =
         categories.any((c) => c.id == _categoryId) ? _categoryId : null;
     final unitOptions = <String>{
+      ...businessType.unitPresets,
       ..._defaultUnitPresets,
       _unitName,
       ...catalog.products
@@ -546,7 +548,10 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                                       (u) => DropdownMenuItem<String>(
                                         value: u,
                                         child: Text(
-                                          u,
+                                          businessType.unitDisplayLabel(
+                                            u,
+                                            english: english,
+                                          ),
                                           overflow: TextOverflow.ellipsis,
                                         ),
                                       ),
@@ -675,11 +680,18 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                           rows: _pkgRows,
                           baseUnitName: _unitName,
                           english: english,
+                          businessType: businessType,
                           addButtonKey: const Key(
                             'edit_add_packaging_unit_button',
                           ),
                           onAdd: () => setState(() {
-                            _pkgRows.add(_PackagingUnitRowControllers());
+                            _pkgRows.add(
+                              _PackagingUnitRowControllers(
+                                unitName: businessType.defaultPackagingUnitName,
+                                conversion:
+                                    businessType.defaultPackagingConversion,
+                              ),
+                            );
                             _errorText = null;
                           }),
                           onRemove: (i) => setState(() {

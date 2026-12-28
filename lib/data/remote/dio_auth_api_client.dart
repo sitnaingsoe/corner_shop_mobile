@@ -182,4 +182,129 @@ class DioAuthApiClient extends DioApiBase {
     if (raw == null) return '';
     return raw.toString().trim();
   }
+
+  /// Lists tenant staff memberships (`GET /api/v1/memberships`).
+  Future<List<TenantStaffAccount>> fetchTenantMemberships({
+    required String token,
+    required String tenantId,
+  }) async {
+    final data = await request(
+      'GET',
+      '/api/v1/memberships',
+      token: token,
+      tenantId: tenantId,
+    );
+    final rows = (data['memberships'] as List<dynamic>? ?? [])
+        .cast<Map<String, dynamic>>();
+    return rows.map(_parseTenantStaffAccount).toList();
+  }
+
+  /// Creates a new staff member in the tenant (`POST /api/v1/memberships`).
+  Future<TenantStaffAccount> createStaffMember({
+    required String token,
+    required String tenantId,
+    required String fullName,
+    required String email,
+    String? phone,
+    required String password,
+    required UserRole role,
+    required List<String> branchIds,
+  }) async {
+    final trimmedPhone = phone?.trim();
+    final data = await request(
+      'POST',
+      '/api/v1/memberships',
+      token: token,
+      tenantId: tenantId,
+      body: {
+        'fullName': fullName.trim(),
+        'email': email.trim().toLowerCase(),
+        if (trimmedPhone != null && trimmedPhone.isNotEmpty)
+          'phone': trimmedPhone,
+        'password': password,
+        'role': role.apiValue,
+        'branchIds': branchIds,
+      },
+    );
+    final membership = data['membership'] as Map<String, dynamic>;
+    return _parseTenantStaffAccount(membership);
+  }
+
+  /// Updates an existing staff membership role or status (`PATCH /api/v1/memberships/:id`).
+  Future<TenantStaffAccount> updateStaffMembership({
+    required String token,
+    required String tenantId,
+    required String membershipId,
+    UserRole? role,
+    String? status,
+  }) async {
+    final data = await request(
+      'PATCH',
+      '/api/v1/memberships/$membershipId',
+      token: token,
+      tenantId: tenantId,
+      body: {
+        if (role != null) 'role': role.apiValue,
+        'status': ?status,
+      },
+    );
+    final membership = data['membership'] as Map<String, dynamic>;
+    return _parseTenantStaffAccount(membership);
+  }
+
+  TenantStaffAccount _parseTenantStaffAccount(Map<String, dynamic> row) {
+    final user = row['user'] as Map<String, dynamic>? ?? const {};
+    return TenantStaffAccount(
+      membershipId: row['id'] as String? ?? '',
+      userId: (row['userId'] ?? user['id']) as String? ?? '',
+      fullName: user['fullName'] as String? ?? '',
+      email: user['email'] as String? ?? '',
+      phone: user['phone'] as String?,
+      role: UserRole.fromApi(row['role'] as String? ?? 'CASHIER'),
+      status: (row['status'] as String? ?? 'ACTIVE').toUpperCase(),
+      isActive: user['isActive'] as bool? ?? true,
+    );
+  }
+}
+
+/// Staff membership account returned by `/api/v1/memberships`.
+class TenantStaffAccount {
+  const TenantStaffAccount({
+    required this.membershipId,
+    required this.userId,
+    required this.fullName,
+    required this.email,
+    this.phone,
+    required this.role,
+    required this.status,
+    this.isActive = true,
+  });
+
+  final String membershipId;
+  final String userId;
+  final String fullName;
+  final String email;
+  final String? phone;
+  final UserRole role;
+  final String status;
+  final bool isActive;
+
+  bool get isSuspended => status == 'SUSPENDED' || !isActive;
+
+  TenantStaffAccount copyWith({
+    UserRole? role,
+    String? status,
+    bool? isActive,
+  }) {
+    return TenantStaffAccount(
+      membershipId: membershipId,
+      userId: userId,
+      fullName: fullName,
+      email: email,
+      phone: phone,
+      role: role ?? this.role,
+      status: status ?? this.status,
+      isActive: isActive ?? this.isActive,
+    );
+  }
 }

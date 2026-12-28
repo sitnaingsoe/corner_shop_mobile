@@ -2,7 +2,7 @@ part of '../pos_local_datasource.dart';
 
 mixin _CreditLocalMixin on _PosLocalDataSourceBase {
   Future<List<Customer>> getCustomers() async {
-    final rows = await _db.customSelect('SELECT * FROM customers').get();
+    final rows = await _db.customSelect('SELECT * FROM customers ORDER BY rowid DESC').get();
     return rows
         .map(
           (r) => Customer(
@@ -336,7 +336,7 @@ mixin _CreditLocalMixin on _PosLocalDataSourceBase {
     final rows = customerId != null
         ? await _db
               .customSelect(
-                'SELECT * FROM credit_ledger WHERE customer_id = ? ORDER BY created_at DESC LIMIT ?',
+                'SELECT * FROM credit_ledger WHERE customer_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
                 variables: [
                   Variable.withString(customerId),
                   Variable.withInt(limit),
@@ -345,7 +345,7 @@ mixin _CreditLocalMixin on _PosLocalDataSourceBase {
               .get()
         : await _db
               .customSelect(
-                'SELECT * FROM credit_ledger ORDER BY created_at DESC LIMIT ?',
+                'SELECT * FROM credit_ledger ORDER BY created_at DESC, rowid DESC LIMIT ?',
                 variables: [Variable.withInt(limit)],
               )
               .get();

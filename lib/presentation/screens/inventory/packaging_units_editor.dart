@@ -76,6 +76,7 @@ class _PackagingUnitsEditor extends StatelessWidget {
     required this.onAdd,
     required this.onRemove,
     required this.onChanged,
+    this.businessType = StoreBusinessType.general,
   });
 
   final List<_PackagingUnitRowControllers> rows;
@@ -85,6 +86,7 @@ class _PackagingUnitsEditor extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<int> onRemove;
   final VoidCallback onChanged;
+  final StoreBusinessType businessType;
 
   @override
   Widget build(BuildContext context) {
@@ -111,18 +113,17 @@ class _PackagingUnitsEditor extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      english
-                          ? 'Carton / Bulk Purchase Units'
-                          : 'ဖာ / ကတ် အဝယ်ယူနစ်များ',
+                      businessType.packagingSectionTitle(english: english),
                       style: const TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w700,
                       ),
                     ),
                     Text(
-                      english
-                          ? 'Order by carton in PO & resell by "$baseUnitName" in POS'
-                          : 'PO တွင် ဖာ/ကတ်ဖြင့် မှာယူပြီး POS တွင် "$baseUnitName" ဖြင့် လက်လီရောင်းရန်',
+                      businessType.packagingSectionSubtitle(
+                        baseUnitName,
+                        english: english,
+                      ),
                       style: const TextStyle(
                         fontSize: 11,
                         color: PosColors.textSecondary,
@@ -135,7 +136,9 @@ class _PackagingUnitsEditor extends StatelessWidget {
                 key: addButtonKey,
                 onPressed: onAdd,
                 icon: const Icon(Icons.add, size: 16),
-                label: Text(english ? 'Add Carton' : 'ဖာ/ကတ် ထည့်'),
+                label: Text(
+                  businessType.packagingAddButtonLabel(english: english),
+                ),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
                   foregroundColor: PosColors.primaryDark,
@@ -162,7 +165,7 @@ class _PackagingUnitsEditor extends StatelessWidget {
             ...List.generate(rows.length, (i) {
               final r = rows[i];
               final unitLabel = r.unitName.text.trim().isEmpty
-                  ? (english ? 'Carton' : 'ဖာ')
+                  ? businessType.defaultPackagingUnitName
                   : r.unitName.text.trim();
               return Container(
                 margin: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 10),

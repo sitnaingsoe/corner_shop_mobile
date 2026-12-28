@@ -761,7 +761,7 @@ Future<void> seedTestCatalog(AppDatabase db) async {
     await ds.replaceCatalog(
       priceLists: DemoSeedData.demoPriceLists,
       categories: DemoSeedData.demoCategories,
-      products: DemoSeedData.demoProducts,
+      products: DemoSeedData.demoProducts.reversed.toList(),
       customers: DemoSeedData.demoCustomers,
     );
   }

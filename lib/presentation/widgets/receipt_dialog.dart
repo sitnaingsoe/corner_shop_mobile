@@ -273,6 +273,92 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                         ),
                       ),
                     ],
+                    if (receipt.hasDelivery) ...[
+                      const SizedBox(height: 10),
+                      Container(
+                        key: const Key('receipt_delivery_card'),
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: PosColors.primaryLight.withValues(alpha: 0.45),
+                          borderRadius: BorderRadius.circular(10),
+                          border: Border.all(
+                            color: PosColors.primary.withValues(alpha: 0.3),
+                          ),
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                const Icon(
+                                  Icons.local_shipping_outlined,
+                                  size: 16,
+                                  color: PosColors.primaryDark,
+                                ),
+                                const SizedBox(width: 6),
+                                const Expanded(
+                                  child: Text(
+                                    'ပို့ဆောင်မှု အခြေအနေ (Delivery)',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                      color: PosColors.primaryDark,
+                                    ),
+                                  ),
+                                ),
+                                if (receipt.deliveryDate != null)
+                                  Text(
+                                    '${receipt.deliveryDate!.day}/${receipt.deliveryDate!.month}/${receipt.deliveryDate!.year}',
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: PosColors.textSecondary,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                            if (receipt.deliveryAddress != null &&
+                                receipt.deliveryAddress!.trim().isNotEmpty) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                receipt.deliveryAddress!.trim(),
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: PosColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                            const SizedBox(height: 8),
+                            Wrap(
+                              spacing: 6,
+                              runSpacing: 6,
+                              children: [
+                                for (final st in DeliveryStatus.values)
+                                  ChoiceChip(
+                                    key: Key('delivery_status_${st.apiValue}'),
+                                    label: Text(
+                                      st.label,
+                                      style: const TextStyle(fontSize: 11.5),
+                                    ),
+                                    selected: receipt.deliveryStatus == st,
+                                    onSelected: (_) async {
+                                      final updated = await ref
+                                          .read(salesNotifierProvider.notifier)
+                                          .updateSaleDelivery(
+                                            saleId: receipt.id,
+                                            deliveryStatus: st,
+                                          );
+                                      if (updated != null && mounted) {
+                                        setState(() => _receipt = updated);
+                                      }
+                                    },
+                                  ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
                     const SizedBox(height: 12),
                     Container(
                       padding: const EdgeInsets.all(10),

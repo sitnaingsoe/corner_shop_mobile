@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
@@ -15,6 +16,7 @@ import 'pos_ui_kit.dart';
 
 part 'credit/credit_cards_and_tiles.dart';
 part 'credit/credit_action_dialogs.dart';
+part 'credit/customer_credit_detail_dialog.dart';
 
 class CreditLedgerPage extends ConsumerStatefulWidget {
   const CreditLedgerPage({super.key});
@@ -27,6 +29,7 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
   int _tabIndex = 0;
   String _search = '';
   bool _indebtedOnly = false;
+  bool _sortByName = false;
   DateFilterSelection _ledgerDateFilter = const DateFilterSelection.all();
 
   @override
@@ -48,6 +51,16 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
     await showDialog<CreditLedgerEntry>(
       context: context,
       builder: (_) => RecordRepaymentDialog(customer: customer),
+    );
+  }
+
+  Future<void> _openCustomerDetail(Customer customer) async {
+    await showDialog<void>(
+      context: context,
+      builder: (_) => CustomerCreditDetailDialog(
+        customerId: customer.id,
+        onRepay: _openRepayment,
+      ),
     );
   }
 
@@ -121,7 +134,12 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
       final q = _search.trim().toLowerCase();
       return c.name.toLowerCase().contains(q) ||
           (c.phone?.toLowerCase().contains(q) ?? false);
-    }).toList()..sort((a, b) => b.creditBalance.compareTo(a.creditBalance));
+    }).toList()
+      ..sort(
+        (a, b) => _sortByName
+            ? a.name.toLowerCase().compareTo(b.name.toLowerCase())
+            : b.creditBalance.compareTo(a.creditBalance),
+      );
 
     final selectedCustomer = state.selectedCustomerId == null
         ? null
@@ -255,14 +273,29 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Align(
-                    alignment: Alignment.centerLeft,
-                    child: FilterChip(
-                      key: const Key('credit_filter_indebted'),
-                      label: Text(s.filterIndebted),
-                      selected: _indebtedOnly,
-                      onSelected: (v) => setState(() => _indebtedOnly = v),
-                    ),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      FilterChip(
+                        key: const Key('credit_filter_indebted'),
+                        label: Text(s.filterIndebted),
+                        selected: _indebtedOnly,
+                        onSelected: (v) => setState(() => _indebtedOnly = v),
+                      ),
+                      ActionChip(
+                        key: const Key('credit_sort_toggle'),
+                        avatar: const Icon(Icons.sort, size: 15),
+                        label: Text(
+                          _sortByName
+                              ? (english ? 'Sort: A–Z' : 'စီရန်: အမည် A–Z')
+                              : (english ? 'Sort: Highest Debt' : 'စီရန်: အကြွေးအများဆုံး'),
+                        ),
+                        onPressed: () =>
+                            setState(() => _sortByName = !_sortByName),
+                      ),
+                    ],
                   ),
                   const SizedBox(height: 10),
                   Expanded(
@@ -286,6 +319,7 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                                 strings: s,
                                 canDelete:
                                     canDeleteCustomer && c.id != 'cust-walkin',
+                                onTap: () => _openCustomerDetail(c),
                                 onDelete: () => _confirmDeleteCustomer(c, s),
                                 onRepay: () => _openRepayment(c),
                                 onLedger: () {

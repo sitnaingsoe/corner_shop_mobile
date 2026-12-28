@@ -171,12 +171,15 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(cartNotifierProvider).cart.first.qty, 2.5);
 
-      // Sales History search field and status filters present
+      // Sales History search field and unified filter dropdown present
       expect(
         find.byKey(const Key('sales_history_search_field')),
         findsOneWidget,
       );
-      expect(find.byKey(const Key('history_status_completed')), findsOneWidget);
+      expect(
+        find.byKey(const Key('sales_history_filter_dropdown')),
+        findsOneWidget,
+      );
     },
   );
 }

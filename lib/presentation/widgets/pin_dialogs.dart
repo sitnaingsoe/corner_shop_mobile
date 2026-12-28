@@ -142,6 +142,17 @@ class _StaffPinSwitchDialogState extends ConsumerState<StaffPinSwitchDialog> {
                   errorText: _error,
                 ),
               ),
+              const SizedBox(height: 8),
+              _NumericPinPad(
+                controller: _pinController,
+                maxLength: 6,
+                enabled: !_submitting,
+                onChanged: () {
+                  if (_error != null) {
+                    setState(() => _error = null);
+                  }
+                },
+              ),
               const SizedBox(height: 14),
               FilledButton(
                 key: const Key('confirm_staff_pin_button'),
@@ -216,34 +227,51 @@ class _ManagerApprovalDialogState extends ConsumerState<ManagerApprovalDialog> {
   Widget build(BuildContext context) {
     return AlertDialog(
       title: const Text('Manager ခွင့်ပြုချက် လိုအပ်ပါသည်'),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(
-            'လုပ်ဆောင်ချက်: ${widget.actionTitle}',
-            style: const TextStyle(
-              fontSize: 13,
-              color: PosColors.textSecondary,
-              fontWeight: FontWeight.w600,
-            ),
+      content: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 360),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'လုပ်ဆောင်ချက်: ${widget.actionTitle}',
+                style: const TextStyle(
+                  fontSize: 13,
+                  color: PosColors.textSecondary,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                key: const Key('manager_pin_field'),
+                controller: _pinController,
+                autofocus: true,
+                obscureText: true,
+                keyboardType: TextInputType.number,
+                maxLength: 6,
+                onSubmitted: (_) => _verify(),
+                decoration: InputDecoration(
+                  labelText: 'Manager / Owner PIN',
+                  hintText: 'Manager / Owner PIN ထည့်သွင်းပါ',
+                  prefixIcon: const Icon(Icons.verified_user_outlined),
+                  errorText: _error,
+                ),
+              ),
+              const SizedBox(height: 8),
+              _NumericPinPad(
+                controller: _pinController,
+                maxLength: 6,
+                enabled: !_verifying,
+                onChanged: () {
+                  if (_error != null) {
+                    setState(() => _error = null);
+                  }
+                },
+              ),
+            ],
           ),
-          const SizedBox(height: 12),
-          TextField(
-            key: const Key('manager_pin_field'),
-            controller: _pinController,
-            autofocus: true,
-            obscureText: true,
-            keyboardType: TextInputType.number,
-            onSubmitted: (_) => _verify(),
-            decoration: InputDecoration(
-              labelText: 'Manager / Owner PIN',
-              hintText: 'Manager / Owner PIN ထည့်သွင်းပါ',
-              prefixIcon: const Icon(Icons.verified_user_outlined),
-              errorText: _error,
-            ),
-          ),
-        ],
+        ),
       ),
       actions: [
         TextButton(
@@ -429,6 +457,167 @@ class _VoidRefundDialogState extends ConsumerState<_VoidRefundDialog> {
           child: Text(isVoid ? 'Void လုပ်မည်' : 'Refund လုပ်မည်'),
         ),
       ],
+    );
+  }
+}
+
+/// Touch-friendly 3x4 numeric keypad for fast POS PIN entry.
+class _NumericPinPad extends StatelessWidget {
+  const _NumericPinPad({
+    required this.controller,
+    required this.maxLength,
+    required this.enabled,
+    this.onChanged,
+  });
+
+  final TextEditingController controller;
+  final int maxLength;
+  final bool enabled;
+  final VoidCallback? onChanged;
+
+  void _appendDigit(String digit) {
+    if (!enabled) return;
+    if (controller.text.length >= maxLength) return;
+    final next = '${controller.text}$digit';
+    controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    onChanged?.call();
+  }
+
+  void _backspace() {
+    if (!enabled || controller.text.isEmpty) return;
+    final next = controller.text.substring(0, controller.text.length - 1);
+    controller.value = TextEditingValue(
+      text: next,
+      selection: TextSelection.collapsed(offset: next.length),
+    );
+    onChanged?.call();
+  }
+
+  void _clear() {
+    if (!enabled || controller.text.isEmpty) return;
+    controller.clear();
+    onChanged?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _buildRow(const ['1', '2', '3']),
+        const SizedBox(height: 8),
+        _buildRow(const ['4', '5', '6']),
+        const SizedBox(height: 8),
+        _buildRow(const ['7', '8', '9']),
+        const SizedBox(height: 8),
+        Row(
+          children: [
+            Expanded(
+              child: _PinPadKey(
+                key: const Key('pin_pad_clear'),
+                enabled: enabled,
+                onTap: _clear,
+                backgroundColor: PosColors.surfaceMuted,
+                child: const Text(
+                  'ရှင်း',
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: PosColors.textSecondary,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _PinPadKey(
+                key: const Key('pin_pad_digit_0'),
+                enabled: enabled,
+                onTap: () => _appendDigit('0'),
+                child: const Text(
+                  '0',
+                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: _PinPadKey(
+                key: const Key('pin_pad_backspace'),
+                enabled: enabled,
+                onTap: _backspace,
+                backgroundColor: PosColors.surfaceMuted,
+                child: const Icon(
+                  Icons.backspace_outlined,
+                  size: 20,
+                  color: PosColors.textSecondary,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildRow(List<String> digits) {
+    return Row(
+      children: [
+        for (var i = 0; i < digits.length; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: _PinPadKey(
+              key: Key('pin_pad_digit_${digits[i]}'),
+              enabled: enabled,
+              onTap: () => _appendDigit(digits[i]),
+              child: Text(
+                digits[i],
+                style: const TextStyle(
+                  fontSize: 18,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _PinPadKey extends StatelessWidget {
+  const _PinPadKey({
+    super.key,
+    required this.enabled,
+    required this.onTap,
+    required this.child,
+    this.backgroundColor = PosColors.surface,
+  });
+
+  final bool enabled;
+  final VoidCallback onTap;
+  final Widget child;
+  final Color backgroundColor;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: backgroundColor,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: const BorderSide(color: PosColors.border),
+      ),
+      child: InkWell(
+        onTap: enabled ? onTap : null,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          height: 46,
+          child: Center(child: child),
+        ),
+      ),
     );
   }
 }

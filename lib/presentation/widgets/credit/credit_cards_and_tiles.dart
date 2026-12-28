@@ -160,6 +160,7 @@ class _CustomerCreditCard extends StatelessWidget {
     required this.strings,
     required this.onRepay,
     required this.onLedger,
+    this.onTap,
     this.canDelete = false,
     this.onDelete,
   });
@@ -168,6 +169,7 @@ class _CustomerCreditCard extends StatelessWidget {
   final _CreditStrings strings;
   final VoidCallback onRepay;
   final VoidCallback onLedger;
+  final VoidCallback? onTap;
   final bool canDelete;
   final VoidCallback? onDelete;
 
@@ -184,9 +186,15 @@ class _CustomerCreditCard extends StatelessWidget {
         ? (c.creditBalance / c.creditLimit).clamp(0.0, 1.0)
         : null;
 
-    return Container(
+    return Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        key: Key('customer_credit_card_${c.id}'),
+        onTap: onTap,
+        child: Container(
       decoration: BoxDecoration(
-        color: Colors.white,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(
           color: hasDebt
@@ -393,6 +401,8 @@ class _CustomerCreditCard extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    ),
       ),
     );
   }

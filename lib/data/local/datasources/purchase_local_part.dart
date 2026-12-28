@@ -83,7 +83,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
   Future<List<Supplier>> getSuppliers() async {
     final rows = await _db
         .customSelect(
-          'SELECT * FROM suppliers ORDER BY payable_balance DESC, name ASC',
+          'SELECT * FROM suppliers ORDER BY created_at DESC, rowid DESC',
         )
         .get();
     return rows.map(_rowToSupplier).toList();
@@ -248,13 +248,13 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
     final rows = supplierId != null
         ? await _db
               .customSelect(
-                'SELECT * FROM purchase_orders WHERE supplier_id = ? ORDER BY created_at DESC',
+                'SELECT * FROM purchase_orders WHERE supplier_id = ? ORDER BY created_at DESC, rowid DESC',
                 variables: [Variable.withString(supplierId)],
               )
               .get()
         : await _db
               .customSelect(
-                'SELECT * FROM purchase_orders ORDER BY created_at DESC',
+                'SELECT * FROM purchase_orders ORDER BY created_at DESC, rowid DESC',
               )
               .get();
     return rows.map(_rowToPurchaseOrder).toList();
@@ -1027,7 +1027,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
     final rows = supplierId != null
         ? await _db
               .customSelect(
-                'SELECT * FROM supplier_ledger WHERE supplier_id = ? ORDER BY created_at DESC LIMIT ?',
+                'SELECT * FROM supplier_ledger WHERE supplier_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?',
                 variables: [
                   Variable.withString(supplierId),
                   Variable.withInt(limit),
@@ -1036,7 +1036,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
               .get()
         : await _db
               .customSelect(
-                'SELECT * FROM supplier_ledger ORDER BY created_at DESC LIMIT ?',
+                'SELECT * FROM supplier_ledger ORDER BY created_at DESC, rowid DESC LIMIT ?',
                 variables: [Variable.withInt(limit)],
               )
               .get();

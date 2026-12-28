@@ -13,7 +13,14 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
   _PoViewMode _viewMode = _PoViewMode.compact;
   final Set<String> _expandedPoIds = <String>{};
   DateFilterSelection _dateFilter = const DateFilterSelection.all();
+  final _searchCtrl = TextEditingController();
   String _search = '';
+
+  @override
+  void dispose() {
+    _searchCtrl.dispose();
+    super.dispose();
+  }
 
   void _toggleExpanded(String poId) {
     setState(() {
@@ -136,8 +143,17 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
     final canManage = role?.canManageSuppliersAndPurchases ?? false;
     final canPay = role?.canRecordSupplierPayment ?? false;
 
-    final orders = purchaseState.purchaseOrders.where((po) {
-      if (!_dateFilter.matches(po.createdAt)) return false;
+    final dateOrders = purchaseState.purchaseOrders
+        .where((po) => _dateFilter.matches(po.createdAt))
+        .toList();
+    final filterCounts = <_PoFilter, int>{
+      _PoFilter.all: dateOrders.length,
+      _PoFilter.open: dateOrders.where((po) => po.canReceive).length,
+      _PoFilter.received: dateOrders
+          .where((po) => po.status == PurchaseOrderStatus.received)
+          .length,
+    };
+    final orders = dateOrders.where((po) {
       if (_filter == _PoFilter.open && !po.canReceive) return false;
       if (_filter == _PoFilter.received &&
           po.status != PurchaseOrderStatus.received) {
@@ -222,73 +238,40 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
                 ],
               ),
               const SizedBox(height: 8),
-              TextField(
-                onChanged: (v) => setState(() => _search = v),
-                decoration: const InputDecoration(
-                  hintText:
-                      'PO နံပါတ်၊ Supplier သို့မဟုတ် ပစ္စည်းရှာရန်...',
-                  prefixIcon: Icon(Icons.search),
-                  isDense: true,
-                ),
-              ),
-              const SizedBox(height: 8),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    ChoiceChip(
-                      avatar: const Icon(Icons.list_alt_rounded, size: 16),
-                      label: Text(
-                        'အားလုံး (${purchaseState.purchaseOrders.length})',
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const Key('po_search_field'),
+                      controller: _searchCtrl,
+                      onChanged: (v) => setState(() => _search = v),
+                      decoration: InputDecoration(
+                        hintText: english
+                            ? 'Search PO #, supplier, or product...'
+                            : 'PO နံပါတ်၊ Supplier သို့မဟုတ် ပစ္စည်းရှာရန်...',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _search.isNotEmpty
+                            ? IconButton(
+                                tooltip: english ? 'Clear' : 'ရှင်းမည်',
+                                onPressed: () {
+                                  _searchCtrl.clear();
+                                  setState(() => _search = '');
+                                },
+                                icon: const Icon(Icons.close, size: 18),
+                              )
+                            : null,
+                        isDense: true,
                       ),
-                      selected: _filter == _PoFilter.all,
-                      onSelected: (_) =>
-                          setState(() => _filter = _PoFilter.all),
                     ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      avatar: const Icon(
-                        Icons.pending_actions_outlined,
-                        size: 16,
-                      ),
-                      label: Text(
-                        'လက်ခံရန်ကျန် (${purchaseState.openPoCount})',
-                      ),
-                      selected: _filter == _PoFilter.open,
-                      onSelected: (_) =>
-                          setState(() => _filter = _PoFilter.open),
-                    ),
-                    const SizedBox(width: 8),
-                    ChoiceChip(
-                      avatar: const Icon(Icons.task_alt_rounded, size: 16),
-                      label: const Text('လက်ခံပြီး'),
-                      selected: _filter == _PoFilter.received,
-                      onSelected: (_) =>
-                          setState(() => _filter = _PoFilter.received),
-                    ),
-                    if (purchaseState.totalPayable > 0) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: PosColors.danger.withValues(alpha: 0.1),
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Text(
-                          'ပေးရန်ကျန် (AP): ${formatMmk(purchaseState.totalPayable)}',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w700,
-                            color: PosColors.danger,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
+                  ),
+                  const SizedBox(width: 8),
+                  _PoFilterDropdown(
+                    value: _filter,
+                    counts: filterCounts,
+                    english: english,
+                    onChanged: (next) => setState(() => _filter = next),
+                  ),
+                ],
               ),
               const SizedBox(height: 8),
               DateFilterBar(
@@ -372,6 +355,226 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
             },
           ),
         ),
+      ],
+    );
+  }
+}
+
+class _PoFilterDropdown extends StatelessWidget {
+  const _PoFilterDropdown({
+    required this.value,
+    required this.counts,
+    required this.english,
+    required this.onChanged,
+  });
+
+  final _PoFilter value;
+  final Map<_PoFilter, int> counts;
+  final bool english;
+  final ValueChanged<_PoFilter> onChanged;
+
+  String _label(_PoFilter filter) {
+    switch (filter) {
+      case _PoFilter.all:
+        return english ? 'All' : 'အားလုံး';
+      case _PoFilter.open:
+        return english ? 'Pending' : 'လက်ခံရန်ကျန်';
+      case _PoFilter.received:
+        return english ? 'Received' : 'လက်ခံပြီး';
+    }
+  }
+
+  IconData _icon(_PoFilter filter) {
+    switch (filter) {
+      case _PoFilter.all:
+        return Icons.filter_list_rounded;
+      case _PoFilter.open:
+        return Icons.pending_actions_outlined;
+      case _PoFilter.received:
+        return Icons.task_alt_rounded;
+    }
+  }
+
+  Color _accent(_PoFilter filter) {
+    switch (filter) {
+      case _PoFilter.all:
+        return PosColors.textSecondary;
+      case _PoFilter.open:
+        return PosColors.warning;
+      case _PoFilter.received:
+        return PosColors.success;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final isActive = value != _PoFilter.all;
+    final accent = isActive ? _accent(value) : PosColors.primary;
+    final activeCount = counts[value] ?? 0;
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        PopupMenuButton<_PoFilter>(
+          key: const Key('po_status_filter_dropdown'),
+          initialValue: value,
+          tooltip: english ? 'Filter purchase orders' : 'PO စစ်ထုတ်ရန်',
+          offset: const Offset(0, 44),
+          elevation: 4,
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+            side: const BorderSide(color: PosColors.border),
+          ),
+          onSelected: onChanged,
+          itemBuilder: (_) => [
+            for (final option in _PoFilter.values)
+              PopupMenuItem<_PoFilter>(
+                value: option,
+                height: 44,
+                child: Row(
+                  children: [
+                    Icon(_icon(option), size: 18, color: _accent(option)),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _label(option),
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: option == value
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: PosColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 7,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: option == value
+                            ? _accent(option).withValues(alpha: 0.14)
+                            : PosColors.surfaceMuted,
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${counts[option] ?? 0}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: option == value
+                              ? _accent(option)
+                              : PosColors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    if (option == value) ...[
+                      const SizedBox(width: 6),
+                      Icon(
+                        Icons.check_rounded,
+                        size: 16,
+                        color: _accent(option),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+          ],
+          child: Container(
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 11),
+            decoration: BoxDecoration(
+              color: isActive
+                  ? accent.withValues(alpha: 0.1)
+                  : PosColors.surfaceMuted,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: isActive
+                    ? accent.withValues(alpha: 0.45)
+                    : PosColors.border,
+              ),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Icon(
+                  _icon(value),
+                  size: 17,
+                  color: isActive ? accent : PosColors.textSecondary,
+                ),
+                const SizedBox(width: 6),
+                ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 105),
+                  child: Text(
+                    _label(value),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      color: isActive ? accent : PosColors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 6),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 6,
+                    vertical: 1.5,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isActive
+                        ? accent.withValues(alpha: 0.18)
+                        : Colors.white,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$activeCount',
+                    style: TextStyle(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: isActive ? accent : PosColors.textSecondary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: isActive ? accent : PosColors.textSecondary,
+                ),
+              ],
+            ),
+          ),
+        ),
+        if (isActive) ...[
+          const SizedBox(width: 4),
+          Tooltip(
+            message: english ? 'Reset filter' : 'အားလုံးပြန်ပြမည်',
+            child: InkWell(
+              key: const Key('po_status_filter_reset'),
+              onTap: () => onChanged(_PoFilter.all),
+              borderRadius: BorderRadius.circular(999),
+              child: Container(
+                width: 30,
+                height: 30,
+                decoration: BoxDecoration(
+                  color: PosColors.surfaceMuted,
+                  shape: BoxShape.circle,
+                  border: Border.all(color: PosColors.border),
+                ),
+                child: const Icon(
+                  Icons.close_rounded,
+                  size: 15,
+                  color: PosColors.textSecondary,
+                ),
+              ),
+            ),
+          ),
+        ],
       ],
     );
   }

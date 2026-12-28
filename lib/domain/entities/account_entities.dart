@@ -50,6 +50,52 @@ enum StoreBusinessType {
   final String label;
   final String englishLabel;
 
+  /// Default base unit when creating a new product in this store type.
+  String get defaultBaseUnit {
+    switch (this) {
+      case StoreBusinessType.general:
+      case StoreBusinessType.electrical:
+        return 'ခု';
+      case StoreBusinessType.cabinet:
+        return 'လုံး';
+    }
+  }
+
+  /// Default bulk/packaging unit name when adding a secondary unit.
+  String get defaultPackagingUnitName {
+    switch (this) {
+      case StoreBusinessType.general:
+        return 'ဖာ';
+      case StoreBusinessType.electrical:
+        return 'ခွေ (Roll)';
+      case StoreBusinessType.cabinet:
+        return 'စုံ (Set)';
+    }
+  }
+
+  /// Default conversion multiplier for a newly added bulk/packaging unit.
+  String get defaultPackagingConversion {
+    switch (this) {
+      case StoreBusinessType.general:
+        return '24';
+      case StoreBusinessType.electrical:
+        return '100';
+      case StoreBusinessType.cabinet:
+        return '2';
+    }
+  }
+
+  /// Label for the 1st variant attribute (Color / Finish).
+  String colorAttributeLabel({bool english = false}) {
+    switch (this) {
+      case StoreBusinessType.general:
+      case StoreBusinessType.electrical:
+        return english ? 'Color' : 'အရောင်';
+      case StoreBusinessType.cabinet:
+        return english ? 'Color / Finish' : 'အရောင် / Finish';
+    }
+  }
+
   /// Label for the 2nd variant attribute (Size / Rating / Dimensions).
   String sizeAttributeLabel({bool english = false}) {
     switch (this) {
@@ -71,6 +117,101 @@ enum StoreBusinessType {
         return english ? 'Spec (Watt/Amp)' : 'Spec (Watt/Amp)';
       case StoreBusinessType.cabinet:
         return english ? 'Material / Finish' : 'သားအမျိုးအစား';
+    }
+  }
+
+  /// Helpful hint when adding a custom base unit name.
+  String baseUnitHint({bool english = false}) {
+    switch (this) {
+      case StoreBusinessType.general:
+        return english
+            ? 'Unit name (e.g. pcs, pack, box, bottle)'
+            : 'ယူနစ်အမည် (ဥပမာ - ခု၊ ဘူး၊ ထုပ်၊ ပုလင်း)';
+      case StoreBusinessType.electrical:
+        return english
+            ? 'Unit name (e.g. pcs, m, ft, Roll, Set, bar)'
+            : 'ယူနစ်အမည် (ဥပမာ - ခု၊ မီတာ (m)၊ ပေ (ft)၊ ခွေ (Roll)၊ ချောင်း)';
+      case StoreBusinessType.cabinet:
+        return english
+            ? 'Unit name (e.g. unit, Set, sheet, ft)'
+            : 'ယူနစ်အမည် (ဥပမာ - လုံး၊ စုံ (Set)၊ ချပ်၊ ပေ (ft))';
+    }
+  }
+
+  /// Section title for bulk/packaging units editor.
+  String packagingSectionTitle({bool english = false}) {
+    switch (this) {
+      case StoreBusinessType.general:
+        return english
+            ? 'Carton / Bulk Purchase Units'
+            : 'ဖာ / ကတ် အဝယ်ယူနစ်များ';
+      case StoreBusinessType.electrical:
+        return english
+            ? 'Roll / Coil / Box Bulk Units'
+            : 'ခွေ (Roll) / ဘူး လက်ကားယူနစ်များ';
+      case StoreBusinessType.cabinet:
+        return english ? 'Set / Bundle Units' : 'စုံ (Set) / အတွဲ ယူနစ်များ';
+    }
+  }
+
+  /// Section subtitle explaining bulk-to-base conversion for this store type.
+  String packagingSectionSubtitle(
+    String baseUnitName, {
+    bool english = false,
+  }) {
+    switch (this) {
+      case StoreBusinessType.general:
+        return english
+            ? 'Order by carton in PO & resell by "$baseUnitName" in POS (e.g. 1 Carton = 24 $baseUnitName)'
+            : 'PO တွင် ဖာ/ကတ်ဖြင့် မှာယူပြီး POS တွင် "$baseUnitName" ဖြင့် ရောင်းရန် (ဥပမာ ၁ ဖာ = ၂၄ $baseUnitName)';
+      case StoreBusinessType.electrical:
+        return english
+            ? 'Buy by Roll/Box & sell by "$baseUnitName" in POS (e.g. 1 Roll = 100 $baseUnitName)'
+            : 'PO တွင် ခွေ (Roll)/ဘူးဖြင့် မှာယူပြီး POS တွင် "$baseUnitName" ဖြင့် ရောင်းရန် (ဥပမာ ၁ ခွေ = ၁၀၀ $baseUnitName)';
+      case StoreBusinessType.cabinet:
+        return english
+            ? 'Sell or order as a Set and track stock in "$baseUnitName" (e.g. 1 Set = 2 $baseUnitName)'
+            : 'စုံ (Set)/အတွဲဖြင့် ရောင်း/မှာယူပြီး "$baseUnitName" ဖြင့် Stock တွက်ရန် (ဥပမာ ၁ စုံ = ၂ $baseUnitName)';
+    }
+  }
+
+  /// Button label for adding a bulk/packaging unit.
+  String packagingAddButtonLabel({bool english = false}) {
+    switch (this) {
+      case StoreBusinessType.general:
+        return english ? 'Add Carton' : 'ဖာ/ကတ် ထည့်';
+      case StoreBusinessType.electrical:
+        return english ? 'Add Roll / Box' : 'ခွေ/ဘူး ထည့်';
+      case StoreBusinessType.cabinet:
+        return english ? 'Add Set' : 'စုံ (Set) ထည့်';
+    }
+  }
+
+  /// Short human-readable meaning shown next to a unit name in dropdowns.
+  String unitDisplayLabel(String unitName, {bool english = false}) {
+    final trimmed = unitName.trim();
+    switch (this) {
+      case StoreBusinessType.electrical:
+        return switch (trimmed) {
+          'မီတာ (m)' => english ? 'Meter (m) — cable length' : 'မီတာ (m) — အရှည်တိုင်း',
+          'ပေ (ft)' => english ? 'Foot (ft) — cable/pipe' : 'ပေ (ft) — ကြိုး/ပိုက် အရှည်',
+          'ခွေ (Roll)' => english ? 'Roll / Coil — full wire coil' : 'ခွေ (Roll) — ဝါယာကြိုးခွေ',
+          'စုံ (Set)' => english ? 'Set — matched pair/kit' : 'စုံ (Set) — အတွဲလိုက်',
+          'ချောင်း' => english ? 'Bar / Pipe / Tube' : 'ချောင်း — ပိုက်/မီးချောင်း',
+          'ခု' => english ? 'Piece — single item' : 'ခု — တစ်ခုချင်း',
+          _ => trimmed,
+        };
+      case StoreBusinessType.cabinet:
+        return switch (trimmed) {
+          'လုံး' => english ? 'Unit — single cabinet/piece' : 'လုံး — တစ်လုံးချင်း',
+          'စုံ (Set)' => english ? 'Set — full furniture set' : 'စုံ (Set) — အတွဲလိုက်',
+          'ချပ်' => english ? 'Sheet / Panel — board/door' : 'ချပ် — သစ်ပြား/တံခါးချပ်',
+          'ပေ (ft)' => english ? 'Foot (ft) — custom size' : 'ပေ (ft) — အတိုင်းအတာ',
+          'မီတာ (m)' => english ? 'Meter (m) — custom length' : 'မီတာ (m) — အရှည်တိုင်း',
+          _ => trimmed,
+        };
+      case StoreBusinessType.general:
+        return trimmed;
     }
   }
 

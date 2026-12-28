@@ -2,11 +2,7 @@ part of '../purchase_management_view.dart';
 
 enum SuppliersSectionMode { combined, suppliersOnly, accountsPayableOnly }
 
-enum _SupplierSort { payableDesc, nameAsc, newestFirst }
-
 enum _SupplierViewMode { compact, detailed }
-
-enum _LedgerTypeFilter { all, receivesOnly, paymentsOnly }
 
 class SuppliersSection extends ConsumerStatefulWidget {
   const SuppliersSection({
@@ -25,10 +21,7 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
   String _search = '';
   bool _payableOnly = false;
   bool _overdueOnly = false;
-  _SupplierSort _sort = _SupplierSort.payableDesc;
   _SupplierViewMode? _viewModeOverride;
-  _LedgerTypeFilter _ledgerTypeFilter = _LedgerTypeFilter.all;
-  String? _ledgerSupplierId;
   DateFilterSelection _ledgerDateFilter = const DateFilterSelection.all();
 
   bool get _isApOnly =>
@@ -190,43 +183,18 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
     }).toList();
 
     filteredSuppliers.sort((a, b) {
-      switch (_sort) {
-        case _SupplierSort.payableDesc:
-          final byPay = b.payableBalance.compareTo(a.payableBalance);
-          return byPay != 0 ? byPay : a.name.compareTo(b.name);
-        case _SupplierSort.nameAsc:
-          return a.name.toLowerCase().compareTo(b.name.toLowerCase());
-        case _SupplierSort.newestFirst:
-          return b.createdAt.compareTo(a.createdAt);
-      }
+      final byPay = b.payableBalance.compareTo(a.payableBalance);
+      return byPay != 0 ? byPay : a.name.compareTo(b.name);
     });
 
     final filteredLedger = state.supplierLedger.where((e) {
       if (!_ledgerDateFilter.matches(e.createdAt)) return false;
-      if (_ledgerSupplierId != null && e.supplierId != _ledgerSupplierId) {
-        return false;
-      }
-      if (_ledgerTypeFilter == _LedgerTypeFilter.receivesOnly &&
-          !e.increasesPayable) {
-        return false;
-      }
-      if (_ledgerTypeFilter == _LedgerTypeFilter.paymentsOnly &&
-          e.increasesPayable) {
-        return false;
-      }
       if (_search.trim().isEmpty) return true;
       final q = _search.trim().toLowerCase();
       return e.supplierName.toLowerCase().contains(q) ||
           (e.poNumber?.toLowerCase().contains(q) ?? false) ||
           (e.note?.toLowerCase().contains(q) ?? false);
     }).toList();
-
-    final ledgerReceivedTotal = filteredLedger
-        .where((e) => e.increasesPayable)
-        .fold<int>(0, (sum, e) => sum + e.amount);
-    final ledgerPaidTotal = filteredLedger
-        .where((e) => !e.increasesPayable)
-        .fold<int>(0, (sum, e) => sum + e.amount);
 
     final aging = state.apAgingBuckets;
     final overdueTotal = state.overduePayableTotal;
@@ -386,7 +354,7 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                         selected: _payableOnly,
                         onSelected: (v) => setState(() => _payableOnly = v),
                       ),
-                    if (overdueCount > 0 || _isApOnly)
+                    if (_isApOnly && overdueCount > 0)
                       FilterChip(
                         key: const Key('supplier_filter_overdue'),
                         avatar: const Icon(
@@ -397,133 +365,10 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                         selected: _overdueOnly,
                         onSelected: (v) => setState(() => _overdueOnly = v),
                       ),
-                    PopupMenuButton<_SupplierSort>(
-                      key: const Key('supplier_sort_button'),
-                      tooltip: english ? 'Sort' : 'စီရန်',
-                      onSelected: (s) => setState(() => _sort = s),
-                      itemBuilder: (_) => [
-                        PopupMenuItem(
-                          value: _SupplierSort.payableDesc,
-                          child: Text(
-                            english ? 'Highest Payable' : 'ပေးရန်ကျန် အများဆုံး',
-                          ),
-                        ),
-                        PopupMenuItem(
-                          value: _SupplierSort.nameAsc,
-                          child: Text(english ? 'Name (A–Z)' : 'အမည် (A–Z)'),
-                        ),
-                        PopupMenuItem(
-                          value: _SupplierSort.newestFirst,
-                          child: Text(english ? 'Newest First' : 'အသစ်ဆုံး'),
-                        ),
-                      ],
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 7,
-                        ),
-                        decoration: BoxDecoration(
-                          color: PosColors.surfaceMuted,
-                          borderRadius: BorderRadius.circular(10),
-                          border: Border.all(color: PosColors.border),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            const Icon(Icons.sort, size: 16),
-                            const SizedBox(width: 5),
-                            Text(
-                              switch (_sort) {
-                                _SupplierSort.payableDesc =>
-                                  english ? 'Payable' : 'ပေးရန်ကျန်',
-                                _SupplierSort.nameAsc =>
-                                  english ? 'A–Z' : 'အမည်',
-                                _SupplierSort.newestFirst =>
-                                  english ? 'Newest' : 'အသစ်ဆုံး',
-                              },
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w700,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
                     _SupplierViewModeToggle(
                       mode: viewMode,
                       onChanged: (m) => setState(() => _viewModeOverride = m),
                     ),
-                  ],
-                  if (_tabIndex == 1) ...[
-                    ChoiceChip(
-                      label: Text(english ? 'All' : 'အားလုံး'),
-                      selected: _ledgerTypeFilter == _LedgerTypeFilter.all,
-                      onSelected: (_) => setState(
-                        () => _ledgerTypeFilter = _LedgerTypeFilter.all,
-                      ),
-                    ),
-                    ChoiceChip(
-                      label: Text(english ? 'Receives' : 'ကုန်အဝင်'),
-                      selected:
-                          _ledgerTypeFilter == _LedgerTypeFilter.receivesOnly,
-                      onSelected: (_) => setState(
-                        () =>
-                            _ledgerTypeFilter = _LedgerTypeFilter.receivesOnly,
-                      ),
-                    ),
-                    ChoiceChip(
-                      label: Text(english ? 'Payments' : 'ငွေပေးချေ'),
-                      selected:
-                          _ledgerTypeFilter == _LedgerTypeFilter.paymentsOnly,
-                      onSelected: (_) => setState(
-                        () =>
-                            _ledgerTypeFilter = _LedgerTypeFilter.paymentsOnly,
-                      ),
-                    ),
-                    if (state.suppliers.isNotEmpty)
-                      SizedBox(
-                        width: 210,
-                        child: DropdownButtonFormField<String?>(
-                          key: const Key('ap_ledger_supplier_filter'),
-                          initialValue:
-                              state.suppliers.any(
-                                (s) => s.id == _ledgerSupplierId,
-                              )
-                              ? _ledgerSupplierId
-                              : null,
-                          isExpanded: true,
-                          isDense: true,
-                          decoration: InputDecoration(
-                            contentPadding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 8,
-                            ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                          ),
-                          items: [
-                            DropdownMenuItem<String?>(
-                              value: null,
-                              child: Text(
-                                english ? 'All Suppliers' : 'Supplier အားလုံး',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                            for (final s in state.suppliers)
-                              DropdownMenuItem<String?>(
-                                value: s.id,
-                                child: Text(
-                                  s.name,
-                                  overflow: TextOverflow.ellipsis,
-                                ),
-                              ),
-                          ],
-                          onChanged: (v) =>
-                              setState(() => _ledgerSupplierId = v),
-                        ),
-                      ),
                   ],
                 ],
               ),
@@ -533,27 +378,6 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                   keyPrefix: 'ap_ledger_date',
                   value: _ledgerDateFilter,
                   onChanged: (next) => setState(() => _ledgerDateFilter = next),
-                ),
-                const SizedBox(height: 8),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  children: [
-                    _PoSummaryChip(
-                      label: english ? 'Period Purchases' : 'ကုန်အဝင်ပေါင်း',
-                      value: '+${formatMmk(ledgerReceivedTotal)}',
-                      valueColor: PosColors.danger,
-                      backgroundColor: PosColors.danger.withValues(alpha: 0.08),
-                    ),
-                    _PoSummaryChip(
-                      label: english ? 'Period Payments' : 'ငွေပေးချေပေါင်း',
-                      value: '-${formatMmk(ledgerPaidTotal)}',
-                      valueColor: PosColors.success,
-                      backgroundColor: PosColors.success.withValues(
-                        alpha: 0.08,
-                      ),
-                    ),
-                  ],
                 ),
               ],
             ],

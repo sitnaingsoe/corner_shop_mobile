@@ -6,16 +6,26 @@ import '../l10n/ui.dart';
 import '../../domain/entities/cart_entities.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/shop_entities.dart';
+import '../providers/auth_provider.dart';
 import '../providers/mmqr_profile_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
 import 'mmqr_payment_dialogs.dart';
 
 class CheckoutOutcome {
-  const CheckoutOutcome({required this.payments, this.customer});
+  const CheckoutOutcome({
+    required this.payments,
+    this.customer,
+    this.hasDelivery = false,
+    this.deliveryAddress,
+    this.deliveryDate,
+  });
 
   final List<PaymentEntry> payments;
   final Customer? customer;
+  final bool hasDelivery;
+  final String? deliveryAddress;
+  final DateTime? deliveryDate;
 }
 
 class CheckoutDialog extends ConsumerStatefulWidget {
@@ -42,6 +52,10 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   final TextEditingController _referenceController = TextEditingController();
   final List<PaymentEntry> _splitPayments = [];
   Customer? _selectedCustomer;
+  bool _enableDelivery = false;
+  final TextEditingController _deliveryAddressController =
+      TextEditingController();
+  DateTime? _deliveryDate;
 
   @override
   void initState() {
@@ -54,6 +68,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
   void dispose() {
     _amountController.dispose();
     _referenceController.dispose();
+    _deliveryAddressController.dispose();
     super.dispose();
   }
 
@@ -181,8 +196,17 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
     final usesCredit = payments.any((p) => p.method == PaymentMethod.credit);
     if (usesCredit && _selectedCustomer == null) return;
 
-    Navigator.of(context)
-        .pop(CheckoutOutcome(payments: payments, customer: _selectedCustomer));
+    Navigator.of(context).pop(
+      CheckoutOutcome(
+        payments: payments,
+        customer: _selectedCustomer,
+        hasDelivery: _enableDelivery,
+        deliveryAddress: _enableDelivery
+            ? _deliveryAddressController.text.trim()
+            : null,
+        deliveryDate: _enableDelivery ? _deliveryDate : null,
+      ),
+    );
   }
 
   Future<void> _openDynamicMmqr() async {
@@ -580,6 +604,104 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 ),
               ),
               const SizedBox(height: 16),
+              if (ref.watch(shopBusinessConfigProvider).features.depositDelivery) ...[
+                Material(
+                  color: PosColors.surface,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: const BorderSide(color: PosColors.border),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      SwitchListTile.adaptive(
+                        key: const Key('checkout_delivery_toggle'),
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        value: _enableDelivery,
+                        onChanged: (v) => setState(() => _enableDelivery = v),
+                        title: const Text(
+                          'စရန် / ပို့ဆောင်မှု မှတ်တမ်းတင်မည်',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                        subtitle: const Text(
+                          'ပို့ဆောင်မည့်လိပ်စာနှင့် စရန်ငွေ (30% / 50%) သတ်မှတ်ရန်',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                      ),
+                      if (_enableDelivery) ...[
+                        const SizedBox(height: 6),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 6,
+                          children: [
+                            ActionChip(
+                              key: const Key('checkout_deposit_30'),
+                              label: Text(
+                                '30% စရန် (${formatMmk((widget.totalDue * 30) ~/ 100)})',
+                              ),
+                              onPressed: () =>
+                                  _setAmount((widget.totalDue * 30) ~/ 100),
+                            ),
+                            ActionChip(
+                              key: const Key('checkout_deposit_50'),
+                              label: Text(
+                                '50% စရန် (${formatMmk((widget.totalDue * 50) ~/ 100)})',
+                              ),
+                              onPressed: () =>
+                                  _setAmount((widget.totalDue * 50) ~/ 100),
+                            ),
+                            OutlinedButton.icon(
+                              key: const Key('checkout_delivery_date_button'),
+                              onPressed: () async {
+                                final now = DateTime.now();
+                                final picked = await showDatePicker(
+                                  context: context,
+                                  initialDate:
+                                      _deliveryDate ??
+                                      now.add(const Duration(days: 3)),
+                                  firstDate: now,
+                                  lastDate: now.add(const Duration(days: 365)),
+                                );
+                                if (picked != null && mounted) {
+                                  setState(() => _deliveryDate = picked);
+                                }
+                              },
+                              icon: const Icon(Icons.event_outlined, size: 15),
+                              label: Text(
+                                _deliveryDate == null
+                                    ? 'ပို့ရက်ရွေး'
+                                    : '${_deliveryDate!.day}/${_deliveryDate!.month}/${_deliveryDate!.year}',
+                                style: const TextStyle(fontSize: 12),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        TextField(
+                          key: const Key('checkout_delivery_address_field'),
+                          controller: _deliveryAddressController,
+                          decoration: const InputDecoration(
+                            labelText: 'ပို့ဆောင်မည့်လိပ်စာ / မှတ်ချက်',
+                            prefixIcon: Icon(
+                              Icons.local_shipping_outlined,
+                              size: 18,
+                            ),
+                            isDense: true,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                  ),
+                ),
+                const SizedBox(height: 10),
+              ],
               if (_selectedMethod != PaymentMethod.credit &&
                   _enteredAmount > 0 &&
                   _remainingDue > 0) ...[

@@ -143,6 +143,13 @@ abstract interface class SalesLocalDataSource {
     String localId,
     String errorMessage,
   );
+  Future<SaleReceipt?> updateLocalSaleDelivery({
+    required String saleId,
+    DeliveryStatus? deliveryStatus,
+    String? deliveryAddress,
+    DateTime? deliveryDate,
+    int? deliveryFee,
+  });
   Future<DailySalesSummary> getLocalDailySummary({
     DateTime? date,
     DateTime? endDate,
