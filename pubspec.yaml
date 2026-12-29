@@ -1,7 +1,7 @@
 name: corner_shop_mobile
 description: "Corner Shop POS mobile application."
 publish_to: 'none'
-version: 1.0.2+3
+version: 1.0.3+4
 
 environment:
   sdk: ^3.14.2
