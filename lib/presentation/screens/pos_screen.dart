@@ -50,7 +50,7 @@ enum _PosTab {
   history('အရောင်းပြေစာများ', 'ပြေစာ', Icons.receipt_long_outlined),
   inventory('ကုန်ပစ္စည်းစာရင်း', 'Stock', Icons.inventory_2_outlined),
   suppliers('ပစ္စည်းပေးသွင်းသူများ', 'Supplier', Icons.local_shipping_outlined),
-  purchaseOrders('အဝယ်အော်ဒါ (PO)', 'PO', Icons.shopping_cart_checkout),
+  purchaseOrders('အဝယ်အော်ဒါ', 'PO', Icons.shopping_cart_checkout),
   accountsPayable(
     'ပေးရန်ကျန် (AP)',
     'AP',
@@ -1002,29 +1002,35 @@ class _PosScreenState extends ConsumerState<PosScreen>
                     )
                   : null,
               titleSpacing: isTabletLandscape ? 8 : 4,
-              toolbarHeight: isTabletLandscape ? null : 62,
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+              toolbarHeight: isTabletLandscape ? null : 58,
+              title: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Text(
-                    session.shop.name,
+                  const Text.rich(
+                    TextSpan(
+                      children: [
+                        TextSpan(
+                          text: 'Myshop',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: PosColors.textPrimary,
+                          ),
+                        ),
+                        TextSpan(
+                          text: 'Pos',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.4,
+                            color: PosColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  Text(
-                    '${counter.name} • ${session.fullName} (${session.role.label})',
-                    maxLines: isTabletLandscape ? 1 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 12,
-                      height: 1.2,
-                      color: PosColors.textSecondary,
-                    ),
                   ),
                 ],
               ),

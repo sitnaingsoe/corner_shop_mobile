@@ -260,7 +260,7 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                 children: [
                   const Expanded(
                     child: Text(
-                      'Cash In / Cash Out (အသေးသုံးမှတ်တမ်း)',
+                      'အသေးသုံးမှတ်တမ်း',
                       style: TextStyle(
                         fontSize: 17,
                         fontWeight: FontWeight.w700,
@@ -282,7 +282,7 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                     child: ChoiceChip(
                       key: const Key('cash_movement_type_out'),
                       selected: isOut,
-                      label: const Text('Cash Out (အသေးသုံး)'),
+                      label: const Text('ငွေထုတ်'),
                       avatar: const Icon(Icons.outbox_outlined, size: 17),
                       selectedColor: PosColors.danger.withValues(alpha: 0.14),
                       onSelected: (_) => setState(() {
@@ -295,7 +295,7 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                     child: ChoiceChip(
                       key: const Key('cash_movement_type_in'),
                       selected: !isOut,
-                      label: const Text('Cash In (ငွေသွင်း)'),
+                      label: const Text('ငွေသွင်း'),
                       avatar: const Icon(
                         Icons.move_to_inbox_outlined,
                         size: 17,
@@ -383,8 +383,8 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                 ),
                 child: Text(
                   isOut
-                      ? 'ငွေထုတ် (Cash Out) မှတ်တမ်းတင်မည်'
-                      : 'ငွေသွင်း (Cash In) မှတ်တမ်းတင်မည်',
+                      ? 'ငွေထုတ် မှတ်တမ်းတင်မည်'
+                      : 'ငွေသွင်း မှတ်တမ်းတင်မည်',
                   style: const TextStyle(
                     fontSize: 14.5,
                     fontWeight: FontWeight.w700,

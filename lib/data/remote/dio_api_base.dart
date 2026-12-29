@@ -91,6 +91,13 @@ class DioApiBase {
             queryParameters: query,
             options: options,
           );
+        case 'DELETE':
+          response = await _dio.delete<dynamic>(
+            path,
+            data: body,
+            queryParameters: query,
+            options: options,
+          );
         default:
           throw PosException('Unsupported HTTP method: $method');
       }

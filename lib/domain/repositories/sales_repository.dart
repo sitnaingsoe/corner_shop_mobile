@@ -37,5 +37,7 @@ abstract class SalesRepository {
     required SaleStatus targetStatus,
     required String reason,
     required StaffMember approver,
+    bool restockItems = true,
+    Map<int, double>? partialRefundQtys,
   });
 }

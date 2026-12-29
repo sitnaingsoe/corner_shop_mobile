@@ -11,9 +11,11 @@ class _SalesEodReportTab extends StatelessWidget {
     required this.canViewProfit,
     required this.roleCanViewProfit,
     required this.unlockedByManagerName,
+    required this.isEnglish,
     required this.onPickDate,
     required this.onDateFilterChanged,
     required this.onRefresh,
+    required this.onExport,
     required this.onUnlockProfit,
     required this.onLockProfit,
   });
@@ -27,9 +29,11 @@ class _SalesEodReportTab extends StatelessWidget {
   final bool canViewProfit;
   final bool roleCanViewProfit;
   final String? unlockedByManagerName;
+  final bool isEnglish;
   final VoidCallback onPickDate;
   final ValueChanged<DateFilterSelection> onDateFilterChanged;
   final VoidCallback onRefresh;
+  final VoidCallback? onExport;
   final VoidCallback onUnlockProfit;
   final VoidCallback onLockProfit;
 
@@ -92,16 +96,6 @@ class _SalesEodReportTab extends StatelessWidget {
                             color: PosColors.textPrimary,
                           ),
                         ),
-                        const SizedBox(height: 2),
-                        Text(
-                          isCashier
-                              ? 'အရောင်း • ငွေပေးချေမှု'
-                              : 'အရောင်း • ငွေပေးချေမှု • အမြတ်',
-                          style: const TextStyle(
-                            fontSize: 12,
-                            color: PosColors.textSecondary,
-                          ),
-                        ),
                       ],
                     ),
                   ),
@@ -129,6 +123,14 @@ class _SalesEodReportTab extends StatelessWidget {
                     onPressed: loading ? null : onRefresh,
                     icon: const Icon(Icons.refresh, size: 17),
                     label: const Text('ပြန်စစ်မည်'),
+                  ),
+                  FilledButton.icon(
+                    key: const Key('eod_export_button'),
+                    onPressed: loading ? null : onExport,
+                    icon: const Icon(Icons.ios_share_rounded, size: 16),
+                    label: Text(
+                      isEnglish ? 'PDF / Excel' : 'PDF / Excel ထုတ်မည်',
+                    ),
                   ),
                 ],
               ),

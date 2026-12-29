@@ -207,10 +207,12 @@ class DioAuthApiClient extends DioApiBase {
     required String email,
     String? phone,
     required String password,
+    String? pin,
     required UserRole role,
     required List<String> branchIds,
   }) async {
     final trimmedPhone = phone?.trim();
+    final trimmedPin = pin?.trim();
     final data = await request(
       'POST',
       '/api/v1/memberships',
@@ -222,6 +224,7 @@ class DioAuthApiClient extends DioApiBase {
         if (trimmedPhone != null && trimmedPhone.isNotEmpty)
           'phone': trimmedPhone,
         'password': password,
+        if (trimmedPin != null && trimmedPin.isNotEmpty) 'pin': trimmedPin,
         'role': role.apiValue,
         'branchIds': branchIds,
       },
@@ -230,20 +233,35 @@ class DioAuthApiClient extends DioApiBase {
     return _parseTenantStaffAccount(membership);
   }
 
-  /// Updates an existing staff membership role or status (`PATCH /api/v1/memberships/:id`).
+  /// Updates an existing staff membership details, PIN, password, role, or status
+  /// (`PATCH /api/v1/memberships/:id`).
   Future<TenantStaffAccount> updateStaffMembership({
     required String token,
     required String tenantId,
     required String membershipId,
+    String? fullName,
+    String? phone,
+    String? password,
+    String? pin,
     UserRole? role,
     String? status,
   }) async {
+    final trimmedName = fullName?.trim();
+    final trimmedPhone = phone?.trim();
+    final trimmedPassword = password?.trim();
+    final trimmedPin = pin?.trim();
     final data = await request(
       'PATCH',
       '/api/v1/memberships/$membershipId',
       token: token,
       tenantId: tenantId,
       body: {
+        if (trimmedName != null && trimmedName.isNotEmpty)
+          'fullName': trimmedName,
+        'phone': ?trimmedPhone,
+        if (trimmedPassword != null && trimmedPassword.isNotEmpty)
+          'password': trimmedPassword,
+        if (trimmedPin != null && trimmedPin.isNotEmpty) 'pin': trimmedPin,
         if (role != null) 'role': role.apiValue,
         'status': ?status,
       },
@@ -252,8 +270,34 @@ class DioAuthApiClient extends DioApiBase {
     return _parseTenantStaffAccount(membership);
   }
 
+  /// Removes a staff membership from the tenant (`DELETE /api/v1/memberships/:id`).
+  Future<void> deleteStaffMembership({
+    required String token,
+    required String tenantId,
+    required String membershipId,
+  }) async {
+    await request(
+      'DELETE',
+      '/api/v1/memberships/$membershipId',
+      token: token,
+      tenantId: tenantId,
+    );
+  }
+
   TenantStaffAccount _parseTenantStaffAccount(Map<String, dynamic> row) {
     final user = row['user'] as Map<String, dynamic>? ?? const {};
+    final rawHasPin = user['hasPin'] ?? row['hasPin'];
+    final hasPin = rawHasPin is bool
+        ? rawHasPin
+        : ((user['pin'] ??
+                      row['pin'] ??
+                      user['pinHash'] ??
+                      row['pinHash'] ??
+                      user['pin_hash'])
+                  ?.toString()
+                  .trim()
+                  .isNotEmpty ??
+              false);
     return TenantStaffAccount(
       membershipId: row['id'] as String? ?? '',
       userId: (row['userId'] ?? user['id']) as String? ?? '',
@@ -263,6 +307,7 @@ class DioAuthApiClient extends DioApiBase {
       role: UserRole.fromApi(row['role'] as String? ?? 'CASHIER'),
       status: (row['status'] as String? ?? 'ACTIVE').toUpperCase(),
       isActive: user['isActive'] as bool? ?? true,
+      hasPin: hasPin,
     );
   }
 }
@@ -278,6 +323,7 @@ class TenantStaffAccount {
     required this.role,
     required this.status,
     this.isActive = true,
+    this.hasPin = false,
   });
 
   final String membershipId;
@@ -288,23 +334,28 @@ class TenantStaffAccount {
   final UserRole role;
   final String status;
   final bool isActive;
+  final bool hasPin;
 
   bool get isSuspended => status == 'SUSPENDED' || !isActive;
 
   TenantStaffAccount copyWith({
+    String? fullName,
+    String? phone,
     UserRole? role,
     String? status,
     bool? isActive,
+    bool? hasPin,
   }) {
     return TenantStaffAccount(
       membershipId: membershipId,
       userId: userId,
-      fullName: fullName,
+      fullName: fullName ?? this.fullName,
       email: email,
-      phone: phone,
+      phone: phone ?? this.phone,
       role: role ?? this.role,
       status: status ?? this.status,
       isActive: isActive ?? this.isActive,
+      hasPin: hasPin ?? this.hasPin,
     );
   }
 }

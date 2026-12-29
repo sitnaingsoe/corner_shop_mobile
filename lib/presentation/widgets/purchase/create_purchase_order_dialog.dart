@@ -58,10 +58,6 @@ class _CreatePurchaseOrderDialogState
     } else if (suppliers.isNotEmpty) {
       _supplierId = suppliers.first.id;
     }
-    final products = ref.read(catalogNotifierProvider).products;
-    if (products.isNotEmpty) {
-      _addProduct(products.first);
-    }
   }
 
   @override
@@ -609,8 +605,13 @@ class _CreatePurchaseOrderDialogState
   @override
   Widget build(BuildContext context) {
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
-    final suppliers = ref.watch(purchaseNotifierProvider).suppliers;
-    final products = ref.watch(catalogNotifierProvider).products;
+    final suppliers = ref.watch(
+      purchaseNotifierProvider.select((s) => s.suppliers),
+    );
+    final products = ref.watch(
+      catalogNotifierProvider.select((s) => s.products),
+    );
+    final narrow = (MediaQuery.sizeOf(context).width - 28).clamp(0, 680) < 520;
     final total = _grandTotal;
     final paidNow = _receiveImmediately
         ? (int.tryParse(_paidNowController.text.trim()) ?? 0)
@@ -623,6 +624,7 @@ class _CreatePurchaseOrderDialogState
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
+      insetAnimationDuration: Duration.zero,
       backgroundColor: PosColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
@@ -639,11 +641,11 @@ class _CreatePurchaseOrderDialogState
             ),
             const Divider(height: 1, color: PosColors.border),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final narrow = constraints.maxWidth < 520;
-                  return SingleChildScrollView(
-                    padding: const EdgeInsets.all(14),
+              child: RepaintBoundary(
+                child: SingleChildScrollView(
+                  keyboardDismissBehavior:
+                      ScrollViewKeyboardDismissBehavior.onDrag,
+                  padding: const EdgeInsets.all(14),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
@@ -1096,8 +1098,7 @@ class _CreatePurchaseOrderDialogState
                         ],
                       ],
                     ),
-                  );
-                },
+                ),
               ),
             ),
             const Divider(height: 1, color: PosColors.border),

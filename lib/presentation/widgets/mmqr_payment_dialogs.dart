@@ -20,7 +20,7 @@ Future<bool> showMmqrSettingsDialog(BuildContext context) async {
   return saved ?? false;
 }
 
-/// Shows an offline dynamic MMQR / KBZPay QR code with [amountMmk] embedded.
+/// Shows an offline MMQR (dynamic amount) or KBZPay Personal / Static QR code.
 ///
 /// Returns the confirmed payment reference string when the cashier taps
 /// "Payment Received", or `null` when cancelled.
@@ -70,10 +70,12 @@ class _MmqrSettingsDialogState extends ConsumerState<MmqrSettingsDialog> {
     super.dispose();
   }
 
-  bool get _isPayloadValid {
-    final text = _payloadController.text.trim();
-    return text.isNotEmpty && EmvcoMmqrBuilder.isValidPayload(text);
-  }
+  MmqrPayloadType get _payloadType =>
+      EmvcoMmqrBuilder.classifyPayload(_payloadController.text);
+
+  bool get _isPayloadSupported =>
+      _payloadType == MmqrPayloadType.emvcoMmqr ||
+      _payloadType == MmqrPayloadType.staticWalletQr;
 
   String? get _detectedMerchantName {
     final text = _payloadController.text.trim();
@@ -85,11 +87,19 @@ class _MmqrSettingsDialogState extends ConsumerState<MmqrSettingsDialog> {
     for (final barcode in capture.barcodes) {
       final raw = barcode.rawValue?.trim();
       if (raw != null && raw.isNotEmpty) {
-        if (!EmvcoMmqrBuilder.isValidPayload(raw)) {
+        final type = EmvcoMmqrBuilder.classifyPayload(raw);
+        if (type == MmqrPayloadType.invalidEmvco) {
           setState(() {
             _showCamera = false;
             _error =
-                'ဖတ်မိသော QR သည် MMQR / EMVCo format မမှန်ကန်ပါ။';
+                'ဖတ်မိသော MMQR / EMVCo QR သည် CRC-16 စစ်ဆေးချက် မအောင်မြင်ပါ။';
+          });
+          return;
+        }
+        if (type == MmqrPayloadType.invalid) {
+          setState(() {
+            _showCamera = false;
+            _error = 'ဖတ်မိသော QR ပုံစံ မမှန်ကန်ပါ။';
           });
           return;
         }
@@ -140,9 +150,11 @@ class _MmqrSettingsDialogState extends ConsumerState<MmqrSettingsDialog> {
   Widget build(BuildContext context) {
     final cameraSupported = ref.watch(cameraScannerAvailableProvider);
     final current = ref.watch(mmqrProfileProvider);
+    final payloadType = _payloadType;
     final detectedName = _detectedMerchantName;
     final payloadText = _payloadController.text.trim();
-    final showPreview = payloadText.isNotEmpty && _isPayloadValid;
+    final showPreview = payloadText.isNotEmpty && _isPayloadSupported;
+    final isEmvco = payloadType == MmqrPayloadType.emvcoMmqr;
 
     return Dialog(
       key: const Key('mmqr_settings_dialog'),
@@ -175,7 +187,7 @@ class _MmqrSettingsDialogState extends ConsumerState<MmqrSettingsDialog> {
                 ],
               ),
               const Text(
-                'ဆိုင်၏ Static MMQR / KBZPay QR ကို တစ်ကြိမ်သိမ်းထားပါက ငွေရှင်းချိန်တွင် အင်တာနက်မလိုဘဲ ကျသင့်ငွေအတိအကျပါသော Dynamic QR ထုတ်ပေးနိုင်ပါသည်။',
+                'MMQR (EMVCo) နှင့် KBZPay Personal / Static QR နှစ်မျိုးလုံး သိမ်းဆည်းနိုင်ပါသည်။ MMQR ဖြစ်ပါက ကျသင့်ငွေအတိအကျပါသော Dynamic QR ထုတ်ပေးမည်ဖြစ်ပြီး KBZPay Personal QR ဖြစ်ပါက Static QR အဖြစ် ပြသပေးပါမည်။',
                 style: TextStyle(
                   fontSize: 12.5,
                   color: PosColors.textSecondary,
@@ -220,8 +232,8 @@ class _MmqrSettingsDialogState extends ConsumerState<MmqrSettingsDialog> {
                 maxLines: 4,
                 onChanged: (_) => setState(() => _error = null),
                 decoration: const InputDecoration(
-                  labelText: 'Static MMQR / EMVCo QR String',
-                  hintText: '000201010211...',
+                  labelText: 'Static MMQR / KBZPay QR String',
+                  hintText: 'MMQR (000201...) သို့မဟုတ် KBZPay QR string',
                   prefixIcon: Icon(Icons.qr_code_2_rounded),
                 ),
               ),
@@ -243,7 +255,8 @@ class _MmqrSettingsDialogState extends ConsumerState<MmqrSettingsDialog> {
                     color: PosColors.surface,
                     borderRadius: BorderRadius.circular(14),
                     border: Border.all(
-                      color: PosColors.success.withValues(alpha: 0.4),
+                      color: (isEmvco ? PosColors.success : PosColors.primary)
+                          .withValues(alpha: 0.4),
                     ),
                   ),
                   child: Row(
@@ -258,24 +271,35 @@ class _MmqrSettingsDialogState extends ConsumerState<MmqrSettingsDialog> {
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
-                            const Text(
-                              'QR ပုံစံ မှန်ကန်ပါသည် (CRC-16 OK)',
+                            Text(
+                              isEmvco
+                                  ? 'QR ပုံစံ မှန်ကန်ပါသည် (CRC-16 OK)'
+                                  : 'Static QR (KBZPay / Personal QR)',
                               style: TextStyle(
                                 fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
-                                color: PosColors.success,
+                                color: isEmvco
+                                    ? PosColors.success
+                                    : PosColors.primary,
                               ),
                             ),
-                            if (detectedName != null) ...[
-                              const SizedBox(height: 4),
+                            const SizedBox(height: 4),
+                            if (isEmvco && detectedName != null)
                               Text(
                                 'Merchant: $detectedName',
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   color: PosColors.textPrimary,
                                 ),
+                              )
+                            else if (!isEmvco)
+                              const Text(
+                                'Static QR အဖြစ် သိမ်းဆည်းမည် (ငွေရှင်းချိန်တွင် ဖောက်သည်က ပမာဏကို ကိုယ်တိုင်ရိုက်ထည့်ရပါမည်)',
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  color: PosColors.textSecondary,
+                                ),
                               ),
-                            ],
                           ],
                         ),
                       ),
@@ -351,8 +375,11 @@ class DynamicMmqrDialog extends ConsumerStatefulWidget {
 
 class _DynamicMmqrDialogState extends ConsumerState<DynamicMmqrDialog> {
   late final TextEditingController _referenceController;
-  String? _dynamicPayload;
+  String? _checkoutPayload;
   String? _buildError;
+
+  bool get _isDynamicEmvco =>
+      EmvcoMmqrBuilder.supportsDynamicAmount(widget.profile.basePayload);
 
   @override
   void initState() {
@@ -373,14 +400,14 @@ class _DynamicMmqrDialogState extends ConsumerState<DynamicMmqrDialog> {
 
   void _rebuildPayload() {
     try {
-      _dynamicPayload = EmvcoMmqrBuilder.buildDynamicPayload(
+      _checkoutPayload = EmvcoMmqrBuilder.buildCheckoutPayload(
         basePayload: widget.profile.basePayload,
         amountMmk: widget.amountMmk,
         reference: _referenceController.text,
       );
       _buildError = null;
     } on FormatException catch (e) {
-      _dynamicPayload = null;
+      _checkoutPayload = null;
       _buildError = e.message;
     }
   }
@@ -391,6 +418,7 @@ class _DynamicMmqrDialogState extends ConsumerState<DynamicMmqrDialog> {
         ? widget.profile.merchantName.trim()
         : (EmvcoMmqrBuilder.extractMerchantName(widget.profile.basePayload) ??
               'MMQR / KBZPay');
+    final isDynamic = _isDynamicEmvco;
 
     return Dialog(
       key: const Key('dynamic_mmqr_dialog'),
@@ -460,11 +488,24 @@ class _DynamicMmqrDialogState extends ConsumerState<DynamicMmqrDialog> {
                         color: PosColors.primary,
                       ),
                     ),
+                    if (!isDynamic) ...[
+                      const SizedBox(height: 4),
+                      const Text(
+                        'Static QR — ဖောက်သည်က ကျသင့်ငွေကို ကိုယ်တိုင်ရိုက်ထည့်ရပါမည်',
+                        key: Key('static_qr_amount_notice'),
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: PosColors.primaryDark,
+                        ),
+                      ),
+                    ],
                   ],
                 ),
               ),
               const SizedBox(height: 14),
-              if (_dynamicPayload != null)
+              if (_checkoutPayload != null)
                 Center(
                   child: Container(
                     padding: const EdgeInsets.all(12),
@@ -475,7 +516,7 @@ class _DynamicMmqrDialogState extends ConsumerState<DynamicMmqrDialog> {
                     ),
                     child: QrImageView(
                       key: const Key('dynamic_mmqr_qr_image'),
-                      data: _dynamicPayload!,
+                      data: _checkoutPayload!,
                       size: 210,
                       backgroundColor: Colors.white,
                     ),
@@ -552,7 +593,7 @@ class _DynamicMmqrDialogState extends ConsumerState<DynamicMmqrDialog> {
                     flex: 2,
                     child: FilledButton.icon(
                       key: const Key('confirm_mmqr_payment_button'),
-                      onPressed: _dynamicPayload == null
+                      onPressed: _checkoutPayload == null
                           ? null
                           : () {
                               final refText = _referenceController.text.trim();

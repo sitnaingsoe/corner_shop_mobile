@@ -185,11 +185,11 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                       ),
                     ],
                   );
-                  final addButton = FilledButton.tonalIcon(
+                  final addButton = IconButton.filledTonal(
                     key: const Key('add_customer_button'),
+                    tooltip: s.addCustomer,
                     onPressed: _openAddCustomer,
-                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 17),
-                    label: Text(s.addCustomer),
+                    icon: const Icon(Icons.person_add_alt_1_outlined, size: 20),
                   );
                   return Row(
                     children: [

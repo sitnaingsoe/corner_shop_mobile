@@ -38,24 +38,33 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byKey(const Key('pin_pad_digit_1')));
-    await tester.tap(find.byKey(const Key('pin_pad_digit_2')));
-    await tester.tap(find.byKey(const Key('pin_pad_digit_3')));
-    await tester.tap(find.byKey(const Key('pin_pad_digit_4')));
+    for (final digit in ['1', '2', '3', '4', '5', '6', '7']) {
+      await tester.tap(find.byKey(Key('pin_pad_digit_$digit')));
+    }
     await tester.pump();
 
     TextField pinField() =>
         tester.widget<TextField>(find.byKey(const Key('staff_pin_field')));
 
-    expect(pinField().controller?.text, '1234');
+    expect(pinField().autofocus, isFalse);
+    expect(pinField().keyboardType, TextInputType.none);
+    expect(pinField().controller?.text, '123456');
 
     await tester.tap(find.byKey(const Key('pin_pad_backspace')));
     await tester.pump();
-    expect(pinField().controller?.text, '123');
+    expect(pinField().controller?.text, '12345');
 
     await tester.tap(find.byKey(const Key('pin_pad_clear')));
     await tester.pump();
     expect(pinField().controller?.text, '');
+
+    // Rejects PIN shorter than 4 digits
+    await tester.tap(find.byKey(const Key('pin_pad_digit_1')));
+    await tester.tap(find.byKey(const Key('pin_pad_digit_2')));
+    await tester.tap(find.byKey(const Key('pin_pad_digit_3')));
+    await tester.tap(find.byKey(const Key('confirm_staff_pin_button')));
+    await tester.pump();
+    expect(find.text('PIN နံပါတ် အနည်းဆုံး ၄ လုံး ထည့်သွင်းပါ။'), findsOneWidget);
   });
 
   testWidgets('ManagerApprovalDialog numeric PIN pad populates field up to 6 digits', (

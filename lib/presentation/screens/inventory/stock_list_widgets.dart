@@ -417,7 +417,6 @@ class _CompactStockRow extends StatelessWidget {
     final cartonText = _cartonBreakdown();
 
     final subtitleParts = <String>[
-      item.sku,
       if (hasVariant) item.variant!.summaryLabel,
       ?cartonText,
       if (!wide && canViewCost && item.costPrice > 0) formatMmk(item.costPrice),
@@ -428,18 +427,25 @@ class _CompactStockRow extends StatelessWidget {
       bottom: isLast ? const Radius.circular(12) : Radius.zero,
     );
 
+    final cardBorderColor = out
+        ? PosColors.danger.withValues(alpha: 0.35)
+        : (low ? PosColors.warning.withValues(alpha: 0.4) : PosColors.border);
     return Container(
+      margin: wide ? EdgeInsets.zero : const EdgeInsets.only(bottom: 10),
       decoration: BoxDecoration(
         color: expanded ? PosColors.surface : Colors.white,
-        borderRadius: radius,
-        border: Border(
-          left: const BorderSide(color: PosColors.border),
-          right: const BorderSide(color: PosColors.border),
-          top: isFirst
-              ? const BorderSide(color: PosColors.border)
-              : BorderSide.none,
-          bottom: const BorderSide(color: PosColors.border),
-        ),
+        borderRadius: wide ? radius : BorderRadius.circular(14),
+        border: wide
+            ? Border(
+                left: const BorderSide(color: PosColors.border),
+                right: const BorderSide(color: PosColors.border),
+                top: isFirst
+                    ? const BorderSide(color: PosColors.border)
+                    : BorderSide.none,
+                bottom: const BorderSide(color: PosColors.border),
+              )
+            : Border.all(color: cardBorderColor),
+        boxShadow: wide ? null : PosShadows.card,
       ),
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -460,18 +466,18 @@ class _CompactStockRow extends StatelessWidget {
                   ),
                   Expanded(
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 7,
+                      padding: EdgeInsets.symmetric(
+                        horizontal: wide ? 10 : 12,
+                        vertical: wide ? 8 : 11,
                       ),
                       child: Row(
                         children: [
                           ProductPhoto(
                             photoBase64: item.photoBase64,
-                            size: 36,
-                            radius: 7,
+                            size: wide ? 38 : 44,
+                            radius: wide ? 8 : 10,
                           ),
-                          const SizedBox(width: 10),
+                          const SizedBox(width: 12),
                           Expanded(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -481,24 +487,26 @@ class _CompactStockRow extends StatelessWidget {
                                   item.name,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
+                                  style: TextStyle(
+                                    fontSize: wide ? 13.5 : 14.5,
+                                    fontWeight: FontWeight.w700,
                                     color: PosColors.textPrimary,
                                     height: 1.25,
                                   ),
                                 ),
-                                const SizedBox(height: 1),
-                                Text(
-                                  subtitleParts.join(' · '),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11.5,
-                                    color: PosColors.textSecondary,
-                                    height: 1.2,
+                                if (subtitleParts.isNotEmpty) ...[
+                                  const SizedBox(height: 1),
+                                  Text(
+                                    subtitleParts.join(' · '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: PosColors.textSecondary,
+                                      height: 1.2,
+                                    ),
                                   ),
-                                ),
+                                ],
                               ],
                             ),
                           ),
@@ -641,25 +649,25 @@ class _CompactStockRow extends StatelessWidget {
                                 children: [
                                   Container(
                                     padding: const EdgeInsets.symmetric(
-                                      horizontal: 7,
-                                      vertical: 2,
+                                      horizontal: 10,
+                                      vertical: 4,
                                     ),
                                     decoration: BoxDecoration(
                                       color: qtyColor.withValues(alpha: 0.12),
-                                      borderRadius: BorderRadius.circular(6),
+                                      borderRadius: BorderRadius.circular(999),
                                     ),
                                     child: Text(
                                       '${formatQty(item.qtyOnHand)} ${item.baseUnitName}',
                                       style: TextStyle(
-                                        fontSize: 12,
+                                        fontSize: 12.5,
                                         fontWeight: FontWeight.w800,
                                         color: qtyColor,
                                       ),
                                     ),
                                   ),
-                                  const SizedBox(height: 3),
+                                  const SizedBox(height: 4),
                                   SizedBox(
-                                    width: 54,
+                                    width: 58,
                                     child: _StockLevelBar(
                                       qtyOnHand: item.qtyOnHand,
                                       lowStockThreshold: item.lowStockThreshold,
@@ -732,7 +740,6 @@ class _CompactStockRow extends StatelessWidget {
                     spacing: 6,
                     runSpacing: 5,
                     children: [
-                      _InfoPill(icon: Icons.qr_code, text: item.sku),
                       if (bulkUnit != null && bulkUnit!.conversionToBase > 1)
                         _InfoPill(
                           icon: Icons.inventory_2_outlined,
@@ -741,11 +748,6 @@ class _CompactStockRow extends StatelessWidget {
                               '${cartonText != null ? ' ($cartonText)' : ''}',
                           color: PosColors.primaryDark,
                         ),
-                      if (item.barcodes.isNotEmpty)
-                        _InfoPill(
-                          icon: Icons.qr_code_2,
-                          text: item.barcodes.join(', '),
-                        ),
                       if (canViewCost && item.costPrice > 0)
                         _InfoPill(
                           icon: Icons.price_change_outlined,
@@ -753,12 +755,6 @@ class _CompactStockRow extends StatelessWidget {
                               ? 'Cost: ${formatMmk(item.costPrice)}'
                               : 'အရင်း: ${formatMmk(item.costPrice)}',
                         ),
-                      _InfoPill(
-                        icon: Icons.notifications_none_rounded,
-                        text: english
-                            ? 'Alert <= ${formatQty(item.lowStockThreshold)} ${item.baseUnitName}'
-                            : 'သတိပေး <= ${formatQty(item.lowStockThreshold)} ${item.baseUnitName}',
-                      ),
                       if (out)
                         _InfoPill(
                           icon: Icons.error_outline,
@@ -1033,13 +1029,6 @@ class _StockItemCard extends StatelessWidget {
                     item.name,
                     style: const TextStyle(fontWeight: FontWeight.w700),
                   ),
-                  Text(
-                    item.sku,
-                    style: const TextStyle(
-                      color: PosColors.textSecondary,
-                      fontSize: 12,
-                    ),
-                  ),
                   if (hasVariant)
                     Text(
                       item.variant!.summaryLabel,
@@ -1107,7 +1096,7 @@ class _StockItemCard extends StatelessWidget {
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(16),
         border: Border.all(
           color: out
               ? PosColors.danger.withValues(alpha: 0.4)
@@ -1121,15 +1110,15 @@ class _StockItemCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              ProductPhoto(photoBase64: item.photoBase64, size: 64, radius: 12),
-              const SizedBox(width: 10),
+              ProductPhoto(photoBase64: item.photoBase64, size: 56, radius: 12),
+              const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   item.name,
                   style: const TextStyle(
-                    fontSize: 14.5,
+                    fontSize: 15,
                     fontWeight: FontWeight.w700,
                     color: PosColors.textPrimary,
                     height: 1.3,
@@ -1139,12 +1128,12 @@ class _StockItemCard extends StatelessWidget {
               const SizedBox(width: 8),
               Container(
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
+                  horizontal: 11,
                   vertical: 5,
                 ),
                 decoration: BoxDecoration(
                   color: qtyColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(999),
                 ),
                 child: Text(
                   '${formatQty(item.qtyOnHand)} ${item.baseUnitName}',
@@ -1178,12 +1167,6 @@ class _StockItemCard extends StatelessWidget {
             spacing: 6,
             runSpacing: 5,
             children: [
-              _InfoPill(icon: Icons.qr_code, text: item.sku),
-              if (item.barcodes.isNotEmpty)
-                _InfoPill(
-                  icon: Icons.qr_code_2,
-                  text: item.barcodes.join(', '),
-                ),
               if (canViewCost && item.costPrice > 0)
                 _InfoPill(
                   icon: Icons.price_change_outlined,
@@ -1191,12 +1174,6 @@ class _StockItemCard extends StatelessWidget {
                       ? 'Cost: ${formatMmk(item.costPrice)}'
                       : 'အရင်း: ${formatMmk(item.costPrice)}',
                 ),
-              _InfoPill(
-                icon: Icons.notifications_none_rounded,
-                text: english
-                    ? 'Low-stock alert: ${formatQty(item.lowStockThreshold)} ${item.baseUnitName}'
-                    : 'Low-stock သတိပေး: ${formatQty(item.lowStockThreshold)} ${item.baseUnitName}',
-              ),
               if (out)
                 _InfoPill(
                   icon: Icons.error_outline,

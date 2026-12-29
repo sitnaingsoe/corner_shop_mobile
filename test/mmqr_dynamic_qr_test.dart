@@ -58,6 +58,32 @@ void main() {
     expect(subTags.firstWhere((t) => t.id == '01').value, 'INV-2026-001');
   });
 
+  test('EmvcoMmqrBuilder classifies and preserves KBZPay Personal / Static QR', () {
+    const kbzPersonalQr = 'https://static.kbzpay.com/app/test-receive-qr-987654321';
+    expect(
+      EmvcoMmqrBuilder.classifyPayload(kbzPersonalQr),
+      MmqrPayloadType.staticWalletQr,
+    );
+    expect(EmvcoMmqrBuilder.isSupportedPayload(kbzPersonalQr), isTrue);
+    expect(EmvcoMmqrBuilder.supportsDynamicAmount(kbzPersonalQr), isFalse);
+    expect(EmvcoMmqrBuilder.isValidPayload(kbzPersonalQr), isFalse);
+
+    final checkoutPayload = EmvcoMmqrBuilder.buildCheckoutPayload(
+      basePayload: kbzPersonalQr,
+      amountMmk: 15000,
+      reference: 'INV-009',
+    );
+    expect(checkoutPayload, kbzPersonalQr);
+
+    // Corrupted EMVCo QR is still rejected.
+    final brokenEmvco = '${_buildStaticSampleQr().substring(0, 20)}6304FFFF';
+    expect(
+      EmvcoMmqrBuilder.classifyPayload(brokenEmvco),
+      MmqrPayloadType.invalidEmvco,
+    );
+    expect(EmvcoMmqrBuilder.isSupportedPayload(brokenEmvco), isFalse);
+  });
+
   testWidgets('CheckoutDialog configures static MMQR, displays dynamic QR, and confirms payment', (tester) async {
     tester.view.physicalSize = const Size(1150, 820);
     tester.view.devicePixelRatio = 1.0;
@@ -145,5 +171,91 @@ void main() {
     expect(outcome!.payments.first.method, PaymentMethod.mobileWallet);
     expect(outcome!.payments.first.amount, 12500);
     expect(outcome!.payments.first.referenceNo, 'KBZ-849201');
+  });
+
+  testWidgets('CheckoutDialog accepts KBZPay Personal QR and shows Static QR at checkout', (tester) async {
+    tester.view.physicalSize = const Size(1150, 820);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const kbzPersonalQr = '20001234567890KBZPAYPERSONALQR';
+    CheckoutOutcome? outcome;
+
+    final container = ProviderContainer(overrides: [...testOverrides()]);
+    addTearDown(container.dispose);
+
+    expect(
+      await container
+          .read(authNotifierProvider.notifier)
+          .login(email: 'owner@cornershop.local', password: 'Owner@12345'),
+      isTrue,
+    );
+
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => Center(
+                child: ElevatedButton(
+                  key: const Key('open_checkout'),
+                  onPressed: () async {
+                    outcome = await showDialog<CheckoutOutcome>(
+                      context: context,
+                      builder: (_) => const CheckoutDialog(
+                        totalDue: 8500,
+                        isSubmitting: false,
+                        customers: <Customer>[],
+                      ),
+                    );
+                  },
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('open_checkout')));
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.byKey(const Key('pay_method_MOBILE_WALLET')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const Key('show_mmqr_qr_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('mmqr_settings_dialog')), findsOneWidget);
+    await tester.enterText(
+      find.byKey(const Key('mmqr_payload_field')),
+      kbzPersonalQr,
+    );
+    await tester.enterText(
+      find.byKey(const Key('mmqr_merchant_name_field')),
+      'Daw Mya KBZPay',
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Static QR (KBZPay / Personal QR)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const Key('mmqr_save_button')));
+    await tester.pumpAndSettle();
+
+    expect(find.byKey(const Key('dynamic_mmqr_dialog')), findsOneWidget);
+    expect(find.byKey(const Key('dynamic_mmqr_qr_image')), findsOneWidget);
+    expect(find.byKey(const Key('static_qr_amount_notice')), findsOneWidget);
+    expect(find.text('Daw Mya KBZPay'), findsOneWidget);
+    expect(find.text('8,500 ကျပ်'), findsWidgets);
+
+    await tester.tap(find.byKey(const Key('confirm_mmqr_payment_button')));
+    await tester.pumpAndSettle();
+
+    expect(outcome, isNotNull);
+    expect(outcome!.payments, hasLength(1));
+    expect(outcome!.payments.first.method, PaymentMethod.mobileWallet);
+    expect(outcome!.payments.first.amount, 8500);
   });
 }

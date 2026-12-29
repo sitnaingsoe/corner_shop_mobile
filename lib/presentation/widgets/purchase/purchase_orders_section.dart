@@ -146,13 +146,6 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
     final dateOrders = purchaseState.purchaseOrders
         .where((po) => _dateFilter.matches(po.createdAt))
         .toList();
-    final filterCounts = <_PoFilter, int>{
-      _PoFilter.all: dateOrders.length,
-      _PoFilter.open: dateOrders.where((po) => po.canReceive).length,
-      _PoFilter.received: dateOrders
-          .where((po) => po.status == PurchaseOrderStatus.received)
-          .length,
-    };
     final orders = dateOrders.where((po) {
       if (_filter == _PoFilter.open && !po.canReceive) return false;
       if (_filter == _PoFilter.received &&
@@ -176,10 +169,7 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
             children: [
               PosPageHeader(
                 icon: Icons.shopping_cart_checkout_rounded,
-                title: 'အဝယ်အော်ဒါ (PO)',
-                subtitle: english
-                    ? '${purchaseState.purchaseOrders.length} orders · ${purchaseState.openPoCount} pending receive'
-                    : 'အော်ဒါ ${purchaseState.purchaseOrders.length} ခု · လက်ခံရန်ကျန် ${purchaseState.openPoCount} ခု',
+                title: 'အဝယ်အော်ဒါ',
                 trailing: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -267,7 +257,6 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
                   const SizedBox(width: 8),
                   _PoFilterDropdown(
                     value: _filter,
-                    counts: filterCounts,
                     english: english,
                     onChanged: (next) => setState(() => _filter = next),
                   ),
@@ -363,13 +352,11 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
 class _PoFilterDropdown extends StatelessWidget {
   const _PoFilterDropdown({
     required this.value,
-    required this.counts,
     required this.english,
     required this.onChanged,
   });
 
   final _PoFilter value;
-  final Map<_PoFilter, int> counts;
   final bool english;
   final ValueChanged<_PoFilter> onChanged;
 
@@ -410,7 +397,6 @@ class _PoFilterDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final isActive = value != _PoFilter.all;
     final accent = isActive ? _accent(value) : PosColors.primary;
-    final activeCount = counts[value] ?? 0;
 
     return Row(
       mainAxisSize: MainAxisSize.min,
@@ -445,29 +431,6 @@ class _PoFilterDropdown extends StatelessWidget {
                               ? FontWeight.w700
                               : FontWeight.w500,
                           color: PosColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: option == value
-                            ? _accent(option).withValues(alpha: 0.14)
-                            : PosColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '${counts[option] ?? 0}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: option == value
-                              ? _accent(option)
-                              : PosColors.textSecondary,
                         ),
                       ),
                     ),
@@ -516,27 +479,6 @@ class _PoFilterDropdown extends StatelessWidget {
                       fontSize: 13,
                       fontWeight: FontWeight.w700,
                       color: isActive ? accent : PosColors.textPrimary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isActive
-                        ? accent.withValues(alpha: 0.18)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '$activeCount',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: isActive ? accent : PosColors.textSecondary,
                     ),
                   ),
                 ),

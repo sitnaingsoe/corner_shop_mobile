@@ -36,6 +36,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
   String? _categoryId;
   String? _photoBase64;
   bool _hasVariants = false;
+  bool _showMore = false;
   final List<_VariantRowControllers> _variantRows = [];
   final List<_PackagingUnitRowControllers> _pkgRows = [];
   String? _variantError;
@@ -284,24 +285,38 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
       child: ConstrainedBox(
         constraints: BoxConstraints(maxWidth: _hasVariants ? 560 : 460),
         child: SingleChildScrollView(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
           child: Form(
             key: _formKey,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'ပစ္စည်းအသစ် ထည့်သွင်းရန်',
-                  style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 14),
                 Row(
                   children: [
-                    ProductPhoto(photoBase64: _photoBase64, size: 64),
-                    const SizedBox(width: 12),
-                    TextButton.icon(
-                      onPressed: () async {
+                    Expanded(
+                      child: Text(
+                        english ? 'New Product' : 'ပစ္စည်းအသစ်',
+                        style: const TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: PosColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                      visualDensity: VisualDensity.compact,
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    InkWell(
+                      onTap: () async {
                         final photo = await editProductPhoto(
                           context,
                           _photoBase64,
@@ -312,23 +327,47 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                           );
                         }
                       },
-                      icon: const Icon(Icons.photo_library_outlined),
-                      label: const Text('ပစ္စည်းပုံ ရွေးမည်'),
+                      borderRadius: BorderRadius.circular(12),
+                      child: Stack(
+                        children: [
+                          ProductPhoto(
+                            photoBase64: _photoBase64,
+                            size: 54,
+                            radius: 12,
+                          ),
+                          Positioned(
+                            right: 0,
+                            bottom: 0,
+                            child: Container(
+                              padding: const EdgeInsets.all(3),
+                              decoration: const BoxDecoration(
+                                color: PosColors.primary,
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(
+                                Icons.camera_alt_rounded,
+                                size: 11,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: TextFormField(
+                        key: const Key('create_product_name_field'),
+                        controller: _nameController,
+                        decoration: InputDecoration(
+                          labelText: english ? 'Product name *' : 'ပစ္စည်းအမည် *',
+                          isDense: true,
+                        ),
+                        validator: (v) =>
+                            v == null || v.trim().isEmpty ? 'အမည်ထည့်ပါ' : null,
+                      ),
                     ),
                   ],
-                ),
-                const SizedBox(height: 10),
-                TextFormField(
-                  key: const Key('create_product_name_field'),
-                  controller: _nameController,
-                  decoration: InputDecoration(
-                    labelText: english ? 'Product name *' : 'ပစ္စည်းအမည် *',
-                    hintText: english
-                        ? 'e.g. Coca-Cola 330ml'
-                        : 'ဥပမာ - ကိုကာကိုလာ 330ml',
-                  ),
-                  validator: (v) =>
-                      v == null || v.trim().isEmpty ? 'အမည်ထည့်ပါ' : null,
                 ),
                 const SizedBox(height: 12),
                 Row(
@@ -346,10 +385,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                         icon: const Icon(Icons.keyboard_arrow_down_rounded),
                         decoration: InputDecoration(
                           labelText: english ? 'Category' : 'အမျိုးအစား',
-                          prefixIcon: const Icon(
-                            Icons.category_outlined,
-                            size: 20,
-                          ),
+                          isDense: true,
                         ),
                         items: [
                           DropdownMenuItem<String?>(
@@ -373,17 +409,11 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        key: const Key('create_category_button'),
-                        onPressed: _createCategory,
-                        icon: const Icon(Icons.add, size: 17),
-                        label: Text(english ? 'New' : 'အသစ်'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                      ),
+                    IconButton.outlined(
+                      key: const Key('create_category_button'),
+                      tooltip: english ? 'New category' : 'အမျိုးအစားအသစ်',
+                      onPressed: _createCategory,
+                      icon: const Icon(Icons.add_rounded, size: 20),
                     ),
                   ],
                 ),
@@ -400,13 +430,8 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                         borderRadius: BorderRadius.circular(12),
                         icon: const Icon(Icons.keyboard_arrow_down_rounded),
                         decoration: InputDecoration(
-                          labelText: english
-                              ? 'Retail base unit *'
-                              : 'လက်လီရောင်းသည့် အခြေခံယူနစ် *',
-                          prefixIcon: const Icon(
-                            Icons.straighten_outlined,
-                            size: 20,
-                          ),
+                          labelText: english ? 'Unit *' : 'ယူနစ် *',
+                          isDense: true,
                         ),
                         items: unitOptions
                             .map(
@@ -428,199 +453,97 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    SizedBox(
-                      height: 48,
-                      child: OutlinedButton.icon(
-                        key: const Key('create_unit_button'),
-                        onPressed: _createUnit,
-                        icon: const Icon(Icons.add, size: 17),
-                        label: Text(english ? 'New' : 'အသစ်'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                        ),
-                      ),
+                    IconButton.outlined(
+                      key: const Key('create_unit_button'),
+                      tooltip: english ? 'New unit' : 'ယူနစ်အသစ်',
+                      onPressed: _createUnit,
+                      icon: const Icon(Icons.add_rounded, size: 20),
                     ),
                   ],
                 ),
-                const SizedBox(height: 10),
-                _PackagingUnitsEditor(
-                  rows: _pkgRows,
-                  baseUnitName: _unitName,
-                  english: english,
-                  businessType: businessType,
-                  addButtonKey: const Key('create_add_packaging_unit_button'),
-                  onAdd: () => setState(() {
-                    _pkgRows.add(
-                      _PackagingUnitRowControllers(
-                        unitName: businessType.defaultPackagingUnitName,
-                        conversion: businessType.defaultPackagingConversion,
-                      ),
-                    );
-                    _variantError = null;
-                  }),
-                  onRemove: (i) => setState(() {
-                    _pkgRows.removeAt(i).dispose();
-                    _variantError = null;
-                  }),
-                  onChanged: () => setState(() => _variantError = null),
-                ),
                 if (!_hasVariants) ...[
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const Key('create_product_stock_field'),
-                    controller: _stockController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: english
-                          ? 'Opening stock ($_unitName)'
-                          : 'စတင်လက်ကျန် အရေအတွက် ($_unitName)',
-                      hintText: english
-                          ? 'Enter starting quantity'
-                          : 'လက်ရှိဆိုင်ထဲရှိ အရေအတွက်',
-                    ),
-                  ),
-                ],
-                if (features.warranty || features.dimensions) ...[
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const Key('create_product_brand_field'),
-                    controller: _brandController,
-                    decoration: InputDecoration(
-                      labelText: english
-                          ? 'Brand / Model (optional)'
-                          : 'တံဆိပ် / မော်ဒယ် (Brand / Model)',
-                    ),
-                  ),
-                ],
-                if (features.warranty) ...[
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const Key('create_product_warranty_field'),
-                    controller: _warrantyController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: english
-                          ? 'Warranty (months, 0 = none)'
-                          : 'အာမခံကာလ (လ — 0 = မရှိ)',
-                    ),
-                  ),
-                ],
-                if (features.dimensions) ...[
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const Key('create_product_dimensions_field'),
-                    controller: _dimensionsController,
-                    decoration: InputDecoration(
-                      labelText: english
-                          ? 'Dimensions (e.g. 4x6x2 ft)'
-                          : 'အတိုင်းအတာ (ဥပမာ - 4×6×2 ပေ)',
-                    ),
-                  ),
-                ],
-                const SizedBox(height: 10),
-                SwitchListTile.adaptive(
-                  key: const Key('toggle_variants_mode'),
-                  contentPadding: EdgeInsets.zero,
-                  value: _hasVariants,
-                  onChanged: _toggleVariants,
-                  title: Text(
-                    'Variant များခွဲမည် (Color / ${businessType.sizeAttributeLabel(english: english)} / ${businessType.thirdAttributeLabel(english: english)})',
-                    style: const TextStyle(
-                      fontSize: 13.5,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  subtitle: Text(
-                    'အရောင်၊ ${businessType.sizeAttributeLabel(english: english)}၊ ${businessType.thirdAttributeLabel(english: english)} တစ်ခုချင်းစီအတွက် Barcode/SKU သီးသန့်သတ်မှတ်ရန်',
-                    style: const TextStyle(fontSize: 11.5),
-                  ),
-                ),
-                if (!_hasVariants) ...[
-                  const SizedBox(height: 6),
-                  TextFormField(
-                    key: const Key('create_product_retail_field'),
-                    controller: _retailController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: english
-                          ? 'Retail price / $_unitName (MMK) *'
-                          : '၁ $_unitName လက်လီရောင်းဈေး (ကျပ်) *',
-                    ),
-                    validator: (v) {
-                      final val = int.tryParse(v?.trim() ?? '');
-                      if (val == null || val < 0) return 'ဈေးမှန်ထည့်ပါ';
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 10),
-                  TextFormField(
-                    key: const Key('create_product_wholesale_field'),
-                    controller: _wholesaleController,
-                    keyboardType: TextInputType.number,
-                    decoration: InputDecoration(
-                      labelText: english
-                          ? 'Wholesale price / $_unitName (MMK)'
-                          : '၁ $_unitName လက်ကားဈေး (ကျပ်)',
-                      hintText: english ? 'Optional' : 'မထည့်လည်းရ',
-                    ),
-                  ),
-                  if (widget.canEditCost) ...[
-                    const SizedBox(height: 10),
-                    TextFormField(
-                      key: const Key('create_product_cost_field'),
-                      controller: _costController,
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: english
-                            ? 'Cost price / $_unitName (MMK)'
-                            : '၁ $_unitName အရင်းဈေး (ကျပ်)',
-                        hintText: english
-                            ? 'Used to calculate profit & COGS'
-                            : 'အမြတ်နှင့် COGS တွက်ချက်ရန်',
-                      ),
-                    ),
-                  ],
                   const SizedBox(height: 10),
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Expanded(
                         child: TextFormField(
-                          key: const Key('create_product_barcode_field'),
-                          controller: _barcodeController,
+                          key: const Key('create_product_retail_field'),
+                          controller: _retailController,
+                          keyboardType: TextInputType.number,
                           decoration: InputDecoration(
-                            labelText: english ? 'Barcode' : 'ဘားကုဒ်',
-                            hintText: english ? 'Optional' : 'မထည့်လည်းရ',
-                            suffixIcon: IconButton(
-                              tooltip: tr('EAN-13 Barcode ထုတ်ရန်'),
-                              icon: const Icon(Icons.auto_awesome, size: 18),
-                              onPressed: () {
-                                final seq =
-                                    DateTime.now().millisecondsSinceEpoch %
-                                    1000000000;
-                                _barcodeController.text =
-                                    BarcodeEncoder.generateInternalEan13(seq);
-                              },
-                            ),
+                            labelText: english ? 'Retail *' : 'လက်လီဈေး *',
+                            isDense: true,
                           ),
+                          validator: (v) {
+                            final val = int.tryParse(v?.trim() ?? '');
+                            if (val == null || val < 0) return 'ဈေးမှန်ထည့်ပါ';
+                            return null;
+                          },
                         ),
                       ),
                       const SizedBox(width: 10),
                       Expanded(
                         child: TextFormField(
-                          key: const Key('create_product_sku_field'),
-                          controller: _skuController,
+                          key: const Key('create_product_stock_field'),
+                          controller: _stockController,
+                          keyboardType: TextInputType.number,
                           decoration: InputDecoration(
-                            labelText: english ? 'SKU code' : 'SKU ကုဒ်',
-                            hintText: english
-                                ? 'Auto if blank'
-                                : 'အလိုအလျောက်',
+                            labelText: english ? 'Stock' : 'လက်ကျန်',
+                            isDense: true,
                           ),
                         ),
                       ),
                     ],
                   ),
-                ] else ...[
-                  const SizedBox(height: 8),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: TextFormField(
+                          key: const Key('create_product_wholesale_field'),
+                          controller: _wholesaleController,
+                          keyboardType: TextInputType.number,
+                          decoration: InputDecoration(
+                            labelText: english ? 'Wholesale' : 'လက်ကားဈေး',
+                            isDense: true,
+                          ),
+                        ),
+                      ),
+                      if (widget.canEditCost) ...[
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            key: const Key('create_product_cost_field'),
+                            controller: _costController,
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: english ? 'Cost' : 'အရင်းဈေး',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 6),
+                SwitchListTile.adaptive(
+                  key: const Key('toggle_variants_mode'),
+                  contentPadding: EdgeInsets.zero,
+                  dense: true,
+                  value: _hasVariants,
+                  onChanged: _toggleVariants,
+                  title: Text(
+                    english ? 'Variants' : 'Variant ခွဲမည်',
+                    style: const TextStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                if (_hasVariants) ...[
+                  const SizedBox(height: 6),
                   ...List.generate(_variantRows.length, (i) {
                     final r = _variantRows[i];
                     return Container(
@@ -715,7 +638,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                   key: Key('variant_sku_field_$i'),
                                   controller: r.sku,
                                   decoration: const InputDecoration(
-                                    labelText: 'SKU (Auto)',
+                                    labelText: 'SKU',
                                     isDense: true,
                                   ),
                                 ),
@@ -731,9 +654,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                   controller: r.retail,
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
-                                    labelText: english
-                                        ? 'Retail price (MMK) *'
-                                        : 'လက်လီရောင်းဈေး (ကျပ်) *',
+                                    labelText: english ? 'Retail *' : 'လက်လီ *',
                                     isDense: true,
                                   ),
                                 ),
@@ -745,9 +666,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                   controller: r.wholesale,
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
-                                    labelText: english
-                                        ? 'Wholesale (MMK)'
-                                        : 'လက်ကားဈေး (ကျပ်)',
+                                    labelText: english ? 'Wholesale' : 'လက်ကား',
                                     isDense: true,
                                   ),
                                 ),
@@ -759,9 +678,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                   controller: r.stock,
                                   keyboardType: TextInputType.number,
                                   decoration: InputDecoration(
-                                    labelText: english
-                                        ? 'Opening stock ($_unitName)'
-                                        : 'စတင်လက်ကျန် ($_unitName)',
+                                    labelText: english ? 'Stock' : 'လက်ကျန်',
                                     isDense: true,
                                   ),
                                 ),
@@ -793,7 +710,133 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                     ),
                   ],
                 ],
-                const SizedBox(height: 18),
+                const SizedBox(height: 4),
+                InkWell(
+                  key: const Key('create_product_more_options_toggle'),
+                  onTap: () => setState(() => _showMore = !_showMore),
+                  borderRadius: BorderRadius.circular(10),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        Icon(
+                          _showMore
+                              ? Icons.expand_less_rounded
+                              : Icons.expand_more_rounded,
+                          size: 20,
+                          color: PosColors.primary,
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          english ? 'More options' : 'အသေးစိတ် ထပ်ထည့်မည်',
+                          style: const TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: PosColors.primary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (_showMore) ...[
+                  const SizedBox(height: 6),
+                  if (!_hasVariants) ...[
+                    Row(
+                      children: [
+                        Expanded(
+                          child: TextFormField(
+                            key: const Key('create_product_barcode_field'),
+                            controller: _barcodeController,
+                            decoration: InputDecoration(
+                              labelText: english ? 'Barcode' : 'ဘားကုဒ်',
+                              isDense: true,
+                              suffixIcon: IconButton(
+                                tooltip: tr('EAN-13 Barcode ထုတ်ရန်'),
+                                icon: const Icon(Icons.auto_awesome, size: 18),
+                                onPressed: () {
+                                  final seq =
+                                      DateTime.now().millisecondsSinceEpoch %
+                                      1000000000;
+                                  _barcodeController.text =
+                                      BarcodeEncoder.generateInternalEan13(seq);
+                                },
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: TextFormField(
+                            key: const Key('create_product_sku_field'),
+                            controller: _skuController,
+                            decoration: const InputDecoration(
+                              labelText: 'SKU',
+                              isDense: true,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                  ],
+                  _PackagingUnitsEditor(
+                    rows: _pkgRows,
+                    baseUnitName: _unitName,
+                    english: english,
+                    businessType: businessType,
+                    addButtonKey: const Key('create_add_packaging_unit_button'),
+                    onAdd: () => setState(() {
+                      _pkgRows.add(
+                        _PackagingUnitRowControllers(
+                          unitName: businessType.defaultPackagingUnitName,
+                          conversion: businessType.defaultPackagingConversion,
+                        ),
+                      );
+                      _variantError = null;
+                    }),
+                    onRemove: (i) => setState(() {
+                      _pkgRows.removeAt(i).dispose();
+                      _variantError = null;
+                    }),
+                    onChanged: () => setState(() => _variantError = null),
+                  ),
+                  if (features.warranty || features.dimensions) ...[
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      key: const Key('create_product_brand_field'),
+                      controller: _brandController,
+                      decoration: InputDecoration(
+                        labelText: english ? 'Brand / Model' : 'တံဆိပ် / မော်ဒယ်',
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                  if (features.warranty) ...[
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      key: const Key('create_product_warranty_field'),
+                      controller: _warrantyController,
+                      keyboardType: TextInputType.number,
+                      decoration: InputDecoration(
+                        labelText: english ? 'Warranty (months)' : 'အာမခံ (လ)',
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                  if (features.dimensions) ...[
+                    const SizedBox(height: 10),
+                    TextFormField(
+                      key: const Key('create_product_dimensions_field'),
+                      controller: _dimensionsController,
+                      decoration: InputDecoration(
+                        labelText: english ? 'Dimensions' : 'အတိုင်းအတာ',
+                        isDense: true,
+                      ),
+                    ),
+                  ],
+                ],
+                const SizedBox(height: 16),
                 Row(
                   mainAxisAlignment: MainAxisAlignment.end,
                   children: [
@@ -805,6 +848,16 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                     FilledButton(
                       key: const Key('create_product_submit_button'),
                       onPressed: _submit,
+                      style: FilledButton.styleFrom(
+                        backgroundColor: PosColors.primary,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 11,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                       child: const Text('သိမ်းဆည်းမည်'),
                     ),
                   ],

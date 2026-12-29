@@ -42,6 +42,7 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
   final _passwordController = TextEditingController();
   final _restoreController = TextEditingController();
   bool _obscurePassword = true;
+  int _tab = 0;
   bool _creating = false;
   bool _restoring = false;
   bool _sharing = false;
@@ -414,6 +415,252 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
         '${two(local.hour)}:${two(local.minute)}';
   }
 
+  bool get _busy => _creating || _restoring;
+
+  Widget _banner({
+    required String text,
+    required Color color,
+    required IconData icon,
+    Key? textKey,
+  }) {
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(icon, size: 18, color: color),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              key: textKey,
+              style: TextStyle(color: color, fontSize: 12.5),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _spinner({Color? color}) => SizedBox(
+    width: 16,
+    height: 16,
+    child: CircularProgressIndicator(strokeWidth: 2, color: color),
+  );
+
+  Widget _backupTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        FilledButton.icon(
+          key: const Key('create_backup_button'),
+          onPressed: _creating ? null : _createBackup,
+          icon: _creating
+              ? _spinner(color: Colors.white)
+              : const Icon(Icons.backup_outlined, size: 18),
+          label: const Text('Encrypted Backup လုပ်မည်'),
+          style: FilledButton.styleFrom(
+            backgroundColor: PosColors.primary,
+            padding: const EdgeInsets.symmetric(vertical: 13),
+          ),
+        ),
+        if (_newBackupText != null) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: PosColors.surface,
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: PosColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text(
+                  'Backup ထုတ်ပြီးပါပြီ — ဖုန်းအပြင်သို့ သိမ်းထားပါ',
+                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+                ),
+                if (_newBackupPath != null) ...[
+                  const SizedBox(height: 4),
+                  SelectableText(
+                    'ဖိုင်တည်နေရာ: $_newBackupPath',
+                    style: const TextStyle(
+                      fontSize: 11,
+                      color: PosColors.textSecondary,
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('save_backup_file_button'),
+                        onPressed: (_sharing || _creating)
+                            ? null
+                            : _saveBackupFile,
+                        icon: const Icon(Icons.save_alt_outlined, size: 18),
+                        label: const Text('Save File'),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        key: const Key('share_backup_button'),
+                        onPressed: (_sharing || _creating)
+                            ? null
+                            : _shareBackupFile,
+                        icon: _sharing
+                            ? _spinner()
+                            : const Icon(Icons.ios_share_outlined, size: 18),
+                        label: const Text('Share'),
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    IconButton(
+                      key: const Key('copy_backup_button'),
+                      tooltip: 'ကူးယူမည်',
+                      onPressed: _copyBackupText,
+                      icon: const Icon(Icons.copy_outlined, size: 18),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                Container(
+                  constraints: const BoxConstraints(maxHeight: 70),
+                  padding: const EdgeInsets.all(8),
+                  decoration: BoxDecoration(
+                    color: Colors.white,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: PosColors.border),
+                  ),
+                  child: SingleChildScrollView(
+                    child: SelectableText(
+                      _newBackupText!,
+                      key: const Key('backup_output_text'),
+                      style: const TextStyle(fontSize: 10.5),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _restoreTab() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        OutlinedButton.icon(
+          key: const Key('pick_backup_file_button'),
+          onPressed: (_picking || _restoring) ? null : _pickBackupFile,
+          icon: _picking
+              ? _spinner()
+              : const Icon(Icons.folder_open_outlined, size: 18),
+          label: const Text('Backup ဖိုင်ရွေးမည်'),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(vertical: 12),
+          ),
+        ),
+        const SizedBox(height: 10),
+        TextField(
+          key: const Key('restore_text_field'),
+          controller: _restoreController,
+          maxLines: 3,
+          decoration: InputDecoration(
+            labelText: tr('Backup စာသား ထည့်ပါ'),
+            hintText: 'CSBAK1....',
+            prefixIcon: const Icon(Icons.description_outlined),
+          ),
+        ),
+        const SizedBox(height: 10),
+        FilledButton.icon(
+          key: const Key('restore_backup_button'),
+          onPressed: _restoring ? null : _restoreBackup,
+          icon: _restoring
+              ? _spinner(color: Colors.white)
+              : const Icon(Icons.restore_outlined, size: 18),
+          label: const Text('Restore လုပ်မည်'),
+          style: FilledButton.styleFrom(
+            backgroundColor: PosColors.warning,
+            padding: const EdgeInsets.symmetric(vertical: 13),
+          ),
+        ),
+        const SizedBox(height: 16),
+        Row(
+          children: [
+            const Expanded(
+              child: Text(
+                'ဤစက်ရှိ Backup ဖိုင်များ',
+                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700),
+              ),
+            ),
+            IconButton(
+              onPressed: _loadingFiles ? null : _loadFiles,
+              icon: const Icon(Icons.refresh, size: 18),
+            ),
+          ],
+        ),
+        if (_loadingFiles)
+          const Padding(
+            padding: EdgeInsets.all(8),
+            child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else if (_files.isEmpty)
+          const Text(
+            'Backup ဖိုင် မရှိသေးပါ။',
+            style: TextStyle(fontSize: 12, color: PosColors.textSecondary),
+          )
+        else
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxHeight: 220),
+            child: ListView(
+              shrinkWrap: true,
+              children: [
+                for (final f in _files)
+                  Card(
+                    elevation: 0,
+                    margin: const EdgeInsets.only(bottom: 6),
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      side: const BorderSide(color: PosColors.border),
+                    ),
+                    child: ListTile(
+                      dense: true,
+                      leading: const Icon(
+                        Icons.inventory_2_outlined,
+                        size: 22,
+                        color: PosColors.primary,
+                      ),
+                      title: Text(
+                        f.fileName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 12.5),
+                      ),
+                      subtitle: Text(
+                        '${_formatDate(f.createdAt)} • ${(f.sizeBytes / 1024).toStringAsFixed(1)} KB',
+                        style: const TextStyle(fontSize: 11),
+                      ),
+                      trailing: const Icon(Icons.chevron_right, size: 18),
+                      onTap: _busy ? null : () => _pickFile(f),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return Dialog(
@@ -429,6 +676,8 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
             children: [
               Row(
                 children: [
+                  const Icon(Icons.shield_outlined, color: PosColors.primary),
+                  const SizedBox(width: 8),
                   const Expanded(
                     child: Text(
                       'Backup / Restore',
@@ -439,9 +688,7 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
                     ),
                   ),
                   IconButton(
-                    onPressed: (_creating || _restoring)
-                        ? null
-                        : () => Navigator.of(context).pop(),
+                    onPressed: _busy ? null : () => Navigator.of(context).pop(),
                     icon: const Icon(Icons.close),
                   ),
                 ],
@@ -474,241 +721,45 @@ class _BackupRestoreDialogState extends ConsumerState<BackupRestoreDialog> {
                 ),
               ),
               const SizedBox(height: 12),
+              SegmentedButton<int>(
+                key: const Key('backup_restore_tabs'),
+                showSelectedIcon: false,
+                segments: const [
+                  ButtonSegment(
+                    value: 0,
+                    icon: Icon(Icons.backup_outlined, size: 18),
+                    label: Text('Backup'),
+                  ),
+                  ButtonSegment(
+                    value: 1,
+                    icon: Icon(Icons.restore_outlined, size: 18),
+                    label: Text('Restore'),
+                  ),
+                ],
+                selected: {_tab},
+                onSelectionChanged: _busy
+                    ? null
+                    : (s) => setState(() => _tab = s.first),
+              ),
+              const SizedBox(height: 12),
               if (_error != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: PosColors.danger.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: PosColors.danger.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    _error!,
-                    style: const TextStyle(
-                      color: PosColors.danger,
-                      fontSize: 12.5,
-                    ),
-                  ),
+                _banner(
+                  text: _error!,
+                  color: PosColors.danger,
+                  icon: Icons.error_outline,
                 ),
                 const SizedBox(height: 10),
               ],
               if (_status != null) ...[
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(
-                    color: PosColors.success.withValues(alpha: 0.08),
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: PosColors.success.withValues(alpha: 0.3),
-                    ),
-                  ),
-                  child: Text(
-                    _status!,
-                    key: const Key('backup_status_text'),
-                    style: const TextStyle(
-                      color: PosColors.success,
-                      fontSize: 12.5,
-                    ),
-                  ),
+                _banner(
+                  text: _status!,
+                  color: PosColors.success,
+                  icon: Icons.check_circle_outline,
+                  textKey: const Key('backup_status_text'),
                 ),
                 const SizedBox(height: 10),
               ],
-              FilledButton.icon(
-                key: const Key('create_backup_button'),
-                onPressed: _creating ? null : _createBackup,
-                icon: _creating
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.backup_outlined, size: 18),
-                label: const Text('Encrypted Backup လုပ်မည်'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: PosColors.primary,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-              if (_newBackupText != null) ...[
-                const SizedBox(height: 10),
-                if (_newBackupPath != null)
-                  SelectableText(
-                    'ဖိုင်တည်နေရာ: $_newBackupPath',
-                    style: const TextStyle(
-                      fontSize: 11.5,
-                      color: PosColors.textSecondary,
-                    ),
-                  ),
-                const SizedBox(height: 6),
-                Row(
-                  children: [
-                    const Expanded(
-                      child: Text(
-                        'ဖုန်းအပြင်ထုတ်ရန် အောက်စာသားကို ကူးယူပါ',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
-                    TextButton.icon(
-                      key: const Key('copy_backup_button'),
-                      onPressed: _copyBackupText,
-                      icon: const Icon(Icons.copy_outlined, size: 16),
-                      label: const Text('ကူးယူမည်'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                OutlinedButton.icon(
-                  key: const Key('save_backup_file_button'),
-                  onPressed: (_sharing || _creating) ? null : _saveBackupFile,
-                  icon: const Icon(Icons.save_alt_outlined, size: 18),
-                  label: const Text(
-                    'ဖုန်းထဲ သီးသန့်နေရာတွင် သိမ်းမည် (Save File)',
-                  ),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                ),
-                const SizedBox(height: 6),
-                OutlinedButton.icon(
-                  key: const Key('share_backup_button'),
-                  onPressed: (_sharing || _creating) ? null : _shareBackupFile,
-                  icon: _sharing
-                      ? const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                      : const Icon(Icons.ios_share_outlined, size: 18),
-                  label: const Text('ဖုန်းအပြင်ထုတ်ရန် Share / Save လုပ်မည်'),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                  ),
-                ),
-                Container(
-                  constraints: const BoxConstraints(maxHeight: 90),
-                  padding: const EdgeInsets.all(8),
-                  decoration: BoxDecoration(
-                    color: PosColors.surface,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: PosColors.border),
-                  ),
-                  child: SingleChildScrollView(
-                    child: SelectableText(
-                      _newBackupText!,
-                      key: const Key('backup_output_text'),
-                      style: const TextStyle(fontSize: 10.5),
-                    ),
-                  ),
-                ),
-              ],
-              const Padding(
-                padding: EdgeInsets.symmetric(vertical: 12),
-                child: Divider(),
-              ),
-              const Text(
-                'Restore',
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-              ),
-              const SizedBox(height: 8),
-              OutlinedButton.icon(
-                key: const Key('pick_backup_file_button'),
-                onPressed: (_picking || _restoring) ? null : _pickBackupFile,
-                icon: _picking
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.folder_open_outlined, size: 18),
-                label: const Text(' Backup ဖိုင်ရွေးမည် (File Picker)'),
-                style: OutlinedButton.styleFrom(
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                ),
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: const Key('restore_text_field'),
-                controller: _restoreController,
-                maxLines: 4,
-                decoration: InputDecoration(
-                  labelText: tr('Backup စာသား ထည့်ပါ'),
-                  hintText: 'CSBAK1....',
-                ),
-              ),
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                key: const Key('restore_backup_button'),
-                onPressed: _restoring ? null : _restoreBackup,
-                icon: _restoring
-                    ? const SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.restore_outlined, size: 18),
-                label: const Text('Restore လုပ်မည်'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: PosColors.warning,
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                ),
-              ),
-              const SizedBox(height: 14),
-              Row(
-                children: [
-                  const Expanded(
-                    child: Text(
-                      'ဤစက်ရှိ Backup ဖိုင်များ',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w600,
-                        color: PosColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                  IconButton(
-                    onPressed: _loadingFiles ? null : _loadFiles,
-                    icon: const Icon(Icons.refresh, size: 18),
-                  ),
-                ],
-              ),
-              if (_files.isEmpty)
-                const Text(
-                  'Backup ဖိုင် မရှိသေးပါ။',
-                  style: TextStyle(
-                    fontSize: 12,
-                    color: PosColors.textSecondary,
-                  ),
-                )
-              else
-                ..._files.map(
-                  (f) => ListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    leading: const Icon(Icons.description_outlined, size: 20),
-                    title: Text(
-                      f.fileName,
-                      style: const TextStyle(fontSize: 12.5),
-                    ),
-                    subtitle: Text(
-                      '${_formatDate(f.createdAt)} • ${(f.sizeBytes / 1024).toStringAsFixed(1)} KB',
-                      style: const TextStyle(fontSize: 11),
-                    ),
-                    onTap: (_creating || _restoring)
-                        ? null
-                        : () => _pickFile(f),
-                  ),
-                ),
+              if (_tab == 0) _backupTab() else _restoreTab(),
             ],
           ),
         ),

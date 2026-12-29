@@ -194,6 +194,8 @@ class SalesRepositoryImpl implements SalesRepository {
     required SaleStatus targetStatus,
     required String reason,
     required StaffMember approver,
+    bool restockItems = true,
+    Map<int, double>? partialRefundQtys,
   }) {
     return _local.voidOrRefundLocalSale(
       session: session,
@@ -201,6 +203,8 @@ class SalesRepositoryImpl implements SalesRepository {
       targetStatus: targetStatus,
       reason: reason,
       approver: approver,
+      restockItems: restockItems,
+      partialRefundQtys: partialRefundQtys,
     );
   }
 }

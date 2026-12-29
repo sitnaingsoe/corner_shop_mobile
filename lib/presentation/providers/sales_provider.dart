@@ -241,6 +241,8 @@ class SalesNotifier extends Notifier<SalesState> {
     required SaleStatus targetStatus,
     required String reason,
     StaffMember? approvedBy,
+    bool restockItems = true,
+    Map<int, double>? partialRefundQtys,
   }) async {
     final session = ref.read(authNotifierProvider).session;
     if (session == null) {
@@ -271,6 +273,8 @@ class SalesNotifier extends Notifier<SalesState> {
       targetStatus: targetStatus,
       reason: reason,
       approver: approver,
+      restockItems: restockItems,
+      partialRefundQtys: partialRefundQtys,
     );
 
     await Future.wait([

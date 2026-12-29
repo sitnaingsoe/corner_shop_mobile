@@ -321,7 +321,11 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
               Wrap(
                 spacing: 8,
                 runSpacing: 8,
-                children: PaymentMethod.values.map((method) {
+                children: const [
+                  PaymentMethod.cash,
+                  PaymentMethod.mobileWallet,
+                  PaymentMethod.credit,
+                ].map((method) {
                   final selected = _selectedMethod == method;
                   return ChoiceChip(
                     key: Key('pay_method_${method.apiValue}'),
@@ -447,8 +451,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                   ],
                 ),
               ] else if (_selectedMethod != PaymentMethod.credit) ...[
-                if (_selectedMethod == PaymentMethod.mobileWallet ||
-                    _selectedMethod == PaymentMethod.bankTransfer) ...[
+                if (_selectedMethod == PaymentMethod.mobileWallet) ...[
                   const SizedBox(height: 10),
                   Wrap(
                     spacing: 8,

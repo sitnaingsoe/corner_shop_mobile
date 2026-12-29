@@ -1,3 +1,23 @@
+import 'dart:convert';
+
+/// Classification of a saved shop payment QR payload.
+enum MmqrPayloadType {
+  /// Valid EMVCo / MMQR payload (`000201...6304XXXX` with valid CRC-16).
+  /// Supports offline dynamic amount & reference injection.
+  emvcoMmqr,
+
+  /// Proprietary / non-EMVCo static wallet QR (e.g. KBZPay Personal Receive
+  /// Money QR, WavePay QR). Saved and rendered as-is without modification.
+  staticWalletQr,
+
+  /// Looks like an EMVCo / MMQR payload (`000201...`) but has malformed TLV
+  /// structure or an invalid CRC-16 checksum.
+  invalidEmvco,
+
+  /// Empty or too short to be a valid QR payload.
+  invalid,
+}
+
 /// A single EMVCo Merchant-Presented Mode TLV tag (`TTLLVV...`).
 class EmvTlvTag {
   const EmvTlvTag({required this.id, required this.value});
@@ -20,8 +40,12 @@ class EmvcoMmqrBuilder {
   /// Parses an EMVCo TLV string into ordered tags.
   /// Returns `null` when the payload is structurally malformed.
   static List<EmvTlvTag>? parse(String rawPayload) {
+    return _parseTlv(rawPayload, minLength: 12);
+  }
+
+  static List<EmvTlvTag>? _parseTlv(String rawPayload, {int minLength = 4}) {
     final payload = rawPayload.trim();
-    if (payload.length < 12) return null;
+    if (payload.length < minLength) return null;
 
     final tags = <EmvTlvTag>[];
     var offset = 0;
@@ -41,11 +65,12 @@ class EmvcoMmqrBuilder {
     return tags;
   }
 
-  /// Computes standard EMVCo CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF).
+  /// Computes standard EMVCo CRC-16/CCITT-FALSE (poly 0x1021, init 0xFFFF)
+  /// over UTF-8 bytes.
   static String crc16Ccitt(String input) {
     var crc = 0xFFFF;
-    for (final unit in input.codeUnits) {
-      crc ^= (unit & 0xFF) << 8;
+    for (final byte in utf8.encode(input)) {
+      crc ^= (byte & 0xFF) << 8;
       for (var i = 0; i < 8; i++) {
         if ((crc & 0x8000) != 0) {
           crc = ((crc << 1) ^ 0x1021) & 0xFFFF;
@@ -55,6 +80,29 @@ class EmvcoMmqrBuilder {
       }
     }
     return crc.toRadixString(16).toUpperCase().padLeft(4, '0');
+  }
+
+  /// Classifies [rawPayload] as valid EMVCo/MMQR, static wallet QR (such as
+  /// KBZPay Personal Receive Money QR), corrupted EMVCo, or invalid.
+  static MmqrPayloadType classifyPayload(String rawPayload) {
+    final payload = rawPayload.trim();
+    if (payload.length < 6) return MmqrPayloadType.invalid;
+    if (isValidPayload(payload)) return MmqrPayloadType.emvcoMmqr;
+    if (payload.startsWith('000201')) return MmqrPayloadType.invalidEmvco;
+    return MmqrPayloadType.staticWalletQr;
+  }
+
+  /// Returns true when [rawPayload] can be saved and shown at checkout
+  /// (either a valid EMVCo/MMQR payload or a static wallet QR such as KBZPay).
+  static bool isSupportedPayload(String rawPayload) {
+    final type = classifyPayload(rawPayload);
+    return type == MmqrPayloadType.emvcoMmqr ||
+        type == MmqrPayloadType.staticWalletQr;
+  }
+
+  /// Returns true when [rawPayload] supports offline dynamic amount injection.
+  static bool supportsDynamicAmount(String rawPayload) {
+    return classifyPayload(rawPayload) == MmqrPayloadType.emvcoMmqr;
   }
 
   /// Returns true when [rawPayload] is a structurally valid EMVCo QR string
@@ -73,6 +121,7 @@ class EmvcoMmqrBuilder {
 
   /// Extracts Tag `59` (Merchant Name) from a valid EMVCo payload, if present.
   static String? extractMerchantName(String rawPayload) {
+    if (!isValidPayload(rawPayload)) return null;
     final tags = parse(rawPayload);
     if (tags == null) return null;
     for (final tag in tags) {
@@ -81,6 +130,35 @@ class EmvcoMmqrBuilder {
       }
     }
     return null;
+  }
+
+  /// Builds the QR payload to display at checkout:
+  /// - For valid EMVCo / MMQR payloads, injects [amountMmk] and [reference]
+  ///   and recomputes CRC-16.
+  /// - For static wallet QRs (e.g. KBZPay Personal QR), returns the original
+  ///   payload unmodified so the wallet app scans it natively.
+  static String buildCheckoutPayload({
+    required String basePayload,
+    required int amountMmk,
+    String? reference,
+  }) {
+    final type = classifyPayload(basePayload);
+    switch (type) {
+      case MmqrPayloadType.emvcoMmqr:
+        return buildDynamicPayload(
+          basePayload: basePayload,
+          amountMmk: amountMmk,
+          reference: reference,
+        );
+      case MmqrPayloadType.staticWalletQr:
+        return basePayload.trim();
+      case MmqrPayloadType.invalidEmvco:
+        throw const FormatException(
+          'Invalid EMVCo / MMQR QR string (check format and CRC-16 checksum).',
+        );
+      case MmqrPayloadType.invalid:
+        throw const FormatException('Invalid QR string.');
+    }
   }
 
   /// Converts a shop's static MMQR / KBZPay EMVCo payload into a dynamic QR
@@ -200,7 +278,7 @@ class EmvcoMmqrBuilder {
   static String? _mergeReferenceIntoTag62(String existingValue, String? ref) {
     final cleanRef = _sanitizeReference(ref);
     if (cleanRef == null) return existingValue;
-    final subTags = parse(existingValue);
+    final subTags = _parseTlv(existingValue, minLength: 4);
     if (subTags == null) return existingValue;
     final merged = <EmvTlvTag>[];
     var replaced = false;

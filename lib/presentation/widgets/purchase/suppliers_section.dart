@@ -218,13 +218,6 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                 title: _isApOnly
                     ? 'ပေးရန်ကျန် (AP)'
                     : 'ပစ္စည်းပေးသွင်းသူများ',
-                subtitle: _isApOnly
-                    ? (english
-                          ? 'Track supplier balances, aging & record payments'
-                          : 'Supplier ပေးရန်ကျန်စာရင်း၊ ရက်လွန်စာရင်းနှင့် ငွေပေးချေမှုများ')
-                    : (english
-                          ? 'Manage suppliers, credit terms & payable balances'
-                          : 'Supplier များ၊ ငွေချေရက်နှင့် ပေးရန်ကျန်စာရင်း စီမံခန့်ခွဲရန်'),
                 trailing: canManage && !_isApOnly
                     ? FilledButton.icon(
                         key: const Key('add_supplier_button'),

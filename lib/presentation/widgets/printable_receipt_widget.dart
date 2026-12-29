@@ -1,4 +1,4 @@
-import '../l10n/ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/printer_entities.dart';
@@ -138,7 +138,7 @@ class PrintableReceiptWidget extends StatelessWidget {
             if (trimmedPhone.isNotEmpty) ...[
               const SizedBox(height: 1),
               Text(
-                '☎ $trimmedPhone',
+                'ဖုန်း $trimmedPhone',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: spec.smallFontSize,
@@ -147,17 +147,73 @@ class PrintableReceiptWidget extends StatelessWidget {
               ),
             ],
             const SizedBox(height: 8),
+            if (receipt.status != SaleStatus.completed) ...[
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+                decoration: BoxDecoration(
+                  border: Border.all(color: Colors.black, width: 1.5),
+                ),
+                child: Column(
+                  children: [
+                    Text(
+                      receipt.status == SaleStatus.refunded
+                          ? '*** ငွေပြန်အမ်းပြီး ***'
+                          : '*** ပယ်ဖျက်ပြီး ***',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: spec.headingFontSize,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    if (receipt.statusReason != null &&
+                        receipt.statusReason!.trim().isNotEmpty)
+                      Text(
+                        'အကြောင်းအရင်း: ${receipt.statusReason!.trim()}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: spec.smallFontSize),
+                      ),
+                    if (receipt.approvedByName != null &&
+                        receipt.approvedByName!.trim().isNotEmpty)
+                      Text(
+                        'ခွင့်ပြုသူ: ${receipt.approvedByName!.trim()}',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(fontSize: spec.smallFontSize),
+                      ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 8),
+            ],
             const _ThermalDivider(),
             const SizedBox(height: 6),
-            _KeyValueRow(
-              label: 'ပြေစာအမှတ်',
-              value: receipt.invoiceNumber,
-              fontSize: spec.smallFontSize,
-            ),
-            _KeyValueRow(
-              label: 'ရက်စွဲ',
-              value: formatDateTime(receipt.createdAt),
-              fontSize: spec.smallFontSize,
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 1.5),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Flexible(
+                    child: Text(
+                      receipt.invoiceNumber,
+                      style: TextStyle(
+                        fontSize: spec.smallFontSize,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      formatDateTime(receipt.createdAt),
+                      textAlign: TextAlign.right,
+                      style: TextStyle(
+                        fontSize: spec.smallFontSize,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
             _KeyValueRow(
               label: 'ငွေကိုင်',
@@ -273,8 +329,8 @@ class PrintableReceiptWidget extends StatelessWidget {
             ...receipt.payments.map(
               (p) => _KeyValueRow(
                 label: p.referenceNo != null
-                    ? '${p.method.label} (${p.referenceNo})'
-                    : p.method.label,
+                    ? '${_mmLabel(p.method.label)} (${p.referenceNo})'
+                    : _mmLabel(p.method.label),
                 value: formatMmk(p.amount),
                 fontSize: spec.smallFontSize,
               ),
@@ -300,15 +356,6 @@ class PrintableReceiptWidget extends StatelessWidget {
               style: TextStyle(
                 fontSize: spec.headingFontSize,
                 fontWeight: FontWeight.w700,
-              ),
-            ),
-            const SizedBox(height: 4),
-            Text(
-              'ID: ${receipt.id}',
-              textAlign: TextAlign.center,
-              style: TextStyle(
-                fontSize: spec.smallFontSize - 1,
-                color: Colors.black87,
               ),
             ),
             const SizedBox(height: 12),
@@ -372,7 +419,7 @@ class PrintableTestPageWidget extends StatelessWidget {
             const _ThermalDivider(),
             const SizedBox(height: 8),
             Text(
-              'PRINTER IMAGE TEST (${paperSize.label} / ${paperSize.widthPx}px)',
+              'ပရင်တာ စမ်းသပ်ပုံနှိပ်ခြင်း (${paperSize.widthMm} မီလီမီတာ)',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: spec.headingFontSize,
@@ -551,6 +598,11 @@ class _KeyValueRow extends StatelessWidget {
   }
 }
 
+/// Receipt text is Myanmar only: drops bracketed English text such as
+/// "(KBZ/Wave)" from a label.
+String _mmLabel(String label) =>
+    label.replaceAll(RegExp(r'\s*\([^)]*\)'), '').trim();
+
 class _ThermalDivider extends StatelessWidget {
   const _ThermalDivider();
 
@@ -614,7 +666,7 @@ class PrintableShiftReportWidget extends StatelessWidget {
             Text(
               report.isZReport
                   ? 'ဆိုင်းပိတ် စာရင်းချုပ်'
-                  : 'X-REPORT (ဆိုင်းဖွင့်ဆဲ စာရင်း)',
+                  : 'ဆိုင်းဖွင့်ဆဲ စာရင်း',
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: spec.headingFontSize,
@@ -705,13 +757,13 @@ class PrintableShiftReportWidget extends StatelessWidget {
               const SizedBox(height: 4),
               if (report.voidedCount > 0)
                 _KeyValueRow(
-                  label: 'Void (${report.voidedCount})',
+                  label: 'ပယ်ဖျက် (${report.voidedCount})',
                   value: formatMmk(report.voidedAmount),
                   fontSize: spec.smallFontSize,
                 ),
               if (report.refundedCount > 0)
                 _KeyValueRow(
-                  label: 'Refund (${report.refundedCount})',
+                  label: 'ငွေပြန်အမ်း (${report.refundedCount})',
                   value: formatMmk(report.refundedAmount),
                   fontSize: spec.smallFontSize,
                 ),
@@ -730,24 +782,24 @@ class PrintableShiftReportWidget extends StatelessWidget {
               fontSize: spec.smallFontSize,
             ),
             _KeyValueRow(
-              label: '(+) ငွေသွင်း (Cash In)',
+              label: '(+) ငွေသွင်း',
               value: formatMmk(report.cashInTotal),
               fontSize: spec.smallFontSize,
             ),
             _KeyValueRow(
-              label: '(-) အသေးသုံး/ထုတ် (Cash Out)',
+              label: '(-) အသေးသုံး/ထုတ်',
               value: formatMmk(report.cashOutTotal),
               fontSize: spec.smallFontSize,
             ),
             if (report.priorShiftCashRefunds > 0)
               _KeyValueRow(
-                label: '(-) ယခင်ဆိုင်း Refund',
+                label: '(-) ယခင်ဆိုင်း ငွေပြန်အမ်း',
                 value: formatMmk(report.priorShiftCashRefunds),
                 fontSize: spec.smallFontSize,
               ),
             const SizedBox(height: 4),
             _KeyValueRow(
-              label: 'စက်ထဲရှိသင့်ငွေ (Expected)',
+              label: 'စက်ထဲရှိသင့်ငွေ',
               value: formatMmk(report.expectedCash),
               fontSize: spec.headingFontSize,
               bold: true,
@@ -761,8 +813,8 @@ class PrintableShiftReportWidget extends StatelessWidget {
               ),
               _KeyValueRow(
                 label: variance == 0
-                    ? 'ကိုက်ညီမှု (Balanced)'
-                    : (variance > 0 ? 'ပိုငွေ (Over)' : 'လိုငွေ (Short)'),
+                    ? 'ကိုက်ညီမှု'
+                    : (variance > 0 ? 'ပိုငွေ' : 'လိုငွေ'),
                 value: variance > 0
                     ? '+${formatMmk(variance)}'
                     : formatMmk(variance),

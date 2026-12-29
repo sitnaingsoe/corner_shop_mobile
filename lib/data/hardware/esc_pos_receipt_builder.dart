@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:typed_data';
 
+import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/printer_entities.dart';
 import '../../domain/entities/sale_entities.dart';
 import '../../domain/entities/shift_entities.dart';
@@ -25,11 +26,27 @@ class EscPosReceiptBuilder {
     bytes.addAll(_line(receipt.shopName));
     bytes.addAll(_boldOff);
     bytes.addAll(_line(receipt.counterName));
+    if (receipt.status != SaleStatus.completed) {
+      bytes.addAll(_boldOn);
+      bytes.addAll(
+        _line(
+          receipt.status == SaleStatus.refunded
+              ? '*** REFUNDED ***'
+              : '*** VOIDED ***',
+        ),
+      );
+      bytes.addAll(_boldOff);
+    }
     bytes.addAll(_line('-' * lineWidth));
 
     bytes.addAll(_alignLeft);
-    bytes.addAll(_line('Inv: ${receipt.invoiceNumber}'));
-    bytes.addAll(_line('Date: ${_formatDate(receipt.createdAt)}'));
+    bytes.addAll(
+      _twoColumns(
+        receipt.invoiceNumber,
+        _formatDate(receipt.createdAt),
+        lineWidth,
+      ),
+    );
     bytes.addAll(_line('Cashier: ${receipt.cashierName}'));
     if (receipt.customerName != null) {
       bytes.addAll(_line('Customer: ${receipt.customerName}'));

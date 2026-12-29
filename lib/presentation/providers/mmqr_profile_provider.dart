@@ -9,7 +9,7 @@ final mmqrProfileProvider = NotifierProvider<MmqrProfileNotifier, MmqrProfile>(
   MmqrProfileNotifier.new,
 );
 
-/// Manages the shop's static MMQR / KBZPay EMVCo QR payload on this device.
+/// Manages the shop's static MMQR / KBZPay QR payload on this device.
 class MmqrProfileNotifier extends Notifier<MmqrProfile> {
   @override
   MmqrProfile build() => const MmqrProfile();
@@ -20,7 +20,9 @@ class MmqrProfileNotifier extends Notifier<MmqrProfile> {
     state = saved ?? const MmqrProfile();
   }
 
-  /// Validates and saves [rawPayload]. Returns an error message on invalid QR.
+  /// Validates and saves [rawPayload]. Supports both EMVCo / MMQR payloads
+  /// (dynamic amount injection) and static wallet QRs such as KBZPay Personal
+  /// Receive Money QR. Returns an error message on invalid QR.
   Future<String?> savePayload(String rawPayload, {String? customName}) async {
     final session = ref.read(authNotifierProvider).session;
     if (session == null) return 'အကောင့်ဝင်ရောက်ရန် လိုအပ်ပါသည်။';
@@ -30,8 +32,13 @@ class MmqrProfileNotifier extends Notifier<MmqrProfile> {
       await clear();
       return null;
     }
-    if (!EmvcoMmqrBuilder.isValidPayload(trimmed)) {
-      return 'MMQR / KBZPay EMVCo QR ပုံစံ မမှန်ကန်ပါ (CRC-16 စစ်ဆေးချက် မအောင်မြင်ပါ)။';
+
+    final payloadType = EmvcoMmqrBuilder.classifyPayload(trimmed);
+    if (payloadType == MmqrPayloadType.invalidEmvco) {
+      return 'MMQR / EMVCo QR ပုံစံ မမှန်ကန်ပါ (CRC-16 စစ်ဆေးချက် မအောင်မြင်ပါ)။';
+    }
+    if (payloadType == MmqrPayloadType.invalid) {
+      return 'QR string မမှန်ကန်ပါ။ ကျေးဇူးပြု၍ QR ကို ပြန်ဖတ်ပါ သို့မဟုတ် အပြည့်အစုံ ထည့်ပါ။';
     }
 
     final detectedName = EmvcoMmqrBuilder.extractMerchantName(trimmed) ?? '';

@@ -155,7 +155,7 @@ class _PurchaseViewState extends ConsumerState<PurchaseView> {
                   _SectionPillTab(
                     key: const Key('inv_section_po'),
                     icon: Icons.shopping_cart_checkout_rounded,
-                    label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+                    label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ',
                     selected: _section == PurchaseSection.purchaseOrders,
                     onTap: () => setState(
                       () => _section = PurchaseSection.purchaseOrders,
@@ -609,7 +609,6 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
 
     final allItems = snapshot?.items ?? const <InventoryItem>[];
-    final activeCount = allItems.where((i) => !i.isArchived).length;
     final archivedCount = allItems.where((i) => i.isArchived).length;
     final lowCount = allItems.where((i) => i.isLowStock).length;
     final movements = snapshot?.recentMovements ?? const <StockMovement>[];
@@ -645,7 +644,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                     _SectionPillTab(
                       key: const Key('inv_section_po'),
                       icon: Icons.shopping_cart_checkout_rounded,
-                      label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+                      label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ',
                       selected: _section == InventorySection.purchaseOrders,
                       onTap: () => setState(
                         () => _section = InventorySection.purchaseOrders,
@@ -733,7 +732,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                     _SectionPillTab(
                       key: const Key('inv_section_po'),
                       icon: Icons.shopping_cart_checkout_rounded,
-                      label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ (PO)',
+                      label: english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ',
                       selected: _section == InventorySection.purchaseOrders,
                       onTap: () => setState(
                         () => _section = InventorySection.purchaseOrders,
@@ -759,16 +758,13 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         ...[
           Container(
             color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 PosPageHeader(
                   icon: Icons.inventory_2_outlined,
                   title: english ? 'Products & Stock' : 'ကုန်ပစ္စည်းစာရင်း',
-                  subtitle: english
-                      ? '$activeCount active products · $lowCount low stock'
-                      : 'ပစ္စည်း $activeCount မျိုး · လက်ကျန်နည်း $lowCount မျိုး',
                   trailing: _filter != _InventoryFilter.movements
                       ? _StockViewModeToggle(
                           mode: _viewMode,
@@ -777,106 +773,214 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         )
                       : null,
                 ),
-
                 if (canManage) ...[
-                  const SizedBox(height: 8),
-                  Wrap(
-                    alignment: WrapAlignment.end,
-                    spacing: 8,
-                    runSpacing: 6,
+                  const SizedBox(height: 12),
+                  Row(
                     children: [
-                      OutlinedButton.icon(
-                        key: const Key('import_products_button'),
-                        onPressed: () => showProductImportDialog(context),
-                        icon: const Icon(Icons.upload_file_outlined, size: 18),
-                        label: const Text('CSV / Excel Import'),
-                        style: OutlinedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
+                      Expanded(
+                        child: OutlinedButton.icon(
+                          key: const Key('import_products_button'),
+                          onPressed: () => showProductImportDialog(context),
+                          icon: const Icon(
+                            Icons.upload_file_outlined,
+                            size: 18,
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                          label: const Text(
+                            'CSV / Excel Import',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PosColors.textPrimary,
+                            side: const BorderSide(color: PosColors.border),
+                            backgroundColor: PosColors.surface,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 11,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                         ),
                       ),
-                      FilledButton.icon(
-                        key: const Key('add_product_button'),
-                        onPressed: () =>
-                            _openCreateProductDialog(canEditCost: canEditCost),
-                        icon: const Icon(Icons.add, size: 18),
-                        label: Text(english ? 'New Product' : 'ပစ္စည်းအသစ်'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: PosColors.primary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: FilledButton.icon(
+                          key: const Key('add_product_button'),
+                          onPressed: () => _openCreateProductDialog(
+                            canEditCost: canEditCost,
                           ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
+                          icon: const Icon(Icons.add_rounded, size: 19),
+                          label: Text(
+                            english ? 'New Product' : 'ပစ္စည်းအသစ်',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          style: FilledButton.styleFrom(
+                            backgroundColor: PosColors.primary,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 11,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
                           ),
                         ),
                       ),
                     ],
                   ),
                 ],
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 TextField(
                   onChanged: (v) => setState(() => _search = v),
                   decoration: InputDecoration(
                     isDense: true,
-                    hintText: english
-                        ? 'Search stock (name / SKU / barcode / variant)...'
-                        : 'Stock ရှာဖွေရန် (အမည် / SKU / Barcode / Variant)...',
-                    prefixIcon: const Icon(Icons.search),
+                    filled: true,
+                    fillColor: PosColors.surfaceMuted,
+                    hintText: english ? 'Search...' : 'ရှာဖွေရန်...',
+                    prefixIcon: const Icon(
+                      Icons.search_rounded,
+                      size: 20,
+                      color: PosColors.textSecondary,
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 11,
+                    ),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: PosColors.border),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(color: PosColors.border),
+                    ),
+                    focusedBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(12),
+                      borderSide: const BorderSide(
+                        color: PosColors.primary,
+                        width: 1.4,
+                      ),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 8),
+                const SizedBox(height: 10),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
                     children: [
                       ChoiceChip(
                         key: const Key('inv_filter_all'),
-                        avatar: const Icon(Icons.inventory_2_outlined, size: 16),
+                        showCheckmark: false,
+                        avatar: Icon(
+                          Icons.inventory_2_outlined,
+                          size: 16,
+                          color: _filter == _InventoryFilter.all
+                              ? PosColors.primaryDark
+                              : PosColors.textSecondary,
+                        ),
                         label: Text(
-                          english
-                              ? 'All Stock ($activeCount)'
-                              : 'Stock အားလုံး ($activeCount)',
+                          english ? 'All Stock' : 'Stock အားလုံး',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: _filter == _InventoryFilter.all
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: _filter == _InventoryFilter.all
+                                ? PosColors.primaryDark
+                                : PosColors.textPrimary,
+                          ),
                         ),
                         selected: _filter == _InventoryFilter.all,
+                        selectedColor: PosColors.primaryLight,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(
+                          color: _filter == _InventoryFilter.all
+                              ? PosColors.primary.withValues(alpha: 0.45)
+                              : PosColors.border,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                         onSelected: (_) =>
                             setState(() => _filter = _InventoryFilter.all),
                       ),
                       const SizedBox(width: 8),
                       ChoiceChip(
                         key: const Key('inv_filter_low'),
+                        showCheckmark: false,
                         avatar: Icon(
                           Icons.warning_amber_rounded,
                           size: 16,
-                          color: lowCount > 0
+                          color: _filter == _InventoryFilter.lowStock ||
+                                  lowCount > 0
                               ? PosColors.warning
                               : PosColors.textSecondary,
                         ),
                         label: Text(
-                          english
-                              ? 'Low Stock ($lowCount)'
-                              : 'လက်ကျန်နည်း ($lowCount)',
+                          english ? 'Low Stock' : 'လက်ကျန်နည်း',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: _filter == _InventoryFilter.lowStock
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: _filter == _InventoryFilter.lowStock
+                                ? PosColors.warning
+                                : PosColors.textPrimary,
+                          ),
                         ),
                         selected: _filter == _InventoryFilter.lowStock,
+                        selectedColor: PosColors.warning.withValues(
+                          alpha: 0.14,
+                        ),
+                        backgroundColor: Colors.white,
+                        side: BorderSide(
+                          color: _filter == _InventoryFilter.lowStock
+                              ? PosColors.warning.withValues(alpha: 0.5)
+                              : PosColors.border,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                         onSelected: (_) =>
                             setState(() => _filter = _InventoryFilter.lowStock),
                       ),
                       const SizedBox(width: 8),
                       ChoiceChip(
                         key: const Key('inv_filter_movements'),
-                        avatar: const Icon(Icons.history, size: 16),
+                        showCheckmark: false,
+                        avatar: Icon(
+                          Icons.history_rounded,
+                          size: 16,
+                          color: _filter == _InventoryFilter.movements
+                              ? PosColors.primaryDark
+                              : PosColors.textSecondary,
+                        ),
                         label: Text(
-                          english
-                              ? 'Stock History (${movements.length})'
-                              : 'အဝင်/အထွက် (${movements.length})',
+                          english ? 'Stock History' : 'အဝင်/အထွက်',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: _filter == _InventoryFilter.movements
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: _filter == _InventoryFilter.movements
+                                ? PosColors.primaryDark
+                                : PosColors.textPrimary,
+                          ),
                         ),
                         selected: _filter == _InventoryFilter.movements,
+                        selectedColor: PosColors.primaryLight,
+                        backgroundColor: Colors.white,
+                        side: BorderSide(
+                          color: _filter == _InventoryFilter.movements
+                              ? PosColors.primary.withValues(alpha: 0.45)
+                              : PosColors.border,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(999),
+                        ),
                         onSelected: (_) => setState(
                           () => _filter = _InventoryFilter.movements,
                         ),
@@ -885,13 +989,37 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         const SizedBox(width: 8),
                         ChoiceChip(
                           key: const Key('inv_filter_archived'),
-                          avatar: const Icon(Icons.archive_outlined, size: 16),
+                          showCheckmark: false,
+                          avatar: Icon(
+                            Icons.archive_outlined,
+                            size: 16,
+                            color: _filter == _InventoryFilter.archived
+                                ? PosColors.primaryDark
+                                : PosColors.textSecondary,
+                          ),
                           label: Text(
-                            english
-                                ? 'Archived ($archivedCount)'
-                                : 'Archive လုပ်ထားသည် ($archivedCount)',
+                            english ? 'Archived' : 'Archive လုပ်ထားသည်',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              fontWeight: _filter == _InventoryFilter.archived
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              color: _filter == _InventoryFilter.archived
+                                  ? PosColors.primaryDark
+                                  : PosColors.textPrimary,
+                            ),
                           ),
                           selected: _filter == _InventoryFilter.archived,
+                          selectedColor: PosColors.primaryLight,
+                          backgroundColor: Colors.white,
+                          side: BorderSide(
+                            color: _filter == _InventoryFilter.archived
+                                ? PosColors.primary.withValues(alpha: 0.45)
+                                : PosColors.border,
+                          ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(999),
+                          ),
                           onSelected: (_) => setState(
                             () => _filter = _InventoryFilter.archived,
                           ),

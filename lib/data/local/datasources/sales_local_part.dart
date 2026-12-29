@@ -775,6 +775,8 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
     required SaleStatus targetStatus,
     required String reason,
     required StaffMember approver,
+    bool restockItems = true,
+    Map<int, double>? partialRefundQtys,
   }) async {
     if (targetStatus != SaleStatus.voided &&
         targetStatus != SaleStatus.refunded) {
@@ -812,68 +814,350 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
       final rawItems = (jsonDecode(
         row.read<String>('items_json'),
       ) as List<dynamic>).cast<Map<String, dynamic>>();
-      final itemProductIds = rawItems
-          .map((item) => item['productId'] as String?)
-          .whereType<String>();
-      final productById = await _getProductsByIds(
-        itemProductIds,
-        includeArchived: true,
-      );
-      final runningBalance = <String, double>{
-        for (final entry in productById.entries)
-          entry.key: entry.value.stockOnHand,
-      };
 
-      for (final item in rawItems) {
-        final productId = item['productId'] as String?;
-        if (productId == null) continue;
-        final product = productById[productId];
-        if (product == null || !product.trackInventory) continue;
-
-        final qty = (item['qty'] as num?)?.toDouble() ?? 0;
-        final unitId = item['productUnitId'] as String? ?? '';
-        final unitName = item['unitName'] as String? ?? '';
-        final unit = product.units.firstWhere(
-          (u) => u.id == unitId || u.unitName == unitName,
-          orElse: () => product.defaultUnit,
-        );
-        final restoreBaseQty = qty * unit.conversionToBase;
-        if (restoreBaseQty <= 0) continue;
-
-        final nextBalance = (runningBalance[product.id] ?? product.stockOnHand) +
-            restoreBaseQty;
-        runningBalance[product.id] = nextBalance;
-        await _db.customStatement(
-          'UPDATE products SET stock_on_hand = ? WHERE id = ?',
-          [nextBalance, product.id],
-        );
-        await _db.customStatement(
-          '''
-          INSERT INTO stock_movements (
-            id, product_id, product_name, sku, base_unit_name, movement_type,
-            qty_change, balance_after, note, created_by, sync_status, created_at
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-          ''',
-          [
-            'mov-${UuidGenerator.v7()}',
-            product.id,
-            product.name,
-            product.sku,
-            product.baseUnitName,
-            targetStatus == SaleStatus.voided
-                ? 'VOID_RESTORE'
-                : 'REFUND_RETURN',
-            restoreBaseQty,
-            nextBalance,
-            '${receipt.invoiceNumber}: $cleanReason',
-            approver.fullName,
-            SyncStatus.pending.apiValue,
-            DateTime.now().toIso8601String(),
-          ],
-        );
+      // Determine whether this is a partial refund or full void/refund.
+      final effectiveRefundQtys = <int, double>{};
+      var isPartial = false;
+      if (partialRefundQtys != null && targetStatus == SaleStatus.refunded) {
+        var totalRequested = 0.0;
+        for (var i = 0; i < rawItems.length; i++) {
+          final origQty = (rawItems[i]['qty'] as num?)?.toDouble() ?? 0;
+          final reqQty = (partialRefundQtys[i] ?? 0).clamp(0.0, origQty);
+          effectiveRefundQtys[i] = reqQty.toDouble();
+          totalRequested += reqQty;
+          if (origQty - reqQty > 1e-6) {
+            isPartial = true;
+          }
+        }
+        if (totalRequested <= 0) {
+          throw const PosException('ပြန်အမ်းမည့် ပစ္စည်း အနည်းဆုံး ၁ ခု ရွေးချယ်ပါ။');
+        }
       }
 
       final now = DateTime.now();
+      final effectiveReason = restockItems
+          ? cleanReason
+          : '$cleanReason (Stock ပြန်မထည့်ပါ)';
+
+      if (restockItems) {
+        final itemProductIds = rawItems
+            .map((item) => item['productId'] as String?)
+            .whereType<String>();
+        final productById = await _getProductsByIds(
+          itemProductIds,
+          includeArchived: true,
+        );
+        final runningBalance = <String, double>{
+          for (final entry in productById.entries)
+            entry.key: entry.value.stockOnHand,
+        };
+
+        for (var i = 0; i < rawItems.length; i++) {
+          final item = rawItems[i];
+          final productId = item['productId'] as String?;
+          if (productId == null) continue;
+          final product = productById[productId];
+          if (product == null || !product.trackInventory) continue;
+
+          final origQty = (item['qty'] as num?)?.toDouble() ?? 0;
+          final restoreQty = isPartial
+              ? (effectiveRefundQtys[i] ?? 0)
+              : origQty;
+          if (restoreQty <= 0) continue;
+
+          final unitId = item['productUnitId'] as String? ?? '';
+          final unitName = item['unitName'] as String? ?? '';
+          final unit = product.units.firstWhere(
+            (u) => u.id == unitId || u.unitName == unitName,
+            orElse: () => product.defaultUnit,
+          );
+          final restoreBaseQty = restoreQty * unit.conversionToBase;
+          if (restoreBaseQty <= 0) continue;
+
+          final nextBalance =
+              (runningBalance[product.id] ?? product.stockOnHand) +
+              restoreBaseQty;
+          runningBalance[product.id] = nextBalance;
+          await _db.customStatement(
+            'UPDATE products SET stock_on_hand = ? WHERE id = ?',
+            [nextBalance, product.id],
+          );
+          await _db.customStatement(
+            '''
+            INSERT INTO stock_movements (
+              id, product_id, product_name, sku, base_unit_name, movement_type,
+              qty_change, balance_after, note, created_by, sync_status, created_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ''',
+            [
+              'mov-${UuidGenerator.v7()}',
+              product.id,
+              product.name,
+              product.sku,
+              product.baseUnitName,
+              targetStatus == SaleStatus.voided
+                  ? 'VOID_RESTORE'
+                  : 'REFUND_RETURN',
+              restoreBaseQty,
+              nextBalance,
+              '${receipt.invoiceNumber}: $cleanReason',
+              approver.fullName,
+              SyncStatus.pending.apiValue,
+              now.toIso8601String(),
+            ],
+          );
+        }
+      }
+
+      if (isPartial) {
+        final refundedRawItems = <Map<String, dynamic>>[];
+        final remainingRawItems = <Map<String, dynamic>>[];
+        var rfSubtotal = 0;
+        var rfDiscounts = 0;
+        var remSubtotal = 0;
+        var remDiscounts = 0;
+
+        for (var i = 0; i < rawItems.length; i++) {
+          final item = rawItems[i];
+          final origQty = (item['qty'] as num?)?.toDouble() ?? 0;
+          final reqQty = (effectiveRefundQtys[i] ?? 0).clamp(0.0, origQty);
+          final origLineTotal = (item['lineTotal'] as num?)?.toInt() ?? 0;
+          final origDiscount = (item['discountAmount'] as num?)?.toInt() ?? 0;
+          final origCostTotal = (item['costTotal'] as num?)?.toInt() ?? 0;
+
+          var rfLineTotal = 0;
+          var rfDiscount = 0;
+          var rfCost = 0;
+          if (reqQty > 0 && origQty > 0) {
+            final ratio = reqQty / origQty;
+            rfLineTotal = (origLineTotal * ratio).round();
+            rfDiscount = (origDiscount * ratio).round();
+            rfCost = (origCostTotal * ratio).round();
+            rfSubtotal += rfLineTotal + rfDiscount;
+            rfDiscounts += rfDiscount;
+            refundedRawItems.add({
+              ...item,
+              'qty': reqQty,
+              'discountAmount': rfDiscount,
+              'lineTotal': rfLineTotal,
+              'costTotal': rfCost,
+            });
+          }
+          final remQty = origQty - reqQty;
+          if (remQty > 1e-6) {
+            final remLineTotal = (origLineTotal - rfLineTotal).clamp(
+              0,
+              origLineTotal,
+            );
+            final remDiscount = (origDiscount - rfDiscount).clamp(
+              0,
+              origDiscount,
+            );
+            final remCost = (origCostTotal - rfCost).clamp(0, origCostTotal);
+            remSubtotal += remLineTotal + remDiscount;
+            remDiscounts += remDiscount;
+            remainingRawItems.add({
+              ...item,
+              'qty': remQty,
+              'discountAmount': remDiscount,
+              'lineTotal': remLineTotal,
+              'costTotal': remCost,
+            });
+          }
+        }
+
+        final refundAmount = refundedRawItems
+            .fold<int>(
+              0,
+              (sum, m) => sum + ((m['lineTotal'] as num?)?.toInt() ?? 0),
+            )
+            .clamp(0, receipt.totalAmount);
+        final remainingTotal = (receipt.totalAmount - refundAmount).clamp(
+          0,
+          receipt.totalAmount,
+        );
+
+        // Allocate refundAmount across original payment methods.
+        var toAllocate = refundAmount;
+        final refundedPayments = <PaymentEntry>[];
+        final remainingPayments = <PaymentEntry>[];
+        for (final p in receipt.payments) {
+          if (toAllocate <= 0) {
+            remainingPayments.add(p);
+            continue;
+          }
+          final take = p.amount <= toAllocate ? p.amount : toAllocate;
+          toAllocate -= take;
+          if (take > 0) {
+            refundedPayments.add(
+              PaymentEntry(
+                method: p.method,
+                amount: take,
+                referenceNo: p.referenceNo,
+              ),
+            );
+          }
+          final left = p.amount - take;
+          if (left > 0) {
+            remainingPayments.add(
+              PaymentEntry(
+                method: p.method,
+                amount: left,
+                referenceNo: p.referenceNo,
+              ),
+            );
+          }
+        }
+        if (refundedPayments.isEmpty && refundAmount > 0) {
+          refundedPayments.add(
+            PaymentEntry(method: PaymentMethod.cash, amount: refundAmount),
+          );
+        }
+
+        final remPaymentsJson = jsonEncode(
+          remainingPayments
+              .map(
+                (p) => {
+                  'method': p.method.apiValue,
+                  'amount': p.amount,
+                  'referenceNo': p.referenceNo,
+                },
+              )
+              .toList(),
+        );
+        final rfPaymentsJson = jsonEncode(
+          refundedPayments
+              .map(
+                (p) => {
+                  'method': p.method.apiValue,
+                  'amount': p.amount,
+                  'referenceNo': p.referenceNo,
+                },
+              )
+              .toList(),
+        );
+
+        // Update original completed sale to reflect only the remaining items.
+        await _db.customStatement(
+          '''
+          UPDATE sales
+          SET subtotal = ?, item_discounts_total = ?, total_amount = ?,
+              paid_amount = ?, change_amount = 0, items_json = ?, payments_json = ?
+          WHERE id = ?
+          ''',
+          [
+            remSubtotal,
+            remDiscounts,
+            remainingTotal,
+            remainingTotal,
+            jsonEncode(remainingRawItems),
+            remPaymentsJson,
+            receiptId,
+          ],
+        );
+
+        // Generate a unique partial refund invoice number (e.g. INV-001-RF).
+        final existingRf = await _db
+            .customSelect(
+              'SELECT COUNT(*) AS c FROM sales WHERE invoice_number LIKE ?',
+              variables: [Variable.withString('${receipt.invoiceNumber}-RF%')],
+            )
+            .getSingle();
+        final rfSeq = existingRf.read<int>('c');
+        final rfInvoiceNumber = rfSeq == 0
+            ? '${receipt.invoiceNumber}-RF'
+            : '${receipt.invoiceNumber}-RF${rfSeq + 1}';
+        final rfId = 'rf-${UuidGenerator.v7()}';
+
+        await _db.customStatement(
+          '''
+          INSERT INTO sales (
+            id, invoice_number, idempotency_key, branch_id, branch_name, branch_code,
+            shop_name, cashier_name, customer_id, customer_name, price_list_id,
+            price_tier, subtotal, item_discounts_total, order_discount, tax_amount,
+            total_amount, paid_amount, change_amount, items_json, payments_json,
+            sync_status, sync_error, status, status_reason, status_updated_at, approved_by_name,
+            shift_id, created_at
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          ''',
+          [
+            rfId,
+            rfInvoiceNumber,
+            UuidGenerator.v7(),
+            row.read<String>('branch_id'),
+            row.read<String>('branch_name'),
+            row.read<String>('branch_code'),
+            row.read<String>('shop_name'),
+            approver.fullName,
+            row.readNullable<String>('customer_id'),
+            row.readNullable<String>('customer_name'),
+            row.read<String>('price_list_id'),
+            row.read<String>('price_tier'),
+            rfSubtotal,
+            rfDiscounts,
+            0,
+            0,
+            refundAmount,
+            refundAmount,
+            0,
+            jsonEncode(refundedRawItems),
+            rfPaymentsJson,
+            SyncStatus.pending.apiValue,
+            null,
+            SaleStatus.refunded.apiValue,
+            effectiveReason,
+            now.toIso8601String(),
+            approver.fullName,
+            row.readNullable<String>('shift_id'),
+            now.toIso8601String(),
+          ],
+        );
+
+        await _insertAuditLogRow(
+          AuditLogEntry(
+            id: UuidGenerator.v7(),
+            action: AuditActionType.saleRefunded,
+            actorUserId: session.userId,
+            actorName: session.fullName,
+            actorRole: session.role,
+            approvedByUserId: approver.userId,
+            approvedByName: approver.fullName,
+            approvedByRole: approver.role,
+            targetId: rfInvoiceNumber,
+            amountMmk: refundAmount,
+            reason: effectiveReason,
+            details: '$rfInvoiceNumber (တစ်စိတ်တစ်ပိုင်း ငွေပြန်အမ်း)',
+            createdAt: now,
+          ),
+        );
+
+        final saleCustomerId = row.readNullable<String>('customer_id');
+        final rfCreditPortion = refundedPayments
+            .where((p) => p.method == PaymentMethod.credit)
+            .fold<int>(0, (sum, p) => sum + p.amount);
+        if (rfCreditPortion > 0 && saleCustomerId != null) {
+          await _applyCustomerCreditInTx(
+            customerId: saleCustomerId,
+            delta: -rfCreditPortion,
+            type: CreditTransactionType.voidReversal,
+            saleId: rfId,
+            invoiceNumber: rfInvoiceNumber,
+            note: effectiveReason,
+            actorUserId: approver.userId,
+            actorName: approver.fullName,
+            createdAt: now,
+          );
+        }
+
+        final rfRows = await _db
+            .customSelect(
+              'SELECT * FROM sales WHERE id = ? LIMIT 1',
+              variables: [Variable.withString(rfId)],
+            )
+            .get();
+        return _rowToSaleReceipt(rfRows.first);
+      }
+
       await _db.customStatement(
         '''
         UPDATE sales
@@ -882,7 +1166,7 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
         ''',
         [
           targetStatus.apiValue,
-          cleanReason,
+          effectiveReason,
           now.toIso8601String(),
           approver.fullName,
           receiptId,
@@ -904,7 +1188,7 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
           approvedByRole: approver.role,
           targetId: receipt.invoiceNumber,
           amountMmk: receipt.totalAmount,
-          reason: cleanReason,
+          reason: effectiveReason,
           details: '${receipt.invoiceNumber} (${targetStatus.label})',
           createdAt: now,
         ),
@@ -921,7 +1205,7 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
           type: CreditTransactionType.voidReversal,
           saleId: receipt.id,
           invoiceNumber: receipt.invoiceNumber,
-          note: cleanReason,
+          note: effectiveReason,
           actorUserId: approver.userId,
           actorName: approver.fullName,
           createdAt: now,
@@ -930,7 +1214,7 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
 
       return receipt.copyWith(
         status: targetStatus,
-        statusReason: cleanReason,
+        statusReason: effectiveReason,
         statusUpdatedAt: now,
         approvedByName: approver.fullName,
       );

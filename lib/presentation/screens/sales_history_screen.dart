@@ -109,24 +109,6 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                 !showUnsyncedFilter)
         ? _ReceiptQuickFilter.all
         : _quickFilter;
-    final filterCounts = <_ReceiptQuickFilter, int>{
-      _ReceiptQuickFilter.all: dateReceipts.length,
-      _ReceiptQuickFilter.completed: dateReceipts
-          .where((r) => r.status == SaleStatus.completed)
-          .length,
-      _ReceiptQuickFilter.refunded: dateReceipts
-          .where((r) => r.status == SaleStatus.refunded)
-          .length,
-      _ReceiptQuickFilter.voided: dateReceipts
-          .where((r) => r.status == SaleStatus.voided)
-          .length,
-      _ReceiptQuickFilter.pendingDelivery: dateReceipts
-          .where((r) => r.isDeliveryPending)
-          .length,
-      _ReceiptQuickFilter.unsynced: dateReceipts
-          .where((r) => r.syncStatus != SyncStatus.synced)
-          .length,
-    };
     final q = _search.trim().toLowerCase();
     final receipts = dateReceipts.where((r) {
       switch (effectiveFilter) {
@@ -310,7 +292,6 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                     const SizedBox(width: 8),
                     _ReceiptFilterDropdown(
                       value: effectiveFilter,
-                      counts: filterCounts,
                       english: english,
                       showDeliveryFilter: showDeliveryFilter,
                       showUnsyncedFilter: showUnsyncedFilter,
@@ -592,7 +573,6 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
 class _ReceiptFilterDropdown extends StatelessWidget {
   const _ReceiptFilterDropdown({
     required this.value,
-    required this.counts,
     required this.english,
     required this.showDeliveryFilter,
     required this.showUnsyncedFilter,
@@ -600,7 +580,6 @@ class _ReceiptFilterDropdown extends StatelessWidget {
   });
 
   final _ReceiptQuickFilter value;
-  final Map<_ReceiptQuickFilter, int> counts;
   final bool english;
   final bool showDeliveryFilter;
   final bool showUnsyncedFilter;
@@ -661,7 +640,6 @@ class _ReceiptFilterDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final isActive = value != _ReceiptQuickFilter.all;
     final accent = isActive ? _accent(value) : PosColors.primary;
-    final activeCount = counts[value] ?? 0;
 
     final options = <_ReceiptQuickFilter>[
       _ReceiptQuickFilter.all,
@@ -708,31 +686,8 @@ class _ReceiptFilterDropdown extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 7,
-                        vertical: 2,
-                      ),
-                      decoration: BoxDecoration(
-                        color: option == value
-                            ? _accent(option).withValues(alpha: 0.14)
-                            : PosColors.surfaceMuted,
-                        borderRadius: BorderRadius.circular(999),
-                      ),
-                      child: Text(
-                        '${counts[option] ?? 0}',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w700,
-                          color: option == value
-                              ? _accent(option)
-                              : PosColors.textSecondary,
-                        ),
-                      ),
-                    ),
                     if (option == value) ...[
-                      const SizedBox(width: 6),
+                      const SizedBox(width: 8),
                       Icon(
                         Icons.check_rounded,
                         size: 16,
@@ -779,28 +734,7 @@ class _ReceiptFilterDropdown extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 6),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 6,
-                    vertical: 1.5,
-                  ),
-                  decoration: BoxDecoration(
-                    color: isActive
-                        ? accent.withValues(alpha: 0.18)
-                        : Colors.white,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    '$activeCount',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: isActive ? accent : PosColors.textSecondary,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 2),
+                const SizedBox(width: 4),
                 Icon(
                   Icons.keyboard_arrow_down_rounded,
                   size: 18,

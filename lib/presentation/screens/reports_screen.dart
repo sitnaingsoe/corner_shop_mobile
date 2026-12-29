@@ -5,6 +5,8 @@ import '../../domain/entities/audit_entities.dart';
 import '../../domain/entities/inventory_entities.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/shift_entities.dart';
+import '../export/sales_report_export_data.dart';
+import '../export/sales_report_exporter.dart';
 import '../l10n/app_language.dart';
 import '../providers/auth_provider.dart';
 import '../providers/inventory_provider.dart';
@@ -117,6 +119,30 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
         .unlockProfitWithManagerPin(approver);
   }
 
+  Future<void> _openExportDialog({
+    required DailySalesSummary summary,
+    required DateTime selectedDate,
+    required DateTime? selectedEndDate,
+    required bool isCashier,
+    required bool canViewProfit,
+    required bool isEnglish,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    final data = SalesReportExportData(
+      shopName: session?.shop.name ?? 'Corner Shop POS',
+      counterName: session?.counter.name ?? '',
+      startDate: selectedDate,
+      endDate: selectedEndDate,
+      summary: summary,
+      includeProfit: !isCashier && canViewProfit,
+      includeTopSelling: !isCashier,
+      isEnglish: isEnglish,
+      generatedAt: DateTime.now(),
+      generatedBy: session?.fullName,
+    );
+    await showSalesReportExportDialog(context, data: data);
+  }
+
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(inventoryNotifierProvider);
@@ -199,9 +225,20 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
                 canViewProfit: canViewProfit,
                 roleCanViewProfit: roleCanViewProfit,
                 unlockedByManagerName: state.profitUnlockedByManagerName,
+                isEnglish: isEnglish,
                 onPickDate: () => _pickReportDate(selectedDate),
                 onDateFilterChanged: _onEodFilterChanged,
                 onRefresh: _load,
+                onExport: summary == null
+                    ? null
+                    : () => _openExportDialog(
+                        summary: summary,
+                        selectedDate: selectedDate,
+                        selectedEndDate: state.reportEndDate,
+                        isCashier: isCashier,
+                        canViewProfit: canViewProfit,
+                        isEnglish: isEnglish,
+                      ),
                 onUnlockProfit: _unlockProfit,
                 onLockProfit: () => ref
                     .read(inventoryNotifierProvider.notifier)

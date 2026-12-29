@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
-import '../l10n/ui.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/printer_entities.dart';
@@ -58,7 +58,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(err ?? 'ပြေစာ Print ထုတ်ပြီးပါပြီ'),
+        content: Text(err ?? 'ပြေစာ ပုံနှိပ်ပြီးပါပြီ'),
         backgroundColor: err != null ? PosColors.danger : PosColors.primary,
         behavior: SnackBarBehavior.floating,
       ),
@@ -102,7 +102,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
       setState(() => _sharing = false);
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('ပြေစာပုံ Share လုပ်၍ မရပါ။ ထပ်ကြိုးစားပါ။'),
+          content: Text('ပြေစာပုံ မျှဝေ၍ မရပါ။ ထပ်ကြိုးစားပါ။'),
           backgroundColor: PosColors.danger,
           behavior: SnackBarBehavior.floating,
         ),
@@ -116,6 +116,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
       ref,
       targetStatus: targetStatus,
       invoiceNumber: _receipt.invoiceNumber,
+      receipt: _receipt,
     );
     if (payload == null || !mounted) return;
 
@@ -128,6 +129,8 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
             targetStatus: targetStatus,
             reason: payload.reason,
             approvedBy: payload.approver,
+            restockItems: payload.restockItems,
+            partialRefundQtys: payload.partialRefundQtys,
           );
       if (!mounted) return;
       setState(() {
@@ -137,7 +140,9 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            '${updated.invoiceNumber} — ${targetStatus.label} (Stock အလိုအလျောက် ပြန်ပေါင်းထည့်ပြီးပါပြီ)',
+            payload.restockItems
+                ? '${updated.invoiceNumber} — ${targetStatus.label} (လက်ကျန်စာရင်း အလိုအလျောက် ပြန်ပေါင်းထည့်ပြီးပါပြီ)'
+                : '${updated.invoiceNumber} — ${targetStatus.label} (လက်ကျန်စာရင်း ပြန်မထည့်ပါ)',
           ),
           backgroundColor: PosColors.primary,
           behavior: SnackBarBehavior.floating,
@@ -263,7 +268,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: const Text(
-                            'Offline သိမ်းဆည်းထားသည် (Sync စောင့်ဆိုင်း)',
+                            'အော့ဖ်လိုင်း သိမ်းဆည်းထားသည်',
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -298,7 +303,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                                 const SizedBox(width: 6),
                                 const Expanded(
                                   child: Text(
-                                    'ပို့ဆောင်မှု အခြေအနေ (Delivery)',
+                                    'ပို့ဆောင်မှု အခြေအနေ',
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w800,
@@ -369,10 +374,35 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                       ),
                       child: Column(
                         children: [
-                          _MetaLine('ပြေစာအမှတ်', receipt.invoiceNumber),
-                          _MetaLine(
-                            'ရက်စွဲနှင့်အချိန်',
-                            formatDateTime(receipt.createdAt),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 2),
+                            child: Row(
+                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    receipt.invoiceNumber,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: PosColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 8),
+                                Flexible(
+                                  child: Text(
+                                    formatDateTime(receipt.createdAt),
+                                    textAlign: TextAlign.right,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                      color: PosColors.textPrimary,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ),
                           _MetaLine('ငွေကိုင်', receipt.cashierName),
                           _MetaLine(
@@ -471,12 +501,17 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                     ),
                     const SizedBox(height: 8),
                     ...receipt.payments.map(
-                      (p) => _MetaLine(
-                        p.referenceNo != null
-                            ? '${p.method.label} (${p.referenceNo})'
-                            : p.method.label,
-                        formatMmk(p.amount),
-                      ),
+                      (p) {
+                        final methodLabel = p.method.label
+                            .replaceAll(RegExp(r'\s*\([^)]*\)'), '')
+                            .trim();
+                        return _MetaLine(
+                          p.referenceNo != null
+                              ? '$methodLabel (${p.referenceNo})'
+                              : methodLabel,
+                          formatMmk(p.amount),
+                        );
+                      },
                     ),
                     _MetaLine('ပြန်အမ်းငွေ', formatMmk(receipt.changeAmount)),
                     const SizedBox(height: 16),
@@ -493,8 +528,8 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                       ),
                       label: Text(
                         _showPrintPreview
-                            ? 'Print Preview ပိတ်မည်'
-                            : 'Print Preview ကြည့်မည် (${paperSize.label})',
+                            ? 'ဘောင်ချာနမူနာ ပိတ်မည်'
+                            : 'ဘောင်ချာနမူနာ ကြည့်မည်',
                       ),
                     ),
                     if (_showPrintPreview) ...[
@@ -535,8 +570,8 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                     icon: const Icon(Icons.print_outlined, size: 18),
                     label: Text(
                       printerState.connectedDevice != null
-                          ? 'Print ထုတ်မည် (${printerState.connectedDevice!.name} • ${paperSize.label})'
-                          : 'Printer ချိတ်ပြီး Print ထုတ်မည်',
+                          ? 'ပုံနှိပ်မည် (${printerState.connectedDevice!.name})'
+                          : 'ပရင်တာချိတ်ပြီး ပုံနှိပ်မည်',
                     ),
                     style: OutlinedButton.styleFrom(
                       padding: const EdgeInsets.symmetric(vertical: 12),
@@ -560,7 +595,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                           )
                         : const Icon(Icons.share_outlined, size: 18),
                     label: const Text(
-                      'ပြေစာပုံ Share / ပို့မည် (Viber / Messenger)',
+                      'ပြေစာပုံ ပေးပို့မည်',
                     ),
                     style: FilledButton.styleFrom(
                       backgroundColor: PosColors.primary,
@@ -581,7 +616,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                                 ? null
                                 : () => _handleVoidOrRefund(SaleStatus.voided),
                             icon: const Icon(Icons.cancel_outlined, size: 17),
-                            label: const Text('Void (ပယ်ဖျက်)'),
+                            label: const Text('ပယ်ဖျက်မည်'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: PosColors.danger,
                               side: BorderSide(
@@ -603,7 +638,7 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                                 : () =>
                                       _handleVoidOrRefund(SaleStatus.refunded),
                             icon: const Icon(Icons.undo_outlined, size: 17),
-                            label: const Text('Refund (ပြန်အမ်း)'),
+                            label: const Text('ငွေပြန်အမ်းမည်'),
                             style: OutlinedButton.styleFrom(
                               foregroundColor: PosColors.warning,
                               side: BorderSide(

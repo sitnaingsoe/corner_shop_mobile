@@ -243,7 +243,8 @@ const Map<String, String> enTranslations = {
 
       'Search stock (name / SKU / barcode / variant)...',
 
-  'အဝယ်အော်ဒါ (PO)': 'Purchase Orders (PO)',
+  'အဝယ်အော်ဒါ': 'Purchase Orders',
+  'အဝယ်အော်ဒါ (PO)': 'Purchase Orders',
 
   'အဝယ်အော်ဒါ (PO) အသစ်': 'New Purchase Order (PO)',
 
@@ -574,6 +575,13 @@ const Map<String, String> enTranslations = {
   'ဆိုင် QR ကို ကင်မရာဖြင့် ဖတ်မည်': 'Scan shop QR with camera',
   'ကင်မရာပိတ်မည်': 'Close camera',
   'QR ပုံစံ မှန်ကန်ပါသည် (CRC-16 OK)': 'Valid QR format (CRC-16 OK)',
+  'Static QR (KBZPay / Personal QR)': 'Static QR (KBZPay / Personal QR)',
+  'Static QR အဖြစ် သိမ်းဆည်းမည် (ငွေရှင်းချိန်တွင် ဖောက်သည်က ပမာဏကို ကိုယ်တိုင်ရိုက်ထည့်ရပါမည်)':
+      'Saved as Static QR (customer enters the amount manually at checkout).',
+  'Static QR — ဖောက်သည်က ကျသင့်ငွေကို ကိုယ်တိုင်ရိုက်ထည့်ရပါမည်':
+      'Static QR — customer must enter the amount manually',
+  'MMQR (EMVCo) နှင့် KBZPay Personal / Static QR နှစ်မျိုးလုံး သိမ်းဆည်းနိုင်ပါသည်။ MMQR ဖြစ်ပါက ကျသင့်ငွေအတိအကျပါသော Dynamic QR ထုတ်ပေးမည်ဖြစ်ပြီး KBZPay Personal QR ဖြစ်ပါက Static QR အဖြစ် ပြသပေးပါမည်။':
+      'Supports both MMQR (EMVCo) and KBZPay Personal / Static QR. MMQR generates an offline Dynamic QR with the exact amount; KBZPay Personal QR is shown as a Static QR.',
   'MMQR / KBZPay ဖြင့် ပေးချေရန်': 'Pay with MMQR / KBZPay',
   'ငွေရရှိပြီး': 'Payment received',
   'ပြင်ဆင်မည်': 'Edit',
@@ -804,6 +812,11 @@ const Map<String, String> enTranslations = {
   'အရင်းငွေ ထပ်ဖြည့်': 'Capital top-up',
   'ငွေပမာဏ 0 ထက် ကြီးရပါမည်။': 'Amount must be greater than 0.',
   'အကြောင်းအရင်း ထည့်သွင်းပါ။': 'Please enter a reason.',
+  'အသေးသုံးမှတ်တမ်း': 'Cash In / Cash Out',
+  'ငွေထုတ်': 'Cash Out',
+  'ငွေသွင်း': 'Cash In',
+  'ငွေထုတ် မှတ်တမ်းတင်မည်': 'Record Cash Out',
+  'ငွေသွင်း မှတ်တမ်းတင်မည်': 'Record Cash In',
   'Cash In / Cash Out (အသေးသုံးမှတ်တမ်း)': 'Cash In / Cash Out (Petty Cash)',
   'Cash Out (အသေးသုံး)': 'Cash Out (Expense)',
   'Cash In (ငွေသွင်း)': 'Cash In (Deposit)',
