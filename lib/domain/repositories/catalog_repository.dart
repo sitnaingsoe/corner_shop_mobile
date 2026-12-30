@@ -1,3 +1,4 @@
+import '../entities/account_entities.dart';
 import '../entities/product_entities.dart';
 import '../entities/shop_entities.dart';
 
@@ -19,6 +20,25 @@ abstract class CatalogRepository {
     required UserSession session,
     required String name,
   });
+
+  Future<void> deleteCategory({
+    required UserSession session,
+    required String categoryId,
+  });
+
+  Future<List<String>> fetchUnits({required StoreBusinessType businessType});
+
+  Future<void> createUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  });
+
+  Future<void> deleteUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  });
+
+  Future<void> restoreDefaultUnits({required StoreBusinessType businessType});
 
   Future<Customer> createCustomer({
     required UserSession session,

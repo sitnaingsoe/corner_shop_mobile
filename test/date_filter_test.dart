@@ -322,7 +322,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('inv_movement_date_today')), findsOneWidget);
 
-      await tester.tap(find.byKey(const Key('inv_section_po')));
+      await tester.tap(find.byKey(const Key('nav_tab_purchaseOrders')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('po_date_today')), findsOneWidget);
 

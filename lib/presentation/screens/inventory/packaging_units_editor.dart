@@ -32,19 +32,6 @@ class _VariantRowControllers {
   }
 }
 
-const List<String> _defaultUnitPresets = [
-  'ခု',
-  'ဘူး',
-  'ထုပ်',
-  'ပုလင်း',
-  'ကဒ်',
-  'တွဲ',
-  'ဖာ',
-  'ကီလို',
-  'ပိဿာ',
-  'လီတာ',
-];
-
 class _PackagingUnitRowControllers {
   _PackagingUnitRowControllers({
     this.id,

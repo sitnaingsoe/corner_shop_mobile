@@ -31,6 +31,7 @@ part 'inventory/create_product_dialog.dart';
 part 'inventory/add_variant_dialog.dart';
 part 'inventory/edit_product_dialog.dart';
 part 'inventory/product_log_dialog.dart';
+part 'inventory/units_and_categories_dialog.dart';
 
 enum InventorySection { stock, purchaseOrders, suppliers }
 
@@ -260,6 +261,22 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         behavior: SnackBarBehavior.floating,
       ),
     );
+  }
+
+  Future<void> _quickAdjustStock(InventoryItem item, double delta) async {
+    if (item.qtyOnHand + delta < 0) return;
+    final err = await ref
+        .read(inventoryNotifierProvider.notifier)
+        .adjustStock(
+          productId: item.productId,
+          movementType: StockAdjustmentType.adjustment,
+          qtyChange: delta,
+          note: 'Quick adjust',
+        );
+    if (!mounted) return;
+    if (err != null) {
+      _showMessage(err, isError: true);
+    }
   }
 
   Future<void> _openAdjustDialog(
@@ -591,6 +608,12 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
       ))
         p.id: p,
     };
+    final categoriesById = {
+      for (final c in ref.watch(
+        catalogNotifierProvider.select((c) => c.categories),
+      ))
+        c.id: c.name,
+    };
     final canManage = ref.watch(
       authNotifierProvider.select(
         (s) => s.session?.role.canManageCatalogAndStock ?? false,
@@ -779,6 +802,34 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                     children: [
                       Expanded(
                         child: OutlinedButton.icon(
+                          key: const Key('manage_units_categories_button'),
+                          onPressed: () => showUnitsAndCategoriesDialog(context),
+                          icon: const Icon(
+                            Icons.category_outlined,
+                            size: 18,
+                          ),
+                          label: Text(
+                            english ? 'Units & Categories' : 'ယူနစ် / အမျိုးအစား',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          style: OutlinedButton.styleFrom(
+                            foregroundColor: PosColors.textPrimary,
+                            side: const BorderSide(color: PosColors.border),
+                            backgroundColor: PosColors.surface,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 11,
+                            ),
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: OutlinedButton.icon(
                           key: const Key('import_products_button'),
                           onPressed: () => showProductImportDialog(context),
                           icon: const Icon(
@@ -795,7 +846,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                             side: const BorderSide(color: PosColors.border),
                             backgroundColor: PosColors.surface,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
+                              horizontal: 10,
                               vertical: 11,
                             ),
                             shape: RoundedRectangleBorder(
@@ -804,7 +855,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Expanded(
                         child: FilledButton.icon(
                           key: const Key('add_product_button'),
@@ -820,7 +871,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           style: FilledButton.styleFrom(
                             backgroundColor: PosColors.primary,
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 12,
+                              horizontal: 10,
                               vertical: 11,
                             ),
                             shape: RoundedRectangleBorder(
@@ -1185,31 +1236,59 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                     vertical: 10,
                                   )
                                 : const EdgeInsets.all(14),
-                            itemCount: items.length + (wide ? 1 : 0),
+                            itemCount: items.length +
+                                (wide ? 1 : 0) +
+                                (wide && compact ? 1 : 0),
                             itemBuilder: (context, index) {
                               if (wide && index == 0) {
                                 return _StockTableHeader(
                                   english: english,
                                   canViewCost: canViewCost,
+                                  canManage: canManage,
                                   compact: compact,
+                                );
+                              }
+                              if (wide &&
+                                  compact &&
+                                  index == items.length + 1) {
+                                final totalValue = items.fold<int>(
+                                  0,
+                                  (sum, i) =>
+                                      sum + (i.qtyOnHand * i.costPrice).round(),
+                                );
+                                return _StockTableFooter(
+                                  count: items.length,
+                                  totalValue: totalValue,
+                                  canViewCost: canViewCost,
+                                  english: english,
                                 );
                               }
                               final itemIndex = index - (wide ? 1 : 0);
                               final item = items[itemIndex];
+                              final product = productsById[item.productId];
+                              final catId = product?.categoryId;
+                              final categoryName = catId == null
+                                  ? null
+                                  : categoriesById[catId];
                               if (compact) {
                                 return _CompactStockRow(
                                   item: item,
-                                  bulkUnit: productsById[item.productId]
-                                      ?.preferredPurchaseUnit,
+                                  categoryName: categoryName,
+                                  bulkUnit: product?.preferredPurchaseUnit,
                                   wide: wide,
                                   isFirst: !wide && itemIndex == 0,
-                                  isLast: itemIndex == items.length - 1,
+                                  isLast:
+                                      !wide && itemIndex == items.length - 1,
                                   expanded: _expandedProductIds.contains(
                                     item.productId,
                                   ),
                                   canManage: canManage,
                                   canViewCost: canViewCost,
                                   english: english,
+                                  onQuickStep: canManage && !item.isArchived
+                                      ? (delta) =>
+                                            _quickAdjustStock(item, delta)
+                                      : null,
                                   onToggleExpand: () =>
                                       _toggleExpanded(item.productId),
                                   onEditPhoto: () => _editProductPhoto(item),

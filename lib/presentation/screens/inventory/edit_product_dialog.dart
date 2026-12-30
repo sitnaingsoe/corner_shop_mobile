@@ -23,7 +23,6 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
   late final TextEditingController _wholesaleController;
   late final TextEditingController _costController;
   late final TextEditingController _thresholdController;
-  final Set<String> _extraUnits = {};
   final List<_PackagingUnitRowControllers> _pkgRows = [];
   late String _unitName;
   String? _categoryId;
@@ -82,20 +81,27 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
   }
 
   Future<void> _createUnit() async {
+    final english = ref.read(appLanguageProvider) == AppLanguage.en;
+    final businessType = ref.read(shopBusinessConfigProvider).businessType;
     final name = await showDialog<String>(
       context: context,
-      builder: (_) => const _NameInputDialog(
+      builder: (_) => _NameInputDialog(
         title: 'ယူနစ်အသစ် ဖန်တီးရန်',
-        label: 'ယူနစ်အမည် (ဥပမာ - ဘူး၊ ထုပ်၊ ခု)',
-        fieldKey: Key('edit_new_unit_name_field'),
-        confirmKey: Key('edit_confirm_new_unit_button'),
+        label: businessType.baseUnitHint(english: english),
+        fieldKey: const Key('edit_new_unit_name_field'),
+        confirmKey: const Key('edit_confirm_new_unit_button'),
       ),
     );
     if (name == null || !mounted) return;
-    setState(() {
-      _extraUnits.add(name);
-      _unitName = name;
-    });
+    final result = await ref
+        .read(catalogNotifierProvider.notifier)
+        .createUnit(businessType: businessType, name: name);
+    if (!mounted) return;
+    if (result.error != null) {
+      setState(() => _errorText = result.error);
+      return;
+    }
+    setState(() => _unitName = result.unitName!);
   }
 
   Future<void> _createCategory() async {
@@ -280,13 +286,8 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
     final validCategoryId =
         categories.any((c) => c.id == _categoryId) ? _categoryId : null;
     final unitOptions = <String>{
-      ...businessType.unitPresets,
-      ..._defaultUnitPresets,
-      _unitName,
-      ...catalog.products
-          .map((p) => p.baseUnitName.trim())
-          .where((u) => u.isNotEmpty),
-      ..._extraUnits,
+      ...catalog.unitsFor(businessType),
+      if (_unitName.trim().isNotEmpty) _unitName.trim(),
     }.toList();
 
     return Dialog(
@@ -519,6 +520,21 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                                 icon: const Icon(Icons.add),
                               ),
                             ),
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              height: 48,
+                              child: IconButton.outlined(
+                                key: const Key('edit_manage_categories_button'),
+                                tooltip: english
+                                    ? 'Manage categories'
+                                    : 'အမျိုးအစားများ စီမံရန်',
+                                onPressed: () => showUnitsAndCategoriesDialog(
+                                  context,
+                                  initialTab: ManageCatalogTab.categories,
+                                ),
+                                icon: const Icon(Icons.tune_rounded, size: 18),
+                              ),
+                            ),
                           ],
                         ),
                         const SizedBox(height: 12),
@@ -526,7 +542,9 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                           children: [
                             Expanded(
                               child: DropdownButtonFormField<String>(
-                                key: ValueKey('edit_unit_$_unitName'),
+                                key: ValueKey(
+                                  'edit_unit_${_unitName}_${unitOptions.length}',
+                                ),
                                 initialValue: _unitName,
                                 isExpanded: true,
                                 menuMaxHeight: 280,
@@ -571,6 +589,21 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                                 tooltip: english ? 'New unit' : 'ယူနစ်အသစ်',
                                 onPressed: _createUnit,
                                 icon: const Icon(Icons.add),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            SizedBox(
+                              height: 48,
+                              child: IconButton.outlined(
+                                key: const Key('edit_manage_units_button'),
+                                tooltip: english
+                                    ? 'Manage units'
+                                    : 'ယူနစ်များ စီမံရန်',
+                                onPressed: () => showUnitsAndCategoriesDialog(
+                                  context,
+                                  initialTab: ManageCatalogTab.units,
+                                ),
+                                icon: const Icon(Icons.tune_rounded, size: 18),
                               ),
                             ),
                           ],

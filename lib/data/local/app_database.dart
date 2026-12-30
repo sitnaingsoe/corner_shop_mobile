@@ -83,6 +83,7 @@ class AppDatabase extends GeneratedDatabase {
       await _ensureProductBusinessMetadataSchema();
       await _ensureCreditSchema();
       await _ensurePurchaseSchema();
+      await _ensureShopUnitsSchema();
       await _ensurePerformanceIndexes();
     },
     onCreate: (m) async {
@@ -90,6 +91,15 @@ class AppDatabase extends GeneratedDatabase {
             CREATE TABLE IF NOT EXISTS categories (
               id TEXT PRIMARY KEY,
               name TEXT NOT NULL
+            );
+          ''');
+      await customStatement('''
+            CREATE TABLE IF NOT EXISTS shop_units (
+              name TEXT NOT NULL,
+              business_type TEXT NOT NULL,
+              is_deleted INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL,
+              PRIMARY KEY (name, business_type)
             );
           ''');
       await customStatement('''
@@ -468,6 +478,18 @@ class AppDatabase extends GeneratedDatabase {
         actor_user_id TEXT NOT NULL,
         actor_name TEXT NOT NULL,
         created_at TEXT NOT NULL
+      );
+    ''');
+  }
+
+  Future<void> _ensureShopUnitsSchema() async {
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS shop_units (
+        name TEXT NOT NULL,
+        business_type TEXT NOT NULL,
+        is_deleted INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (name, business_type)
       );
     ''');
   }

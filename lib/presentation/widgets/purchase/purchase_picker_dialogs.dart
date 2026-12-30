@@ -12,15 +12,14 @@ class _QuickPackagingUnitDialog extends ConsumerStatefulWidget {
 
 class _QuickPackagingUnitDialogState
     extends ConsumerState<_QuickPackagingUnitDialog> {
-  static const _unitPresets = ['ဖာ', 'ကတ်', 'ဒါဇင်', 'အိတ်', 'ဘူးကြီး'];
   static const _countPresets = [6, 10, 12, 24, 30, 48];
 
   late Product _product;
   ProductUnit? _editingUnit;
   bool _changed = false;
 
-  final _unitNameController = TextEditingController(text: 'ဖာ');
-  final _conversionController = TextEditingController(text: '24');
+  late final TextEditingController _unitNameController;
+  late final TextEditingController _conversionController;
   final _sellingPriceController = TextEditingController();
   bool _saving = false;
   String? _error;
@@ -30,6 +29,13 @@ class _QuickPackagingUnitDialogState
   void initState() {
     super.initState();
     _product = widget.product;
+    final businessType = ref.read(shopBusinessConfigProvider).businessType;
+    _unitNameController = TextEditingController(
+      text: businessType.defaultPackagingUnitName,
+    );
+    _conversionController = TextEditingController(
+      text: businessType.defaultPackagingConversion,
+    );
   }
 
   @override
@@ -352,26 +358,41 @@ class _QuickPackagingUnitDialogState
                             ],
                           ),
                           const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: _unitPresets.map((preset) {
-                              final selected =
-                                  _unitNameController.text.trim() == preset;
-                              return ChoiceChip(
-                                label: Text(preset),
-                                selected: selected,
-                                onSelected: (_) {
-                                  setState(() {
-                                    _unitNameController.text = preset;
-                                    if (preset == 'ဒါဇင်' && !isEditing) {
-                                      _conversionController.text = '12';
-                                    }
-                                    _error = null;
-                                  });
-                                },
+                          Builder(
+                            builder: (context) {
+                              final businessType =
+                                  ref.watch(shopBusinessConfigProvider).businessType;
+                              final shopUnits = ref
+                                  .watch(catalogNotifierProvider)
+                                  .unitsFor(businessType)
+                                  .where(
+                                    (u) =>
+                                        u.trim().toLowerCase() !=
+                                        _product.baseUnitName.trim().toLowerCase(),
+                                  )
+                                  .toList();
+                              return Wrap(
+                                spacing: 6,
+                                runSpacing: 6,
+                                children: shopUnits.map((preset) {
+                                  final selected =
+                                      _unitNameController.text.trim() == preset;
+                                  return ChoiceChip(
+                                    label: Text(preset),
+                                    selected: selected,
+                                    onSelected: (_) {
+                                      setState(() {
+                                        _unitNameController.text = preset;
+                                        if (preset == 'ဒါဇင်' && !isEditing) {
+                                          _conversionController.text = '12';
+                                        }
+                                        _error = null;
+                                      });
+                                    },
+                                  );
+                                }).toList(),
                               );
-                            }).toList(),
+                            },
                           ),
                           const SizedBox(height: 10),
                           TextField(

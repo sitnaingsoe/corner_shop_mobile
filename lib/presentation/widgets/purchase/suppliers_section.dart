@@ -391,54 +391,109 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                             ),
                           ],
                         )
-                      : ListView.separated(
-                          physics: const AlwaysScrollableScrollPhysics(),
-                          padding: const EdgeInsets.all(14),
-                          itemCount: filteredSuppliers.length,
-                          separatorBuilder: (_, _) =>
-                              SizedBox(height: viewMode == _SupplierViewMode.compact ? 6 : 10),
-                          itemBuilder: (context, index) {
-                            final s = filteredSuppliers[index];
-                            final unpaidPoCount = state
-                                .unpaidOrdersForSupplier(s.id)
-                                .length;
-                            final overdueDays = state.maxOverdueDaysForSupplier(
-                              s,
-                            );
-                            if (viewMode == _SupplierViewMode.compact) {
-                              return _CompactSupplierRow(
-                                supplier: s,
-                                unpaidPoCount: unpaidPoCount,
-                                overdueDays: overdueDays,
-                                canPay: canPay,
-                                onTap: () => _openSupplierDetail(
-                                  s,
-                                  canManage: canManage,
-                                  canPay: canPay,
-                                ),
-                                onPay: () => _openPaySupplier(s),
+                      : LayoutBuilder(
+                          builder: (context, constraints) {
+                            final wide = constraints.maxWidth >= 760;
+                            if (wide) {
+                              return ListView.builder(
+                                physics: const AlwaysScrollableScrollPhysics(),
+                                padding: const EdgeInsets.all(14),
+                                itemCount: filteredSuppliers.length + 2,
+                                itemBuilder: (context, index) {
+                                  if (index == 0) {
+                                    return _SupplierTableHeader(
+                                      english: english,
+                                    );
+                                  }
+                                  if (index == filteredSuppliers.length + 1) {
+                                    return _SupplierTableFooter(
+                                      count: filteredSuppliers.length,
+                                      totalPayable: state.totalPayable,
+                                      english: english,
+                                    );
+                                  }
+                                  final s = filteredSuppliers[index - 1];
+                                  final unpaidPoCount = state
+                                      .unpaidOrdersForSupplier(s.id)
+                                      .length;
+                                  final overdueDays = state
+                                      .maxOverdueDaysForSupplier(s);
+                                  return _SupplierTableRow(
+                                    supplier: s,
+                                    unpaidPoCount: unpaidPoCount,
+                                    overdueDays: overdueDays,
+                                    canManage: canManage,
+                                    canPay: canPay,
+                                    canDelete: canDelete,
+                                    english: english,
+                                    onTap: () => _openSupplierDetail(
+                                      s,
+                                      canManage: canManage,
+                                      canPay: canPay,
+                                    ),
+                                    onPay: () => _openPaySupplier(s),
+                                    onCreatePo: () =>
+                                        _openCreatePoForSupplier(s),
+                                    onEdit: () => _openSupplierForm(s),
+                                    onDelete: () => _confirmDeleteSupplier(s),
+                                  );
+                                },
                               );
                             }
-                            return _SupplierCard(
-                              supplier: s,
-                              unpaidPoCount: unpaidPoCount,
-                              overdueDays: overdueDays,
-                              canManage: canManage,
-                              canPay: canPay,
-                              canDelete: canDelete,
-                              onTap: () => _openSupplierDetail(
-                                s,
-                                canManage: canManage,
-                                canPay: canPay,
+                            return ListView.separated(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              padding: const EdgeInsets.all(14),
+                              itemCount: filteredSuppliers.length,
+                              separatorBuilder: (_, _) => SizedBox(
+                                height:
+                                    viewMode == _SupplierViewMode.compact
+                                        ? 6
+                                        : 10,
                               ),
-                              onEdit: () => _openSupplierForm(s),
-                              onPay: () => _openPaySupplier(s),
-                              onCreatePo: () => _openCreatePoForSupplier(s),
-                              onCopyPhone: s.phone != null &&
-                                      s.phone!.trim().isNotEmpty
-                                  ? () => _copyPhone(s.phone!.trim())
-                                  : null,
-                              onDelete: () => _confirmDeleteSupplier(s),
+                              itemBuilder: (context, index) {
+                                final s = filteredSuppliers[index];
+                                final unpaidPoCount = state
+                                    .unpaidOrdersForSupplier(s.id)
+                                    .length;
+                                final overdueDays = state
+                                    .maxOverdueDaysForSupplier(s);
+                                if (viewMode == _SupplierViewMode.compact) {
+                                  return _CompactSupplierRow(
+                                    supplier: s,
+                                    unpaidPoCount: unpaidPoCount,
+                                    overdueDays: overdueDays,
+                                    canPay: canPay,
+                                    onTap: () => _openSupplierDetail(
+                                      s,
+                                      canManage: canManage,
+                                      canPay: canPay,
+                                    ),
+                                    onPay: () => _openPaySupplier(s),
+                                  );
+                                }
+                                return _SupplierCard(
+                                  supplier: s,
+                                  unpaidPoCount: unpaidPoCount,
+                                  overdueDays: overdueDays,
+                                  canManage: canManage,
+                                  canPay: canPay,
+                                  canDelete: canDelete,
+                                  onTap: () => _openSupplierDetail(
+                                    s,
+                                    canManage: canManage,
+                                    canPay: canPay,
+                                  ),
+                                  onEdit: () => _openSupplierForm(s),
+                                  onPay: () => _openPaySupplier(s),
+                                  onCreatePo: () => _openCreatePoForSupplier(s),
+                                  onCopyPhone:
+                                      s.phone != null &&
+                                              s.phone!.trim().isNotEmpty
+                                          ? () => _copyPhone(s.phone!.trim())
+                                          : null,
+                                  onDelete: () => _confirmDeleteSupplier(s),
+                                );
+                              },
                             );
                           },
                         )
@@ -798,250 +853,196 @@ class _SupplierCard extends StatelessWidget {
     final hasPayable = s.hasPayable;
     final balanceColor = hasPayable ? PosColors.danger : PosColors.success;
     final hasActions = canManage || canDelete || (canPay && hasPayable);
+    final phone = (s.phone ?? '').trim();
+    final address = (s.address ?? '').trim();
+    final metaParts = <String>[
+      if (phone.isNotEmpty) phone,
+      if (address.isNotEmpty) address,
+      if (s.paymentTermDays > 0) '${s.paymentTermDays}d',
+      if (unpaidPoCount > 0) '$unpaidPoCount PO',
+    ];
 
     return Material(
       color: Colors.white,
-      borderRadius: BorderRadius.circular(14),
+      borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         key: Key('supplier_card_${s.id}'),
         onTap: onTap,
         child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: overdueDays > 0
-                  ? PosColors.danger.withValues(alpha: 0.55)
-                  : hasPayable
-                  ? PosColors.danger.withValues(alpha: 0.35)
-                  : PosColors.border,
-            ),
-            boxShadow: PosShadows.subtle,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: PosColors.border),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(width: 3.5, color: balanceColor),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.all(13),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 38,
+                    height: 38,
+                    decoration: BoxDecoration(
+                      color: hasPayable
+                          ? PosColors.danger.withValues(alpha: 0.1)
+                          : PosColors.primaryLight,
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.storefront_outlined,
+                      size: 18,
+                      color: hasPayable
+                          ? PosColors.danger
+                          : PosColors.primaryDark,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
-                          crossAxisAlignment: CrossAxisAlignment.center,
                           children: [
-                            Container(
-                              width: 38,
-                              height: 38,
-                              decoration: BoxDecoration(
-                                color: hasPayable
-                                    ? PosColors.danger.withValues(alpha: 0.1)
-                                    : PosColors.primaryLight,
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Icon(
-                                Icons.storefront_outlined,
-                                size: 19,
-                                color: hasPayable
-                                    ? PosColors.danger
-                                    : PosColors.primaryDark,
-                              ),
-                            ),
-                            const SizedBox(width: 10),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Flexible(
-                                        child: Text(
-                                          s.name,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 14.5,
-                                            fontWeight: FontWeight.w800,
-                                            color: PosColors.textPrimary,
-                                          ),
-                                        ),
-                                      ),
-                                      if (overdueDays > 0) ...[
-                                        const SizedBox(width: 6),
-                                        Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 6,
-                                            vertical: 2,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: PosColors.danger.withValues(
-                                              alpha: 0.12,
-                                            ),
-                                            borderRadius: BorderRadius.circular(
-                                              6,
-                                            ),
-                                          ),
-                                          child: Text(
-                                            'ရက်လွန် $overdueDays ရက်',
-                                            style: const TextStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w800,
-                                              color: PosColors.danger,
-                                            ),
-                                          ),
-                                        ),
-                                      ],
-                                    ],
-                                  ),
-                                  if (s.phone != null &&
-                                      s.phone!.trim().isNotEmpty) ...[
-                                    const SizedBox(height: 1),
-                                    Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Flexible(
-                                          child: Text(
-                                            s.phone!.trim(),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 12,
-                                              color: PosColors.textSecondary,
-                                            ),
-                                          ),
-                                        ),
-                                        if (onCopyPhone != null) ...[
-                                          const SizedBox(width: 4),
-                                          InkWell(
-                                            onTap: onCopyPhone,
-                                            borderRadius: BorderRadius.circular(
-                                              4,
-                                            ),
-                                            child: const Padding(
-                                              padding: EdgeInsets.all(2),
-                                              child: Icon(
-                                                Icons.copy_outlined,
-                                                size: 13,
-                                                color: PosColors.textSecondary,
-                                              ),
-                                            ),
-                                          ),
-                                        ],
-                                      ],
-                                    ),
-                                  ],
-                                ],
-                              ),
-                            ),
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 5,
-                              ),
-                              decoration: BoxDecoration(
-                                color: balanceColor.withValues(alpha: 0.12),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
+                            Flexible(
                               child: Text(
-                                'ပေးရန်ကျန် (AP): ${formatMmk(s.payableBalance)}',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.w800,
-                                  color: balanceColor,
+                                s.name,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 14.5,
+                                  fontWeight: FontWeight.w700,
+                                  color: PosColors.textPrimary,
                                 ),
                               ),
                             ),
-                          ],
-                        ),
-                        const SizedBox(height: 8),
-                        Wrap(
-                          spacing: 6,
-                          runSpacing: 6,
-                          children: [
-                            if (s.address != null &&
-                                s.address!.trim().isNotEmpty)
-                              _InfoPill(
-                                icon: Icons.location_on_outlined,
-                                text: s.address!,
-                              ),
-                            if (s.paymentTermDays > 0)
-                              _InfoPill(
-                                icon: Icons.schedule_outlined,
-                                text: 'ငွေချေရက်: ${s.paymentTermDays} ရက်',
-                              ),
-                            if (unpaidPoCount > 0)
-                              _InfoPill(
-                                icon: Icons.receipt_long_outlined,
-                                text: 'ပေးရန်ကျန် PO: $unpaidPoCount ခု',
-                              ),
-                          ],
-                        ),
-                        if (hasActions) ...[
-                          const SizedBox(height: 10),
-                          const Divider(height: 1, color: PosColors.border),
-                          const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.end,
-                            children: [
-                              if (canDelete && onDelete != null)
-                                IconButton(
-                                  key: Key('delete_supplier_${s.id}'),
-                                  tooltip: tr('ဖျက်မည်'),
-                                  visualDensity: VisualDensity.compact,
-                                  onPressed: onDelete,
-                                  icon: const Icon(
-                                    Icons.delete_outline,
-                                    size: 19,
+                            if (overdueDays > 0) ...[
+                              const SizedBox(width: 6),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: PosColors.danger.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  '${overdueDays}d',
+                                  style: const TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w700,
                                     color: PosColors.danger,
                                   ),
                                 ),
-                              if (canManage)
-                                OutlinedButton.icon(
-                                  key: Key('create_po_for_${s.id}'),
-                                  onPressed: onCreatePo,
-                                  icon: const Icon(
-                                    Icons.add_shopping_cart_outlined,
-                                    size: 15,
-                                  ),
-                                  label: const Text('PO အသစ်'),
-                                  style: _compactOutlinedActionStyle,
-                                ),
-                              if (canManage)
-                                OutlinedButton.icon(
-                                  onPressed: onEdit,
-                                  icon: const Icon(
-                                    Icons.edit_outlined,
-                                    size: 16,
-                                  ),
-                                  label: const Text('ပြင်မည်'),
-                                  style: _compactOutlinedActionStyle,
-                                ),
-                              if (canPay && hasPayable)
-                                FilledButton.icon(
-                                  key: Key('pay_supplier_${s.id}'),
-                                  onPressed: onPay,
-                                  icon: const Icon(
-                                    Icons.payments_outlined,
-                                    size: 16,
-                                  ),
-                                  label: const Text('ငွေချေမည်'),
-                                  style: _compactDangerActionStyle,
-                                ),
+                              ),
                             ],
+                          ],
+                        ),
+                        if (metaParts.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            metaParts.join(' • '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontSize: 11.5,
+                              color: PosColors.textSecondary,
+                            ),
                           ),
                         ],
                       ],
                     ),
                   ),
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
+                    children: [
+                      Text(
+                        formatMmk(s.payableBalance),
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                          color: balanceColor,
+                        ),
+                      ),
+                      Text(
+                        hasPayable ? 'AP' : 'Settled',
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontWeight: FontWeight.w600,
+                          color: balanceColor,
+                        ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+              if (hasActions) ...[
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    if (canDelete && onDelete != null)
+                      IconButton(
+                        key: Key('delete_supplier_${s.id}'),
+                        tooltip: tr('ဖျက်မည်'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onDelete,
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          size: 18,
+                          color: PosColors.danger,
+                        ),
+                      ),
+                    if (onCopyPhone != null)
+                      IconButton(
+                        tooltip: phone,
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onCopyPhone,
+                        icon: const Icon(
+                          Icons.phone_outlined,
+                          size: 18,
+                          color: PosColors.textSecondary,
+                        ),
+                      ),
+                    if (canManage) ...[
+                      IconButton(
+                        tooltip: tr('ပြင်မည်'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onEdit,
+                        icon: const Icon(
+                          Icons.edit_outlined,
+                          size: 18,
+                          color: PosColors.textSecondary,
+                        ),
+                      ),
+                      IconButton(
+                        key: Key('create_po_for_${s.id}'),
+                        tooltip: tr('PO အသစ်'),
+                        visualDensity: VisualDensity.compact,
+                        onPressed: onCreatePo,
+                        icon: const Icon(
+                          Icons.add_shopping_cart_outlined,
+                          size: 18,
+                          color: PosColors.primary,
+                        ),
+                      ),
+                    ],
+                    const Spacer(),
+                    if (canPay && hasPayable)
+                      FilledButton.icon(
+                        key: Key('pay_supplier_${s.id}'),
+                        onPressed: onPay,
+                        icon: const Icon(Icons.payments_outlined, size: 15),
+                        label: const Text('ငွေချေမည်'),
+                        style: _compactDangerActionStyle,
+                      ),
+                  ],
                 ),
               ],
-            ),
+            ],
           ),
         ),
       ),
@@ -1140,6 +1141,361 @@ class _LedgerEntryTile extends StatelessWidget {
                 ),
               ),
             ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SupplierTableHeader extends StatelessWidget {
+  const _SupplierTableHeader({required this.english});
+
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) {
+    const headerStyle = TextStyle(
+      fontSize: 12,
+      fontWeight: FontWeight.w600,
+      color: PosColors.textSecondary,
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      decoration: BoxDecoration(
+        color: PosColors.surfaceMuted,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 3,
+            child: Text(english ? 'Name' : 'အမည်', style: headerStyle),
+          ),
+          SizedBox(
+            width: 120,
+            child: Text(english ? 'Phone' : 'ဖုန်း', style: headerStyle),
+          ),
+          SizedBox(
+            width: 96,
+            child: Text(english ? 'Status' : 'အခြေအနေ', style: headerStyle),
+          ),
+          SizedBox(
+            width: 112,
+            child: Text(english ? 'AP Due' : 'ပေးရန်ကျန်', style: headerStyle),
+          ),
+          SizedBox(
+            width: 124,
+            child: Text(
+              english ? 'Actions' : 'လုပ်ဆောင်ချက်',
+              style: headerStyle,
+            ),
+          ),
+          const SizedBox(width: 114),
+        ],
+      ),
+    );
+  }
+}
+
+class _SupplierTableRow extends StatelessWidget {
+  const _SupplierTableRow({
+    required this.supplier,
+    required this.unpaidPoCount,
+    required this.overdueDays,
+    required this.canManage,
+    required this.canPay,
+    required this.canDelete,
+    required this.english,
+    required this.onTap,
+    required this.onPay,
+    required this.onCreatePo,
+    required this.onEdit,
+    required this.onDelete,
+  });
+
+  final Supplier supplier;
+  final int unpaidPoCount;
+  final int overdueDays;
+  final bool canManage;
+  final bool canPay;
+  final bool canDelete;
+  final bool english;
+  final VoidCallback onTap;
+  final VoidCallback onPay;
+  final VoidCallback onCreatePo;
+  final VoidCallback onEdit;
+  final VoidCallback onDelete;
+
+  @override
+  Widget build(BuildContext context) {
+    final s = supplier;
+    final hasPayable = s.hasPayable;
+    final phone = (s.phone ?? '').trim();
+    final initial = s.name.trim().isEmpty
+        ? '?'
+        : s.name.trim().substring(0, 1).toUpperCase();
+    final statusColor = overdueDays > 0 || hasPayable
+        ? PosColors.danger
+        : PosColors.success;
+    final statusLabel = overdueDays > 0
+        ? (english ? 'Overdue ${overdueDays}d' : 'ရက်လွန် $overdueDays ရက်')
+        : hasPayable
+        ? (english ? '$unpaidPoCount unpaid' : '$unpaidPoCount ခုကျန်')
+        : (english ? 'Settled' : 'ရှင်းပြီး');
+
+    return Material(
+      color: Colors.white,
+      child: InkWell(
+        key: Key('supplier_card_${s.id}'),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          decoration: const BoxDecoration(
+            border: Border(
+              left: BorderSide(color: PosColors.border),
+              right: BorderSide(color: PosColors.border),
+              bottom: BorderSide(color: PosColors.border),
+            ),
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                flex: 3,
+                child: Row(
+                  children: [
+                    Container(
+                      width: 34,
+                      height: 34,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: hasPayable
+                            ? PosColors.danger.withValues(alpha: 0.1)
+                            : PosColors.primaryLight,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        initial,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w700,
+                          color: hasPayable
+                              ? PosColors.danger
+                              : PosColors.primaryDark,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        s.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13.5,
+                          fontWeight: FontWeight.w600,
+                          color: PosColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 120,
+                child: Text(
+                  phone.isNotEmpty ? phone : '—',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    color: PosColors.textSecondary,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 96,
+                child: Text(
+                  statusLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
+                    color: statusColor,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 112,
+                child: Text(
+                  formatMmk(s.payableBalance),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w700,
+                    color: hasPayable
+                        ? PosColors.danger
+                        : PosColors.textPrimary,
+                  ),
+                ),
+              ),
+              SizedBox(
+                width: 124,
+                child: Row(
+                  children: [
+                    if (canPay && hasPayable) ...[
+                      _CircleTableAction(
+                        key: Key('pay_supplier_${s.id}'),
+                        icon: Icons.payments_outlined,
+                        color: PosColors.danger,
+                        tooltip: english ? 'Pay AP' : 'ငွေချေမည်',
+                        onTap: onPay,
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                    if (canManage) ...[
+                      _CircleTableAction(
+                        icon: Icons.add_shopping_cart_outlined,
+                        color: PosColors.primary,
+                        tooltip: english ? 'New PO' : 'PO အသစ်',
+                        onTap: onCreatePo,
+                      ),
+                      const SizedBox(width: 6),
+                      _CircleTableAction(
+                        icon: Icons.edit_outlined,
+                        color: PosColors.textSecondary,
+                        tooltip: english ? 'Edit' : 'ပြင်ဆင်',
+                        onTap: onEdit,
+                      ),
+                    ],
+                    if (canDelete) ...[
+                      const SizedBox(width: 6),
+                      _CircleTableAction(
+                        key: Key('delete_supplier_${s.id}'),
+                        icon: Icons.close_rounded,
+                        color: PosColors.danger,
+                        tooltip: english ? 'Delete' : 'ဖျက်မည်',
+                        onTap: onDelete,
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 114,
+                child: Align(
+                  alignment: Alignment.centerRight,
+                  child: FilledButton(
+                    onPressed: onTap,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primaryDark,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      shape: const StadiumBorder(),
+                    ),
+                    child: Text(
+                      english ? 'VIEW DETAILS' : 'အသေးစိတ်',
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CircleTableAction extends StatelessWidget {
+  const _CircleTableAction({
+    super.key,
+    required this.icon,
+    required this.color,
+    required this.tooltip,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final Color color;
+  final String tooltip;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(999),
+        child: Container(
+          width: 26,
+          height: 26,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: PosColors.border),
+          ),
+          child: Icon(icon, size: 14, color: color),
+        ),
+      ),
+    );
+  }
+}
+
+class _SupplierTableFooter extends StatelessWidget {
+  const _SupplierTableFooter({
+    required this.count,
+    required this.totalPayable,
+    required this.english,
+  });
+
+  final int count;
+  final int totalPayable;
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(12)),
+        border: Border(
+          left: BorderSide(color: PosColors.border),
+          right: BorderSide(color: PosColors.border),
+          bottom: BorderSide(color: PosColors.border),
+        ),
+      ),
+      child: Row(
+        children: [
+          Text(
+            english ? '$count suppliers' : 'Supplier $count ဦး',
+            style: const TextStyle(
+              fontSize: 12,
+              color: PosColors.textSecondary,
+            ),
+          ),
+          const Spacer(),
+          Text(
+            english
+                ? 'Total AP: ${formatMmk(totalPayable)}'
+                : 'စုစုပေါင်း AP: ${formatMmk(totalPayable)}',
+            style: TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: totalPayable > 0
+                  ? PosColors.danger
+                  : PosColors.textPrimary,
+            ),
           ),
         ],
       ),

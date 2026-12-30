@@ -199,6 +199,8 @@ enum StoreBusinessType {
           'စုံ (Set)' => english ? 'Set — matched pair/kit' : 'စုံ (Set) — အတွဲလိုက်',
           'ချောင်း' => english ? 'Bar / Pipe / Tube' : 'ချောင်း — ပိုက်/မီးချောင်း',
           'ခု' => english ? 'Piece — single item' : 'ခု — တစ်ခုချင်း',
+          'ဘူး' => english ? 'Box — pack of parts' : 'ဘူး — ပစ္စည်းဘူး',
+          'ဖာ' => english ? 'Carton — bulk box' : 'ဖာ — ဖာလိုက်',
           _ => trimmed,
         };
       case StoreBusinessType.cabinet:
@@ -208,10 +210,26 @@ enum StoreBusinessType {
           'ချပ်' => english ? 'Sheet / Panel — board/door' : 'ချပ် — သစ်ပြား/တံခါးချပ်',
           'ပေ (ft)' => english ? 'Foot (ft) — custom size' : 'ပေ (ft) — အတိုင်းအတာ',
           'မီတာ (m)' => english ? 'Meter (m) — custom length' : 'မီတာ (m) — အရှည်တိုင်း',
+          'ခု' => english ? 'Piece — hardware/accessory' : 'ခု — အစိတ်အပိုင်း/တစ်ခုချင်း',
           _ => trimmed,
         };
       case StoreBusinessType.general:
-        return trimmed;
+        return switch (trimmed) {
+          'ခု' => english ? 'Piece — single item' : 'ခု — တစ်ခုချင်း',
+          'ထုပ်' => english ? 'Pack — packet / bag' : 'ထုပ် — အထုပ်လိုက်',
+          'ဗူး' => english ? 'Can / Tin — canned item' : 'ဗူး — ဗူးလိုက်',
+          'ဘူး' => english ? 'Box / Can — boxed item' : 'ဘူး — ဘူးလိုက်',
+          'ပုလင်း' => english ? 'Bottle — drink / liquid' : 'ပုလင်း — ပုလင်းလိုက်',
+          'ဒါဇင်' => english ? 'Dozen — 12 pcs' : 'ဒါဇင် — ၁၂ ခု',
+          'ကဒ်' => english ? 'Card / Pack — blister pack' : 'ကဒ် — ကဒ်လိုက်',
+          'တွဲ' => english ? 'Bundle / Strip — connected pack' : 'တွဲ — အတွဲလိုက်',
+          'ဖာ' => english ? 'Carton — bulk box' : 'ဖာ — ဖာလိုက်',
+          'kg' => english ? 'Kilogram (kg) — weight' : 'kg — အလေးချိန် (ကီလို)',
+          'g' => english ? 'Gram (g) — small weight' : 'g — အလေးချိန် (ဂရမ်)',
+          'L' => english ? 'Liter (L) — liquid volume' : 'L — အရည်ပမာဏ (လီတာ)',
+          'ပိဿာ' => english ? 'Viss (ပိဿာ) — weight' : 'ပိဿာ — အလေးချိန်',
+          _ => trimmed,
+        };
     }
   }
 
@@ -223,13 +241,16 @@ enum StoreBusinessType {
           'ခု',
           'ထုပ်',
           'ဗူး',
+          'ဘူး',
           'ပုလင်း',
           'ဒါဇင်',
           'ကဒ်',
+          'တွဲ',
           'ဖာ',
           'kg',
           'g',
           'L',
+          'ပိဿာ',
         ];
       case StoreBusinessType.electrical:
         return const [

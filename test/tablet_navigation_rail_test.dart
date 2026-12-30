@@ -51,6 +51,12 @@ void main() {
       expect(find.text('ကုန်ပစ္စည်းနှင့် အဝယ်'), findsOneWidget);
 
       // Navigate directly to Purchase Orders, Suppliers, and AP from the left rail
+      await tester.tap(find.byKey(const Key('nav_tab_inventory')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('inv_section_stock')), findsNothing);
+      expect(find.byKey(const Key('inv_section_po')), findsNothing);
+      expect(find.byKey(const Key('inv_section_suppliers')), findsNothing);
+
       await tester.tap(find.byKey(const Key('nav_tab_purchaseOrders')));
       await tester.pumpAndSettle();
       expect(find.byKey(const Key('tablet_cart_panel')), findsNothing);

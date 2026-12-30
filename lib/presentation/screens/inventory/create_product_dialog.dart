@@ -14,16 +14,16 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
   final _formKey = GlobalKey<FormState>();
   final _skuController = TextEditingController();
   final _nameController = TextEditingController();
-  final Set<String> _extraUnits = {};
   late String _unitName;
 
   @override
   void initState() {
     super.initState();
-    _unitName = ref
-        .read(shopBusinessConfigProvider)
-        .businessType
-        .defaultBaseUnit;
+    final businessType = ref.read(shopBusinessConfigProvider).businessType;
+    final units = ref.read(catalogNotifierProvider).unitsFor(businessType);
+    _unitName = units.contains(businessType.defaultBaseUnit)
+        ? businessType.defaultBaseUnit
+        : (units.isNotEmpty ? units.first : businessType.defaultBaseUnit);
   }
   final _retailController = TextEditingController();
   final _wholesaleController = TextEditingController();
@@ -75,10 +75,16 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
       ),
     );
     if (name == null || !mounted) return;
-    setState(() {
-      _extraUnits.add(name);
-      _unitName = name;
-    });
+    final result = await ref
+        .read(catalogNotifierProvider.notifier)
+        .createUnit(businessType: businessType, name: name);
+    if (!mounted) return;
+    if (result.error != null) {
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(result.error!)));
+      return;
+    }
+    setState(() => _unitName = result.unitName!);
   }
 
   Future<void> _createCategory() async {
@@ -269,15 +275,15 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
     final categories = catalog.categories;
     final validCategoryId =
         categories.any((c) => c.id == _categoryId) ? _categoryId : null;
-    final unitOptions = <String>{
-      ...businessType.unitPresets,
-      ..._defaultUnitPresets,
-      ...catalog.products
-          .map((p) => p.baseUnitName.trim())
-          .where((u) => u.isNotEmpty),
-      ..._extraUnits,
-      _unitName,
-    }.toList();
+    final shopUnits = catalog.unitsFor(businessType);
+    final unitOptions = shopUnits.isNotEmpty
+        ? shopUnits
+        : <String>[businessType.defaultBaseUnit];
+    final validUnitName =
+        unitOptions.contains(_unitName) ? _unitName : unitOptions.first;
+    if (validUnitName != _unitName) {
+      _unitName = validUnitName;
+    }
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
@@ -415,6 +421,18 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       onPressed: _createCategory,
                       icon: const Icon(Icons.add_rounded, size: 20),
                     ),
+                    const SizedBox(width: 6),
+                    IconButton.outlined(
+                      key: const Key('manage_categories_button'),
+                      tooltip: english
+                          ? 'Manage categories'
+                          : 'အမျိုးအစားများ စီမံရန်',
+                      onPressed: () => showUnitsAndCategoriesDialog(
+                        context,
+                        initialTab: ManageCatalogTab.categories,
+                      ),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
+                    ),
                   ],
                 ),
                 const SizedBox(height: 10),
@@ -423,8 +441,8 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                   children: [
                     Expanded(
                       child: DropdownButtonFormField<String>(
-                        key: ValueKey('unit_$_unitName'),
-                        initialValue: _unitName,
+                        key: ValueKey('unit_${validUnitName}_${unitOptions.length}'),
+                        initialValue: validUnitName,
                         isExpanded: true,
                         menuMaxHeight: 280,
                         borderRadius: BorderRadius.circular(12),
@@ -458,6 +476,17 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       tooltip: english ? 'New unit' : 'ယူနစ်အသစ်',
                       onPressed: _createUnit,
                       icon: const Icon(Icons.add_rounded, size: 20),
+                    ),
+                    const SizedBox(width: 6),
+                    IconButton.outlined(
+                      key: const Key('manage_units_button'),
+                      tooltip:
+                          english ? 'Manage units' : 'ယူနစ်များ စီမံရန်',
+                      onPressed: () => showUnitsAndCategoriesDialog(
+                        context,
+                        initialTab: ManageCatalogTab.units,
+                      ),
+                      icon: const Icon(Icons.tune_rounded, size: 18),
                     ),
                   ],
                 ),

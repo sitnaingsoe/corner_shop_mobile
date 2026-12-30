@@ -1,5 +1,6 @@
 // ignore_for_file: prefer_initializing_formals
 
+import '../../domain/entities/account_entities.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/product_entities.dart';
 import '../../domain/entities/shop_entities.dart';
@@ -147,6 +148,40 @@ class CatalogRepositoryImpl implements CatalogRepository {
     );
     await _local.upsertCategory(created);
     return created;
+  }
+
+  @override
+  Future<void> deleteCategory({
+    required UserSession session,
+    required String categoryId,
+  }) async {
+    await _local.deleteCategory(categoryId);
+  }
+
+  @override
+  Future<List<String>> fetchUnits({required StoreBusinessType businessType}) {
+    return _local.getUnitsForBusinessType(businessType);
+  }
+
+  @override
+  Future<void> createUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  }) {
+    return _local.createShopUnit(businessType: businessType, name: name);
+  }
+
+  @override
+  Future<void> deleteUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  }) {
+    return _local.deleteShopUnit(businessType: businessType, name: name);
+  }
+
+  @override
+  Future<void> restoreDefaultUnits({required StoreBusinessType businessType}) {
+    return _local.restoreDefaultShopUnits(businessType);
   }
 
   @override

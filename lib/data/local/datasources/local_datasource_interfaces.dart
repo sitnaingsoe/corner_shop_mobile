@@ -1,3 +1,4 @@
+import '../../../domain/entities/account_entities.dart';
 import '../../../domain/entities/audit_entities.dart';
 import '../../../domain/entities/cart_entities.dart';
 import '../../../domain/entities/credit_entities.dart';
@@ -34,6 +35,17 @@ abstract interface class CatalogLocalDataSource {
   Future<List<PriceListInfo>> getPriceLists();
   Future<List<Category>> getCategories();
   Future<void> upsertCategory(Category category);
+  Future<void> deleteCategory(String categoryId);
+  Future<List<String>> getUnitsForBusinessType(StoreBusinessType businessType);
+  Future<void> createShopUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  });
+  Future<void> deleteShopUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  });
+  Future<void> restoreDefaultShopUnits(StoreBusinessType businessType);
   Future<List<Product>> getProducts();
   Future<List<Product>> getAllProducts();
   Future<void> setProductArchived(

@@ -77,23 +77,26 @@ class _StockTableHeader extends StatelessWidget {
   const _StockTableHeader({
     required this.english,
     required this.canViewCost,
+    this.canManage = true,
     this.compact = false,
   });
 
   final bool english;
   final bool canViewCost;
+  final bool canManage;
   final bool compact;
 
   @override
   Widget build(BuildContext context) {
     const headerStyle = TextStyle(
-      fontSize: 12,
+      fontSize: 11,
       fontWeight: FontWeight.w700,
+      letterSpacing: 0.4,
       color: PosColors.textSecondary,
     );
     if (compact) {
       return Container(
-        padding: const EdgeInsets.fromLTRB(13, 8, 12, 8),
+        padding: const EdgeInsets.fromLTRB(13, 10, 12, 10),
         decoration: BoxDecoration(
           color: PosColors.surfaceMuted,
           borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
@@ -101,28 +104,44 @@ class _StockTableHeader extends StatelessWidget {
         ),
         child: Row(
           children: [
-            const SizedBox(width: 46),
+            const SizedBox(width: 50),
             Expanded(
-              child: Text(english ? 'Product' : 'ပစ္စည်း', style: headerStyle),
-            ),
-            SizedBox(
-              width: 108,
               child: Text(
-                english ? 'Quantity' : 'အရေအတွက်',
-                style: headerStyle,
-              ),
-            ),
-            SizedBox(
-              width: 104,
-              child: Text(
-                english ? 'Status' : 'အခြေအနေ',
+                english ? 'PRODUCT' : 'ပစ္စည်း',
                 style: headerStyle,
               ),
             ),
             if (canViewCost)
               SizedBox(
                 width: 96,
-                child: Text(english ? 'Cost' : 'အရင်း', style: headerStyle),
+                child: Text(
+                  english ? 'COST' : 'အရင်း',
+                  style: headerStyle,
+                ),
+              ),
+            SizedBox(
+              width: 108,
+              child: Text(
+                english ? 'STATUS' : 'အခြေအနေ',
+                style: headerStyle,
+              ),
+            ),
+            SizedBox(
+              width: 88,
+              child: Text(
+                english ? 'ON HAND' : 'လက်ကျန်',
+                textAlign: TextAlign.right,
+                style: headerStyle,
+              ),
+            ),
+            if (canViewCost)
+              SizedBox(
+                width: 104,
+                child: Text(
+                  english ? 'VALUE' : 'တန်ဖိုး',
+                  textAlign: TextAlign.right,
+                  style: headerStyle,
+                ),
               ),
             const SizedBox(width: 40),
           ],
@@ -170,6 +189,60 @@ enum _StockAction {
   archive,
   restore,
   delete,
+}
+
+class _StockTableFooter extends StatelessWidget {
+  const _StockTableFooter({
+    required this.count,
+    required this.totalValue,
+    required this.canViewCost,
+    required this.english,
+  });
+
+  final int count;
+  final int totalValue;
+  final bool canViewCost;
+  final bool english;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+      decoration: const BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.vertical(bottom: Radius.circular(12)),
+        border: Border(
+          left: BorderSide(color: PosColors.border),
+          right: BorderSide(color: PosColors.border),
+          bottom: BorderSide(color: PosColors.border),
+        ),
+      ),
+      child: Row(
+        children: [
+          Text(
+            english ? '$count products' : 'ပစ္စည်း $count မျိုး',
+            style: const TextStyle(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w600,
+              color: PosColors.primaryDark,
+            ),
+          ),
+          const Spacer(),
+          if (canViewCost)
+            Text(
+              english
+                  ? 'Total stock value: ${formatMmk(totalValue)}'
+                  : 'စုစုပေါင်းတန်ဖိုး: ${formatMmk(totalValue)}',
+              style: const TextStyle(
+                fontSize: 12.5,
+                fontWeight: FontWeight.w700,
+                color: PosColors.primaryDark,
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 class _StockActionsMenu extends StatelessWidget {
@@ -359,6 +432,7 @@ class _StockLevelBar extends StatelessWidget {
 class _CompactStockRow extends StatelessWidget {
   const _CompactStockRow({
     required this.item,
+    this.categoryName,
     this.bulkUnit,
     required this.wide,
     required this.isFirst,
@@ -367,6 +441,7 @@ class _CompactStockRow extends StatelessWidget {
     required this.canManage,
     required this.canViewCost,
     required this.english,
+    this.onQuickStep,
     required this.onToggleExpand,
     required this.onEditProduct,
     required this.onViewLog,
@@ -380,6 +455,7 @@ class _CompactStockRow extends StatelessWidget {
   });
 
   final InventoryItem item;
+  final String? categoryName;
   final ProductUnit? bulkUnit;
   final bool wide;
   final bool isFirst;
@@ -388,6 +464,7 @@ class _CompactStockRow extends StatelessWidget {
   final bool canManage;
   final bool canViewCost;
   final bool english;
+  final ValueChanged<double>? onQuickStep;
   final VoidCallback onToggleExpand;
   final VoidCallback onEditProduct;
   final VoidCallback onViewLog;
@@ -423,8 +500,9 @@ class _CompactStockRow extends StatelessWidget {
     final cartonText = _cartonBreakdown();
 
     final subtitleParts = <String>[
+      if (wide && (categoryName ?? '').trim().isNotEmpty) categoryName!.trim(),
       if (hasVariant) item.variant!.summaryLabel,
-      ?cartonText,
+      if (!wide && cartonText != null) cartonText,
       if (!wide && canViewCost && item.costPrice > 0) formatMmk(item.costPrice),
     ];
 
@@ -517,74 +595,127 @@ class _CompactStockRow extends StatelessWidget {
                             ),
                           ),
                           if (wide) ...[
-                            SizedBox(
-                              width: 108,
-                              child: Padding(
-                                padding: const EdgeInsets.only(right: 12),
+                            if (canViewCost)
+                              SizedBox(
+                                width: 96,
                                 child: Column(
                                   crossAxisAlignment: CrossAxisAlignment.start,
                                   mainAxisAlignment: MainAxisAlignment.center,
                                   children: [
                                     Text(
-                                      '${formatQty(item.qtyOnHand)} ${item.baseUnitName}',
+                                      item.costPrice > 0
+                                          ? formatMmk(item.costPrice)
+                                          : '—',
                                       maxLines: 1,
                                       overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: qtyColor,
-                                        fontWeight: FontWeight.w700,
+                                      style: const TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w600,
+                                        color: PosColors.textPrimary,
                                       ),
                                     ),
-                                    const SizedBox(height: 3),
-                                    _StockLevelBar(
-                                      qtyOnHand: item.qtyOnHand,
-                                      lowStockThreshold: item.lowStockThreshold,
-                                      color: qtyColor,
+                                    Text(
+                                      '/${item.baseUnitName}',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                        fontSize: 10.5,
+                                        color: PosColors.textSecondary,
+                                      ),
                                     ),
                                   ],
                                 ),
                               ),
-                            ),
                             SizedBox(
-                              width: 104,
+                              width: 108,
                               child: Align(
                                 alignment: Alignment.centerLeft,
                                 child: Container(
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 7,
-                                    vertical: 3,
+                                    horizontal: 8,
+                                    vertical: 4,
                                   ),
                                   decoration: BoxDecoration(
-                                    color: qtyColor.withValues(alpha: 0.11),
-                                    borderRadius: BorderRadius.circular(6),
+                                    color: qtyColor.withValues(alpha: 0.12),
+                                    borderRadius: BorderRadius.circular(999),
                                   ),
-                                  child: Text(
-                                    out
-                                        ? (english ? 'Out' : 'ကုန်နေသည်')
-                                        : low
-                                        ? (english ? 'Low' : 'Stock နည်း')
-                                        : (english ? 'In stock' : 'လက်ကျန်ရှိ'),
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      color: qtyColor,
-                                      fontWeight: FontWeight.w700,
-                                    ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Container(
+                                        width: 6,
+                                        height: 6,
+                                        decoration: BoxDecoration(
+                                          color: qtyColor,
+                                          shape: BoxShape.circle,
+                                        ),
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Flexible(
+                                        child: Text(
+                                          out
+                                              ? (english ? 'Out' : 'ကုန်')
+                                              : low
+                                              ? (english ? 'Low stock' : 'နည်း')
+                                              : (english ? 'In stock' : 'ရှိ'),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: qtyColor,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
                               ),
                             ),
+                            SizedBox(
+                              width: 88,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.end,
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  Text(
+                                    formatQty(item.qtyOnHand),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      color: qtyColor,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                  Text(
+                                    item.baseUnitName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      color: PosColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
                             if (canViewCost)
                               SizedBox(
-                                width: 96,
+                                width: 104,
                                 child: Text(
                                   item.costPrice > 0
-                                      ? formatMmk(item.costPrice)
+                                      ? formatMmk(
+                                          (item.qtyOnHand * item.costPrice)
+                                              .round(),
+                                        )
                                       : '—',
+                                  textAlign: TextAlign.right,
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   style: const TextStyle(
                                     fontSize: 12.5,
-                                    fontWeight: FontWeight.w600,
+                                    fontWeight: FontWeight.w700,
                                     color: PosColors.textPrimary,
                                   ),
                                 ),

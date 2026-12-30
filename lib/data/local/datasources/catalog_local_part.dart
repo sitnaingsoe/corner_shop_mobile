@@ -140,6 +140,134 @@ mixin _CatalogLocalMixin on _PosLocalDataSourceBase {
     );
   }
 
+  Future<void> deleteCategory(String categoryId) async {
+    await _db.transaction(() async {
+      await _db.customStatement(
+        'UPDATE products SET category_id = NULL WHERE category_id = ?',
+        [categoryId],
+      );
+      await _db.customStatement(
+        'DELETE FROM categories WHERE id = ?',
+        [categoryId],
+      );
+    });
+  }
+
+  Future<List<String>> getUnitsForBusinessType(
+    StoreBusinessType businessType,
+  ) async {
+    final rows = await _db
+        .customSelect(
+          'SELECT name, is_deleted FROM shop_units '
+          'WHERE business_type = ? ORDER BY created_at ASC, rowid ASC',
+          variables: [Variable<String>(businessType.apiValue)],
+        )
+        .get();
+
+    final deletedLower = <String>{};
+    final customAdded = <String>[];
+    for (final row in rows) {
+      final name = row.read<String>('name').trim();
+      if (name.isEmpty) continue;
+      if (row.read<int>('is_deleted') == 1) {
+        deletedLower.add(name.toLowerCase());
+      } else {
+        customAdded.add(name);
+      }
+    }
+
+    final result = <String>[];
+    final seenLower = <String>{};
+    for (final preset in businessType.unitPresets) {
+      final key = preset.trim().toLowerCase();
+      if (deletedLower.contains(key)) continue;
+      if (seenLower.add(key)) {
+        result.add(preset);
+      }
+    }
+    for (final custom in customAdded) {
+      final key = custom.trim().toLowerCase();
+      if (deletedLower.contains(key)) continue;
+      if (seenLower.add(key)) {
+        result.add(custom);
+      }
+    }
+    return result;
+  }
+
+  Future<void> createShopUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      throw const PosException(
+        'ယူနစ်အမည် ထည့်သွင်းပါ။',
+        code: 'INVALID_UNIT',
+      );
+    }
+    await _db.customStatement(
+      'INSERT OR REPLACE INTO shop_units (name, business_type, is_deleted, created_at) '
+      'VALUES (?, ?, 0, ?)',
+      [trimmed, businessType.apiValue, DateTime.now().toIso8601String()],
+    );
+  }
+
+  Future<void> deleteShopUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  }) async {
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) return;
+
+    final inUseRows = await _db
+        .customSelect(
+          'SELECT COUNT(*) AS cnt FROM products '
+          'WHERE archived_at IS NULL AND LOWER(TRIM(base_unit_name)) = LOWER(?)',
+          variables: [Variable<String>(trimmed)],
+        )
+        .get();
+    final inUseCount = inUseRows.first.read<int>('cnt');
+    if (inUseCount > 0) {
+      throw PosException(
+        '"$trimmed" ယူနစ်ကို ပစ္စည်း $inUseCount ခုတွင် အသုံးပြုနေသောကြောင့် ဖျက်၍မရပါ။',
+        code: 'UNIT_IN_USE',
+      );
+    }
+
+    final currentUnits = await getUnitsForBusinessType(businessType);
+    if (currentUnits.length <= 1 &&
+        currentUnits.any((u) => u.trim().toLowerCase() == trimmed.toLowerCase())) {
+      throw const PosException(
+        'ယူနစ် အနည်းဆုံး ၁ ခု ကျန်ရှိရပါမည်။',
+        code: 'LAST_UNIT',
+      );
+    }
+
+    final isPreset = businessType.unitPresets.any(
+      (p) => p.trim().toLowerCase() == trimmed.toLowerCase(),
+    );
+    if (isPreset) {
+      await _db.customStatement(
+        'INSERT OR REPLACE INTO shop_units (name, business_type, is_deleted, created_at) '
+        'VALUES (?, ?, 1, ?)',
+        [trimmed, businessType.apiValue, DateTime.now().toIso8601String()],
+      );
+    } else {
+      await _db.customStatement(
+        'DELETE FROM shop_units WHERE business_type = ? AND LOWER(TRIM(name)) = LOWER(?)',
+        [businessType.apiValue, trimmed],
+      );
+    }
+  }
+
+  Future<void> restoreDefaultShopUnits(StoreBusinessType businessType) async {
+    await _db.customStatement(
+      'DELETE FROM shop_units WHERE business_type = ? AND is_deleted = 1',
+      [businessType.apiValue],
+    );
+  }
+
   /// Active products only. Archived products stay in the database for sales
   /// history but are hidden from POS search and sale screens.
   Future<List<Product>> getProducts() async {

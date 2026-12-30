@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:drift/drift.dart';
 
+import '../../domain/entities/account_entities.dart';
 import '../../domain/entities/audit_entities.dart';
 import '../../domain/entities/cart_entities.dart';
 import '../../domain/entities/credit_entities.dart';

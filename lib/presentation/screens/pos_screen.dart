@@ -1381,9 +1381,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
                             ],
                           ),
                           _PosTab.history => const SalesHistoryView(),
-                          _PosTab.inventory => InventoryView(
+                          _PosTab.inventory => const InventoryView(
                             initialSection: InventorySection.stock,
-                            showSections: isTabletLandscape,
+                            showSections: false,
                           ),
                           _PosTab.suppliers => const SuppliersScreen(),
                           _PosTab.purchaseOrders =>

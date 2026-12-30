@@ -349,13 +349,8 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                       return Container(
                         decoration: BoxDecoration(
                           color: Colors.white,
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: isIssue
-                                ? PosColors.danger.withValues(alpha: 0.35)
-                                : PosColors.border,
-                          ),
-                          boxShadow: PosShadows.subtle,
+                          borderRadius: BorderRadius.circular(12),
+                          border: Border.all(color: PosColors.border),
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: Material(
@@ -363,21 +358,13 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                           child: InkWell(
                             key: Key('history_receipt_${receipt.invoiceNumber}'),
                             onTap: () => _openReceipt(receipt),
-                            child: IntrinsicHeight(
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                                vertical: 12,
+                              ),
                               child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
                                 children: [
-                                  Container(width: 3.5, color: accent),
-                                  Expanded(
-                                    child: Padding(
-                                      padding: const EdgeInsets.fromLTRB(
-                                        12,
-                                        12,
-                                        10,
-                                        12,
-                                      ),
-                                      child: Row(
-                                        children: [
                                           Container(
                                             width: 40,
                                             height: 40,
@@ -548,16 +535,12 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                                             size: 20,
                                             color: PosColors.textMuted,
                                           ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                                  ],
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      );
+                        );
                     },
                   ),
           ),

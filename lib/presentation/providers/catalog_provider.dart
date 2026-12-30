@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../domain/entities/account_entities.dart';
 import '../../domain/entities/product_entities.dart';
 import '../../domain/errors/pos_failure.dart';
 import '../../domain/entities/shop_entities.dart';
@@ -28,6 +29,7 @@ class CatalogState {
     this.categories = const [],
     this.products = const [],
     this.customers = const [],
+    this.unitsByType = const {},
     this.selectedCategoryId,
     this.searchQuery = '',
   });
@@ -36,8 +38,12 @@ class CatalogState {
   final List<Category> categories;
   final List<Product> products;
   final List<Customer> customers;
+  final Map<StoreBusinessType, List<String>> unitsByType;
   final String? selectedCategoryId;
   final String searchQuery;
+
+  List<String> unitsFor(StoreBusinessType businessType) =>
+      unitsByType[businessType] ?? businessType.unitPresets;
 
   List<Product> get filteredProducts {
     final query = searchQuery.trim().toLowerCase();
@@ -78,6 +84,7 @@ class CatalogState {
     List<Category>? categories,
     List<Product>? products,
     List<Customer>? customers,
+    Map<StoreBusinessType, List<String>>? unitsByType,
     Object? selectedCategoryId = _sentinel,
     String? searchQuery,
   }) {
@@ -86,6 +93,7 @@ class CatalogState {
       categories: categories ?? this.categories,
       products: products ?? this.products,
       customers: customers ?? this.customers,
+      unitsByType: unitsByType ?? this.unitsByType,
       selectedCategoryId: identical(selectedCategoryId, _sentinel)
           ? this.selectedCategoryId
           : selectedCategoryId as String?,
@@ -107,12 +115,24 @@ class CatalogNotifier extends Notifier<CatalogState> {
 
   CatalogRepository get _catalogRepo => ref.read(catalogRepositoryProvider);
 
+  Future<Map<StoreBusinessType, List<String>>> _loadAllUnitsByType() async {
+    final lists = await Future.wait([
+      for (final type in StoreBusinessType.values)
+        _catalogRepo.fetchUnits(businessType: type),
+    ]);
+    return {
+      for (var i = 0; i < StoreBusinessType.values.length; i++)
+        StoreBusinessType.values[i]: lists[i],
+    };
+  }
+
   Future<void> loadInitial(UserSession session) async {
     final results = await Future.wait([
       _catalogRepo.fetchPriceLists(session: session),
       _catalogRepo.fetchCategories(session: session),
       _catalogRepo.fetchProducts(session: session),
       _catalogRepo.fetchCustomers(session: session),
+      _loadAllUnitsByType(),
     ]);
 
     state = CatalogState(
@@ -120,6 +140,7 @@ class CatalogNotifier extends Notifier<CatalogState> {
       categories: results[1] as List<Category>,
       products: results[2] as List<Product>,
       customers: results[3] as List<Customer>,
+      unitsByType: results[4] as Map<StoreBusinessType, List<String>>,
     );
   }
 
@@ -129,10 +150,14 @@ class CatalogNotifier extends Notifier<CatalogState> {
     final results = await Future.wait([
       _catalogRepo.fetchProducts(session: activeSession),
       _catalogRepo.fetchCustomers(session: activeSession),
+      _catalogRepo.fetchCategories(session: activeSession),
+      _loadAllUnitsByType(),
     ]);
     state = state.copyWith(
       products: results[0] as List<Product>,
       customers: results[1] as List<Customer>,
+      categories: results[2] as List<Category>,
+      unitsByType: results[3] as Map<StoreBusinessType, List<String>>,
     );
   }
 
@@ -184,6 +209,121 @@ class CatalogNotifier extends Notifier<CatalogState> {
       return (category: null, error: e.message);
     } catch (_) {
       return (category: null, error: 'အမျိုးအစား ဖန်တီး၍ မရပါ။');
+    }
+  }
+
+  Future<String?> deleteCategory(String categoryId) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) {
+      return 'အသုံးပြုသူ အချက်အလက် မရှိပါ။';
+    }
+    if (!session.role.canManageCatalogAndStock) {
+      return 'အမျိုးအစား ဖျက်ရန် ခွင့်ပြုချက် မရှိပါ။';
+    }
+    try {
+      await _catalogRepo.deleteCategory(
+        session: session,
+        categoryId: categoryId,
+      );
+      final updatedProducts = await _catalogRepo.fetchProducts(session: session);
+      final updatedCategories = state.categories
+          .where((c) => c.id != categoryId)
+          .toList();
+      state = state.copyWith(
+        categories: updatedCategories,
+        products: updatedProducts,
+        selectedCategoryId: state.selectedCategoryId == categoryId
+            ? null
+            : state.selectedCategoryId,
+      );
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'အမျိုးအစား ဖျက်၍ မရပါ။';
+    }
+  }
+
+  Future<({String? unitName, String? error})> createUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) {
+      return (unitName: null, error: 'အသုံးပြုသူ အချက်အလက် မရှိပါ။');
+    }
+    if (!session.role.canManageCatalogAndStock) {
+      return (unitName: null, error: 'ယူနစ် ထည့်ရန် ခွင့်ပြုချက် မရှိပါ။');
+    }
+    final trimmed = name.trim();
+    if (trimmed.isEmpty) {
+      return (unitName: null, error: 'ယူနစ်အမည် ထည့်ပါ။');
+    }
+    final existing = state.unitsFor(businessType);
+    if (existing.any((u) => u.trim().toLowerCase() == trimmed.toLowerCase())) {
+      return (unitName: null, error: '"$trimmed" ယူနစ် ရှိပြီးသား ဖြစ်ပါသည်။');
+    }
+    try {
+      await _catalogRepo.createUnit(businessType: businessType, name: trimmed);
+      final refreshed = await _catalogRepo.fetchUnits(
+        businessType: businessType,
+      );
+      state = state.copyWith(
+        unitsByType: {...state.unitsByType, businessType: refreshed},
+      );
+      return (unitName: trimmed, error: null);
+    } on PosException catch (e) {
+      return (unitName: null, error: e.message);
+    } catch (_) {
+      return (unitName: null, error: 'ယူနစ် ထည့်၍ မရပါ။');
+    }
+  }
+
+  Future<String?> deleteUnit({
+    required StoreBusinessType businessType,
+    required String name,
+  }) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) {
+      return 'အသုံးပြုသူ အချက်အလက် မရှိပါ။';
+    }
+    if (!session.role.canManageCatalogAndStock) {
+      return 'ယူနစ် ဖျက်ရန် ခွင့်ပြုချက် မရှိပါ။';
+    }
+    try {
+      await _catalogRepo.deleteUnit(businessType: businessType, name: name);
+      final refreshed = await _catalogRepo.fetchUnits(
+        businessType: businessType,
+      );
+      state = state.copyWith(
+        unitsByType: {...state.unitsByType, businessType: refreshed},
+      );
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'ယူနစ် ဖျက်၍ မရပါ။';
+    }
+  }
+
+  Future<String?> restoreDefaultUnits(StoreBusinessType businessType) async {
+    final session = ref.read(authNotifierProvider).session;
+    if (session == null) {
+      return 'အသုံးပြုသူ အချက်အလက် မရှိပါ။';
+    }
+    try {
+      await _catalogRepo.restoreDefaultUnits(businessType: businessType);
+      final refreshed = await _catalogRepo.fetchUnits(
+        businessType: businessType,
+      );
+      state = state.copyWith(
+        unitsByType: {...state.unitsByType, businessType: refreshed},
+      );
+      return null;
+    } on PosException catch (e) {
+      return e.message;
+    } catch (_) {
+      return 'မူလယူနစ်များ ပြန်ထည့်၍ မရပါ။';
     }
   }
 

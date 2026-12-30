@@ -197,27 +197,14 @@ class _CustomerCreditCard extends StatelessWidget {
         key: Key('customer_credit_card_${c.id}'),
         onTap: onTap,
         child: Container(
+          padding: const EdgeInsets.fromLTRB(14, 12, 12, 10),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: hasDebt
-                  ? PosColors.danger.withValues(alpha: 0.28)
-                  : PosColors.border,
-            ),
-            boxShadow: PosShadows.subtle,
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: PosColors.border),
           ),
-          clipBehavior: Clip.antiAlias,
-          child: IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Container(width: 3.5, color: accent),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
                         Row(
                           children: [
                             Container(
@@ -351,16 +338,11 @@ class _CustomerCreditCard extends StatelessWidget {
                             ],
                           ],
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
+          ],
         ),
       ),
-    );
+    ),
+  );
   }
 }
 
