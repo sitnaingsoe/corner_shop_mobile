@@ -3066,6 +3066,8 @@ void main() {
       // 3. Switch back to Stock & open Barcode Sticker Printing for BEV-001
       await tester.tap(find.byKey(const Key('inv_section_stock')));
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('stock_actions_BEV-001')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('print_barcode_BEV-001')));
       await tester.pumpAndSettle();
 

@@ -419,7 +419,7 @@ class _CheckoutDialogState extends ConsumerState<CheckoutDialog> {
                 onChanged: (_) => setState(() {}),
                 decoration: InputDecoration(
                   labelText: tr('ပေးချေငွေ ပမာဏ (ကျပ်)'),
-                  prefixIcon: Icon(Icons.attach_money),
+                  prefixIcon: Icon(Icons.payments_outlined),
                 ),
               ),
               if (_selectedMethod == PaymentMethod.cash) ...[

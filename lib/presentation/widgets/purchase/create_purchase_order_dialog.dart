@@ -36,8 +36,6 @@ class CreatePurchaseOrderDialog extends ConsumerStatefulWidget {
 
 class _CreatePurchaseOrderDialogState
     extends ConsumerState<CreatePurchaseOrderDialog> {
-  static const _wac = CalculateWeightedAverageCostUseCase();
-
   String? _supplierId;
   final List<_PoDraftLine> _lines = [];
   bool _receiveImmediately = true;
@@ -227,13 +225,6 @@ class _CreatePurchaseOrderDialogState
     final perBaseIncomingCost = isBulk && line.unit.conversionToBase > 0
         ? (line.unitCost / line.unit.conversionToBase).round()
         : line.unitCost;
-    final previewCost = _wac.execute(
-      currentStockBase: line.product.stockOnHand,
-      currentCostPrice: line.product.costPrice,
-      receivedBaseQty: recvBase,
-      totalIncomingCostMmk: line.lineTotal,
-    );
-    final costChanged = previewCost != line.product.costPrice;
 
     final unitField = DropdownButtonFormField<String>(
       key: ValueKey(
@@ -414,28 +405,15 @@ class _CreatePurchaseOrderDialogState
                         color: PosColors.textPrimary,
                       ),
                     ),
-                    const SizedBox(height: 3),
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: [
-                        _InfoPill(
-                          icon: Icons.qr_code_2_outlined,
-                          text: line.product.sku,
-                        ),
-                        _InfoPill(
-                          icon: Icons.inventory_2_outlined,
-                          text: english
-                              ? 'In stock: ${formatQty(line.product.stockOnHand)} ${line.product.baseUnitName}'
-                              : 'လက်ရှိ: ${formatQty(line.product.stockOnHand)} ${line.product.baseUnitName}',
-                        ),
-                        _InfoPill(
-                          icon: Icons.sell_outlined,
-                          text: english
-                              ? 'Retail: ${formatMmk(line.product.defaultUnit.retailPrice)}'
-                              : 'ရောင်းဈေး: ${formatMmk(line.product.defaultUnit.retailPrice)}',
-                        ),
-                      ],
+                    const SizedBox(height: 2),
+                    Text(
+                      '${line.product.sku} · ${formatQty(line.product.stockOnHand)} ${line.product.baseUnitName}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 11.5,
+                        color: PosColors.textSecondary,
+                      ),
                     ),
                   ],
                 ),
@@ -464,7 +442,7 @@ class _CreatePurchaseOrderDialogState
               key: Key('po_add_pkg_unit_$idx'),
               onPressed: () => _openQuickPackagingUnitDialog(idx),
               icon: const Icon(Icons.add_box_outlined, size: 15),
-              label: const Text('ဖာ/ကတ် ယူနစ် စီမံရန် (+ / ပြင် / ဖျက်)'),
+              label: Text(english ? 'Units' : 'ယူနစ်များ'),
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
                 foregroundColor: PosColors.primaryDark,
@@ -501,79 +479,19 @@ class _CreatePurchaseOrderDialogState
                 Expanded(flex: 3, child: costField),
               ],
             ),
-          if (isBulk) ...[
-            const SizedBox(height: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-              decoration: BoxDecoration(
-                color: PosColors.primaryLight.withValues(alpha: 0.45),
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: PosColors.primary.withValues(alpha: 0.25),
-                ),
-              ),
-              child: Row(
-                children: [
-                  const Icon(
-                    Icons.swap_horiz_rounded,
-                    size: 16,
+          const SizedBox(height: 10),
+          Row(
+            children: [
+              if (isBulk)
+                Text(
+                  '+${formatQty(recvBase)} ${line.product.baseUnitName} (${formatMmk(perBaseIncomingCost)}/${line.product.baseUnitName})',
+                  style: const TextStyle(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w600,
                     color: PosColors.primaryDark,
                   ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      english
-                          ? 'Stock in: +${formatQty(recvBase)} ${line.product.baseUnitName} '
-                                '(${formatQty(line.qty)} × ${formatQty(line.unit.conversionToBase)}) · '
-                                'Cost / ${line.product.baseUnitName}: ${formatMmk(perBaseIncomingCost)}'
-                          : 'Stock အဝင်: +${formatQty(recvBase)} ${line.product.baseUnitName} '
-                                '(${formatQty(line.qty)} × ${formatQty(line.unit.conversionToBase)}) · '
-                                '၁ ${line.product.baseUnitName} အရင်း: ${formatMmk(perBaseIncomingCost)}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: PosColors.primaryDark,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-          const SizedBox(height: 10),
-          const Divider(height: 1, color: PosColors.border),
-          const SizedBox(height: 8),
-          Wrap(
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            spacing: 10,
-            runSpacing: 6,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    costChanged
-                        ? Icons.trending_flat_rounded
-                        : Icons.check_circle_outline_rounded,
-                    size: 15,
-                    color: PosColors.primary,
-                  ),
-                  const SizedBox(width: 4),
-                  Flexible(
-                    child: Text(
-                      english
-                          ? 'Avg cost (COGS): ${formatMmk(line.product.costPrice)} → ${formatMmk(previewCost)} / ${line.product.baseUnitName}'
-                          : 'ပျမ်းမျှအရင်း (COGS): ${formatMmk(line.product.costPrice)} → ${formatMmk(previewCost)} / ${line.product.baseUnitName}',
-                      style: const TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w600,
-                        color: PosColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
+                ),
+              const Spacer(),
               Container(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 9,
@@ -585,9 +503,7 @@ class _CreatePurchaseOrderDialogState
                   border: Border.all(color: PosColors.border),
                 ),
                 child: Text(
-                  english
-                      ? 'Subtotal: ${formatMmk(line.lineTotal)}'
-                      : 'သင့်ငွေ: ${formatMmk(line.lineTotal)}',
+                  formatMmk(line.lineTotal),
                   style: const TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
@@ -617,10 +533,6 @@ class _CreatePurchaseOrderDialogState
         ? (int.tryParse(_paidNowController.text.trim()) ?? 0)
         : 0;
     final apIncrease = (total - paidNow).clamp(0, total);
-    final totalBaseUnits = _lines.fold<double>(
-      0,
-      (sum, l) => sum + (l.qty * l.unit.conversionToBase),
-    );
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
@@ -634,9 +546,7 @@ class _CreatePurchaseOrderDialogState
           children: [
             _PoModalHeader(
               icon: Icons.add_shopping_cart_rounded,
-              title: 'အဝယ်အော်ဒါ အသစ်',
-              subtitle:
-                  'Supplier ရွေး၊ ပစ္စည်းထည့်၊ ငွေပေးချေမှု အဆင့်ဆင့်ဖြည့်ပါ',
+              title: english ? 'New Purchase Order' : 'အဝယ်အော်ဒါ အသစ်',
               onClose: () => Navigator.of(context).pop(),
             ),
             const Divider(height: 1, color: PosColors.border),
@@ -653,7 +563,6 @@ class _CreatePurchaseOrderDialogState
                         _PoStepSection(
                           step: '1',
                           title: 'Supplier',
-                          subtitle: 'မည်သည့်ဆိုင်/ကုမ္ပဏီထံမှ ဝယ်ယူမလဲ ရွေးပါ',
                           child: Row(
                             children: [
                               Expanded(
@@ -818,10 +727,9 @@ class _CreatePurchaseOrderDialogState
                         // Step 2: Items
                         _PoStepSection(
                           step: '2',
-                          title: 'ဝယ်ယူမည့် ပစ္စည်းများ',
-                          subtitle: english
-                              ? '${_lines.length} items · Total ${formatQty(totalBaseUnits)} base units'
-                              : '${_lines.length} မျိုး · စုစုပေါင်း ${formatQty(totalBaseUnits)} ယူနစ် (အခြေခံ)',
+                          title: english
+                              ? 'Items (${_lines.length})'
+                              : 'ပစ္စည်းများ (${_lines.length})',
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -930,10 +838,9 @@ class _CreatePurchaseOrderDialogState
                         // Step 3: Receive mode & payment
                         _PoStepSection(
                           step: '3',
-                          title: 'Stock လက်ခံမှုနှင့် ငွေပေးချေမှု',
-                          subtitle: _receiveImmediately
-                              ? 'ယခုချက်ချင်း Stock တိုးပြီး ပျမ်းမျှအရင်း Update လုပ်မည်'
-                              : 'အော်ဒါသာတင်ထားပြီး နောက်မှ ကုန်အဝင်လက်ခံမည်',
+                          title: english
+                              ? 'Receive & Payment'
+                              : 'လက်ခံမှုနှင့် ငွေပေးချေမှု',
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -962,18 +869,14 @@ class _CreatePurchaseOrderDialogState
                                     horizontal: 12,
                                     vertical: 2,
                                   ),
-                                  title: const Text(
-                                    'ပစ္စည်းတစ်ခါတည်း Stock ထဲ လက်ခံမည်',
-                                    style: TextStyle(
+                                  title: Text(
+                                    english
+                                        ? 'Receive stock immediately'
+                                        : 'တစ်ခါတည်း Stock လက်ခံမည်',
+                                    style: const TextStyle(
                                       fontWeight: FontWeight.w700,
                                       fontSize: 13.5,
                                     ),
-                                  ),
-                                  subtitle: Text(
-                                    _receiveImmediately
-                                        ? 'Stock တိုးပြီး COGS ကို အလိုအလျောက် Update လုပ်ပါမည်'
-                                        : 'ပိတ်ထားပါက PO အော်ဒါအနေဖြင့်သာ သိမ်းဆည်းပါမည်',
-                                    style: const TextStyle(fontSize: 12),
                                   ),
                                   value: _receiveImmediately,
                                   onChanged: (v) =>
@@ -1118,15 +1021,13 @@ class _CreatePurchaseOrderDialogState
                     runSpacing: 8,
                     children: [
                       _PoSummaryChip(
-                        label: english
-                            ? 'Total (${_lines.length} items)'
-                            : 'စုစုပေါင်း (${_lines.length} မျိုး)',
+                        label: english ? 'Total' : 'စုစုပေါင်း',
                         value: formatMmk(total),
                         valueColor: PosColors.textPrimary,
                       ),
                       if (_receiveImmediately) ...[
                         _PoSummaryChip(
-                          label: 'ယခုပေးငွေ',
+                          label: english ? 'Paid' : 'ပေးငွေ',
                           value: formatMmk(paidNow),
                           valueColor: PosColors.primaryDark,
                           backgroundColor: PosColors.primaryLight.withValues(
@@ -1135,8 +1036,8 @@ class _CreatePurchaseOrderDialogState
                         ),
                         _PoSummaryChip(
                           label: apIncrease > 0
-                              ? 'AP ပေးရန်ကျန်တိုးမည်'
-                              : 'အပြည့်ပေးချေပြီး',
+                              ? (english ? 'AP Due' : 'ပေးရန်ကျန်')
+                              : (english ? 'Paid Full' : 'ရှင်းပြီး'),
                           value: formatMmk(apIncrease),
                           valueColor: apIncrease > 0
                               ? PosColors.danger
@@ -1183,10 +1084,10 @@ class _CreatePurchaseOrderDialogState
                         ),
                         label: Text(
                           _submitting
-                              ? 'သိမ်းဆည်းနေသည်...'
+                              ? (english ? 'Saving...' : 'သိမ်းနေသည်...')
                               : _receiveImmediately
-                              ? 'PO ဖွင့်ပြီး ကုန်အဝင်လက်ခံမည်'
-                              : 'အဝယ်အော်ဒါ တင်မည်',
+                              ? (english ? 'Create & Receive' : 'လက်ခံသိမ်းမည်')
+                              : (english ? 'Create PO' : 'အော်ဒါတင်မည်'),
                         ),
                       ),
                     ],

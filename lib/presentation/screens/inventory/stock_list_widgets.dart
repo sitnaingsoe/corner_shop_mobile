@@ -124,7 +124,7 @@ class _StockTableHeader extends StatelessWidget {
                 width: 96,
                 child: Text(english ? 'Cost' : 'အရင်း', style: headerStyle),
               ),
-            const SizedBox(width: 132),
+            const SizedBox(width: 40),
           ],
         ),
       );
@@ -153,7 +153,7 @@ class _StockTableHeader extends StatelessWidget {
               width: 100,
               child: Text(english ? 'Cost' : 'အရင်း', style: headerStyle),
             ),
-          const SizedBox(width: 128),
+          const SizedBox(width: 48),
         ],
       ),
     );
@@ -187,6 +187,7 @@ class _StockActionsMenu extends StatelessWidget {
     required this.onDelete,
     this.isArchived = false,
     this.compact = false,
+    this.canManage = true,
   });
 
   final String sku;
@@ -202,6 +203,9 @@ class _StockActionsMenu extends StatelessWidget {
   final VoidCallback onDelete;
   final bool isArchived;
   final bool compact;
+
+  /// When false only read-only actions (product log) are listed.
+  final bool canManage;
 
   Widget _item(IconData icon, String label) => Row(
     children: [
@@ -244,7 +248,7 @@ class _StockActionsMenu extends StatelessWidget {
         }
       },
       itemBuilder: (_) => [
-        if (!isArchived) ...[
+        if (canManage && !isArchived) ...[
           PopupMenuItem(
             key: Key('edit_product_$sku'),
             value: _StockAction.edit,
@@ -262,7 +266,7 @@ class _StockActionsMenu extends StatelessWidget {
             english ? 'Product log' : 'ပစ္စည်းမှတ်တမ်း',
           ),
         ),
-        if (!isArchived) ...[
+        if (canManage && !isArchived) ...[
           PopupMenuItem(
             key: Key('adjust_stock_$sku'),
             value: _StockAction.adjust,
@@ -279,6 +283,7 @@ class _StockActionsMenu extends StatelessWidget {
             ),
           ),
           PopupMenuItem(
+            key: Key('print_barcode_$sku'),
             value: _StockAction.barcode,
             child: _item(
               Icons.qr_code_2,
@@ -301,7 +306,7 @@ class _StockActionsMenu extends StatelessWidget {
             ),
           ),
         ],
-        if (isArchived)
+        if (canManage && isArchived)
           PopupMenuItem(
             key: Key('restore_product_$sku'),
             value: _StockAction.restore,
@@ -310,14 +315,15 @@ class _StockActionsMenu extends StatelessWidget {
               english ? 'Restore product' : 'ပြန်ဖွင့်မည် (Restore)',
             ),
           ),
-        PopupMenuItem(
-          key: Key('delete_product_$sku'),
-          value: _StockAction.delete,
-          child: _item(
-            Icons.delete_forever_outlined,
-            english ? 'Delete permanently' : 'အပြီးဖျက်မည်',
+        if (canManage)
+          PopupMenuItem(
+            key: Key('delete_product_$sku'),
+            value: _StockAction.delete,
+            child: _item(
+              Icons.delete_forever_outlined,
+              english ? 'Delete permanently' : 'အပြီးဖျက်မည်',
+            ),
           ),
-        ),
       ],
     );
   }
@@ -584,59 +590,25 @@ class _CompactStockRow extends StatelessWidget {
                                 ),
                               ),
                             SizedBox(
-                              width: 132,
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  IconButton(
-                                    key: Key('view_product_log_${item.sku}'),
-                                    icon: const Icon(Icons.history, size: 19),
-                                    tooltip: english
-                                        ? 'Product log'
-                                        : 'ပစ္စည်းမှတ်တမ်း',
-                                    visualDensity: VisualDensity.compact,
-                                    constraints: const BoxConstraints(
-                                      minWidth: 32,
-                                      minHeight: 32,
-                                    ),
-                                    padding: EdgeInsets.zero,
-                                    onPressed: onViewLog,
-                                  ),
-                                  if (canManage) ...[
-                                    IconButton(
-                                      key: Key('print_barcode_${item.sku}'),
-                                      icon: const Icon(
-                                        Icons.qr_code_2,
-                                        size: 19,
-                                      ),
-                                      tooltip: english
-                                          ? 'Print barcode'
-                                          : 'Barcode ထုတ်',
-                                      visualDensity: VisualDensity.compact,
-                                      constraints: const BoxConstraints(
-                                        minWidth: 32,
-                                        minHeight: 32,
-                                      ),
-                                      padding: EdgeInsets.zero,
-                                      onPressed: onPrintBarcode,
-                                    ),
-                                    _StockActionsMenu(
-                                      sku: item.sku,
-                                      english: english,
-                                      compact: true,
-                                      isArchived: item.isArchived,
-                                      onEditProduct: onEditProduct,
-                                      onViewLog: onViewLog,
-                                      onEditPhoto: onEditPhoto,
-                                      onPrintBarcode: onPrintBarcode,
-                                      onAddVariant: onAddVariant,
-                                      onAdjust: onAdjust,
-                                      onArchive: onArchive,
-                                      onRestore: onRestore,
-                                      onDelete: onDelete,
-                                    ),
-                                  ],
-                                ],
+                              width: 40,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: _StockActionsMenu(
+                                  sku: item.sku,
+                                  english: english,
+                                  compact: true,
+                                  canManage: canManage,
+                                  isArchived: item.isArchived,
+                                  onEditProduct: onEditProduct,
+                                  onViewLog: onViewLog,
+                                  onEditPhoto: onEditPhoto,
+                                  onPrintBarcode: onPrintBarcode,
+                                  onAddVariant: onAddVariant,
+                                  onAdjust: onAdjust,
+                                  onArchive: onArchive,
+                                  onRestore: onRestore,
+                                  onDelete: onDelete,
+                                ),
                               ),
                             ),
                           ] else ...[
@@ -683,37 +655,22 @@ class _CompactStockRow extends StatelessWidget {
                               size: 18,
                               color: PosColors.textMuted,
                             ),
-                            if (canManage)
-                              _StockActionsMenu(
-                                sku: item.sku,
-                                english: english,
-                                compact: true,
-                                isArchived: item.isArchived,
-                                onEditProduct: onEditProduct,
-                                onViewLog: onViewLog,
-                                onEditPhoto: onEditPhoto,
-                                onPrintBarcode: onPrintBarcode,
-                                onAddVariant: onAddVariant,
-                                onAdjust: onAdjust,
-                                onArchive: onArchive,
-                                onRestore: onRestore,
-                                onDelete: onDelete,
-                              )
-                            else
-                              IconButton(
-                                key: Key('view_product_log_${item.sku}'),
-                                icon: const Icon(Icons.history, size: 19),
-                                tooltip: english
-                                    ? 'Product log'
-                                    : 'ပစ္စည်းမှတ်တမ်း',
-                                visualDensity: VisualDensity.compact,
-                                constraints: const BoxConstraints(
-                                  minWidth: 32,
-                                  minHeight: 32,
-                                ),
-                                padding: EdgeInsets.zero,
-                                onPressed: onViewLog,
-                              ),
+                            _StockActionsMenu(
+                              sku: item.sku,
+                              english: english,
+                              compact: true,
+                              canManage: canManage,
+                              isArchived: item.isArchived,
+                              onEditProduct: onEditProduct,
+                              onViewLog: onViewLog,
+                              onEditPhoto: onEditPhoto,
+                              onPrintBarcode: onPrintBarcode,
+                              onAddVariant: onAddVariant,
+                              onAdjust: onAdjust,
+                              onArchive: onArchive,
+                              onRestore: onRestore,
+                              onDelete: onDelete,
+                            ),
                           ],
                         ],
                       ),
@@ -988,6 +945,7 @@ class _StockItemCard extends StatelessWidget {
   Widget _actions() => _StockActionsMenu(
     sku: item.sku,
     english: english,
+    canManage: canManage,
     isArchived: item.isArchived,
     onEditProduct: onEditProduct,
     onViewLog: onViewLog,
@@ -1063,28 +1021,10 @@ class _StockItemCard extends StatelessWidget {
                 ),
               ),
             SizedBox(
-              width: 128,
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  IconButton(
-                    key: Key('view_product_log_${item.sku}'),
-                    icon: const Icon(Icons.history, size: 20),
-                    tooltip: english ? 'Product log' : 'ပစ္စည်းမှတ်တမ်း',
-                    visualDensity: VisualDensity.compact,
-                    onPressed: onViewLog,
-                  ),
-                  if (canManage) ...[
-                    IconButton(
-                      key: Key('print_barcode_${item.sku}'),
-                      icon: const Icon(Icons.qr_code_2, size: 20),
-                      tooltip: english ? 'Print barcode' : 'Barcode ထုတ်',
-                      visualDensity: VisualDensity.compact,
-                      onPressed: onPrintBarcode,
-                    ),
-                    _actions(),
-                  ],
-                ],
+              width: 48,
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: _actions(),
               ),
             ),
           ],
@@ -1144,22 +1084,7 @@ class _StockItemCard extends StatelessWidget {
                   ),
                 ),
               ),
-              IconButton(
-                key: Key('view_product_log_${item.sku}'),
-                icon: const Icon(Icons.history),
-                tooltip: english ? 'Product log' : 'ပစ္စည်းမှတ်တမ်း',
-                visualDensity: VisualDensity.compact,
-                onPressed: onViewLog,
-              ),
-              if (canManage) ...[
-                IconButton(
-                  key: Key('print_barcode_${item.sku}'),
-                  icon: const Icon(Icons.qr_code_2),
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onPrintBarcode,
-                ),
-                _actions(),
-              ],
+              _actions(),
             ],
           ),
           const SizedBox(height: 8),

@@ -77,6 +77,7 @@ class _PackagingUnitsEditor extends StatelessWidget {
     required this.onRemove,
     required this.onChanged,
     this.businessType = StoreBusinessType.general,
+    this.dense = false,
   });
 
   final List<_PackagingUnitRowControllers> rows;
@@ -87,6 +88,71 @@ class _PackagingUnitsEditor extends StatelessWidget {
   final ValueChanged<int> onRemove;
   final VoidCallback onChanged;
   final StoreBusinessType businessType;
+
+  /// Compact one-line rows with short labels (used by the edit dialog).
+  final bool dense;
+
+  Widget _denseRow(int i) {
+    final r = rows[i];
+    return Padding(
+      padding: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 8),
+      child: Row(
+        children: [
+          Expanded(
+            flex: 4,
+            child: TextField(
+              controller: r.unitName,
+              onChanged: (_) => onChanged(),
+              decoration: InputDecoration(
+                labelText: english ? 'Unit' : 'ယူနစ်',
+                isDense: true,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 4,
+            child: TextField(
+              controller: r.conversion,
+              onChanged: (_) => onChanged(),
+              keyboardType: const TextInputType.numberWithOptions(
+                decimal: true,
+              ),
+              decoration: InputDecoration(
+                labelText: english ? 'Qty' : 'အရေအတွက်',
+                suffixText: baseUnitName,
+                isDense: true,
+              ),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Expanded(
+            flex: 5,
+            child: TextField(
+              controller: r.price,
+              onChanged: (_) => onChanged(),
+              keyboardType: TextInputType.number,
+              decoration: InputDecoration(
+                labelText: english ? 'Price' : 'ဈေး',
+                hintText: english ? 'Auto' : 'အလို',
+                isDense: true,
+              ),
+            ),
+          ),
+          IconButton(
+            visualDensity: VisualDensity.compact,
+            tooltip: english ? 'Remove' : 'ဖယ်ရှားမည်',
+            onPressed: () => onRemove(i),
+            icon: const Icon(
+              Icons.delete_outline,
+              size: 20,
+              color: PosColors.danger,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -119,16 +185,17 @@ class _PackagingUnitsEditor extends StatelessWidget {
                         fontWeight: FontWeight.w700,
                       ),
                     ),
-                    Text(
-                      businessType.packagingSectionSubtitle(
-                        baseUnitName,
-                        english: english,
+                    if (!dense)
+                      Text(
+                        businessType.packagingSectionSubtitle(
+                          baseUnitName,
+                          english: english,
+                        ),
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: PosColors.textSecondary,
+                        ),
                       ),
-                      style: const TextStyle(
-                        fontSize: 11,
-                        color: PosColors.textSecondary,
-                      ),
-                    ),
                   ],
                 ),
               ),
@@ -160,7 +227,11 @@ class _PackagingUnitsEditor extends StatelessWidget {
               ),
             ],
           ),
-          if (rows.isNotEmpty) ...[
+          if (rows.isNotEmpty && dense) ...[
+            const SizedBox(height: 10),
+            ...List.generate(rows.length, _denseRow),
+          ],
+          if (rows.isNotEmpty && !dense) ...[
             const SizedBox(height: 10),
             ...List.generate(rows.length, (i) {
               final r = rows[i];

@@ -595,85 +595,113 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Container(
-                          padding: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 10,
+                          ),
                           decoration: BoxDecoration(
-                            color: PosColors.surface,
+                            color: PosColors.primaryLight.withValues(
+                              alpha: 0.5,
+                            ),
                             borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: PosColors.border),
                           ),
                           child: Row(
                             children: [
                               const Icon(
                                 Icons.inventory_2_outlined,
-                                color: PosColors.primary,
+                                size: 18,
+                                color: PosColors.primaryDark,
                               ),
-                              const SizedBox(width: 10),
-                              Expanded(
-                                child: Text(
-                                  english
-                                      ? 'Current stock: ${formatQty(widget.product.stockOnHand)} ${widget.product.baseUnitName}'
-                                      : 'လက်ရှိလက်ကျန်: ${formatQty(widget.product.stockOnHand)} ${widget.product.baseUnitName}',
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w700,
-                                  ),
+                              const SizedBox(width: 8),
+                              Text(
+                                english ? 'In stock' : 'လက်ကျန်',
+                                style: const TextStyle(
+                                  fontSize: 12.5,
+                                  color: PosColors.textSecondary,
+                                ),
+                              ),
+                              const Spacer(),
+                              Text(
+                                '${formatQty(widget.product.stockOnHand)} ${widget.product.baseUnitName}',
+                                style: const TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w800,
+                                  color: PosColors.primaryDark,
                                 ),
                               ),
                             ],
                           ),
                         ),
                         const SizedBox(height: 14),
-                        TextField(
-                          key: const Key('edit_product_retail_field'),
-                          controller: _retailController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: english
-                                ? 'Retail price / $_unitName (MMK) *'
-                                : '၁ $_unitName လက်လီရောင်းဈေး (ကျပ်) *',
+                        Text(
+                          english
+                              ? 'Price per $_unitName (MMK)'
+                              : '၁ $_unitName ဈေးနှုန်း (ကျပ်)',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
+                            color: PosColors.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: 12),
-                        TextField(
-                          key: const Key('edit_product_wholesale_field'),
-                          controller: _wholesaleController,
-                          keyboardType: TextInputType.number,
-                          decoration: InputDecoration(
-                            labelText: english
-                                ? 'Wholesale price / $_unitName (MMK)'
-                                : '၁ $_unitName လက်ကားဈေး (ကျပ်)',
-                          ),
-                        ),
-                        if (widget.canEditCost) ...[
-                          const SizedBox(height: 12),
-                          TextField(
-                            key: const Key('edit_product_cost_field'),
-                            controller: _costController,
-                            keyboardType: TextInputType.number,
-                            decoration: InputDecoration(
-                              labelText: english
-                                  ? 'Cost price / $_unitName (MMK)'
-                                  : '၁ $_unitName အရင်းဈေး (ကျပ်)',
-                              helperText: english
-                                  ? 'Used to calculate profit & COGS'
-                                  : 'အမြတ်နှင့် COGS တွက်ချက်ရာတွင် အသုံးပြုသည်',
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                key: const Key('edit_product_retail_field'),
+                                controller: _retailController,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: english ? 'Retail *' : 'လက်လီ *',
+                                ),
+                              ),
                             ),
-                          ),
-                        ],
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: TextField(
+                                key: const Key('edit_product_wholesale_field'),
+                                controller: _wholesaleController,
+                                keyboardType: TextInputType.number,
+                                decoration: InputDecoration(
+                                  labelText: english ? 'Wholesale' : 'လက်ကား',
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                         const SizedBox(height: 12),
-                        TextField(
-                          key: const Key('edit_product_threshold_field'),
-                          controller: _thresholdController,
-                          keyboardType: const TextInputType.numberWithOptions(
-                            decimal: true,
-                          ),
-                          decoration: InputDecoration(
-                            labelText: english
-                                ? 'Low-stock alert threshold ($_unitName)'
-                                : 'Stock နည်းသတိပေးအဆင့် ($_unitName)',
-                            helperText: english
-                                ? 'Warn when stock drops below this number'
-                                : 'ဤအရေအတွက်အောက် ရောက်လျှင် သတိပေးပါမည်',
-                          ),
+                        Row(
+                          children: [
+                            if (widget.canEditCost) ...[
+                              Expanded(
+                                child: TextField(
+                                  key: const Key('edit_product_cost_field'),
+                                  controller: _costController,
+                                  keyboardType: TextInputType.number,
+                                  decoration: InputDecoration(
+                                    labelText: english ? 'Cost' : 'အရင်း',
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                            ],
+                            Expanded(
+                              child: TextField(
+                                key: const Key('edit_product_threshold_field'),
+                                controller: _thresholdController,
+                                keyboardType:
+                                    const TextInputType.numberWithOptions(
+                                      decimal: true,
+                                    ),
+                                decoration: InputDecoration(
+                                  labelText: english
+                                      ? 'Low-stock alert'
+                                      : 'သတိပေးအရေအတွက်',
+                                  suffixText: _unitName,
+                                ),
+                              ),
+                            ),
+                          ],
                         ),
                         const SizedBox(height: 14),
                         _PackagingUnitsEditor(
@@ -681,6 +709,7 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                           baseUnitName: _unitName,
                           english: english,
                           businessType: businessType,
+                          dense: true,
                           addButtonKey: const Key(
                             'edit_add_packaging_unit_button',
                           ),

@@ -93,8 +93,10 @@ void main() {
       expect(cokeAfter.costPrice, 1100);
       expect(find.text('Coca-Cola Zero 330ml'), findsWidgets);
 
-      // Open Per-Product Log dialog via direct history button
-      await tester.tap(find.byKey(const Key('view_product_log_BEV-001')));
+      // Open Per-Product Log dialog via product actions menu
+      await tester.tap(find.byKey(const Key('stock_actions_BEV-001')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('product_log_BEV-001')));
       await tester.pumpAndSettle();
 
       // Stock Movements tab shows our +5 movement

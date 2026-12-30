@@ -219,21 +219,15 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                     ? 'ပေးရန်ကျန် (AP)'
                     : 'ပစ္စည်းပေးသွင်းသူများ',
                 trailing: canManage && !_isApOnly
-                    ? FilledButton.icon(
+                    ? IconButton.filled(
                         key: const Key('add_supplier_button'),
+                        tooltip: english ? 'New Supplier' : 'Supplier အသစ်',
                         onPressed: () => _openSupplierForm(),
-                        icon: const Icon(Icons.add_business_outlined, size: 17),
-                        label: const Text('Supplier အသစ်'),
-                        style: FilledButton.styleFrom(
+                        style: IconButton.styleFrom(
                           backgroundColor: PosColors.primary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 10,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                          foregroundColor: Colors.white,
                         ),
+                        icon: const Icon(Icons.add_business_outlined, size: 20),
                       )
                     : null,
               ),

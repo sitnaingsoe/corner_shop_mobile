@@ -16,13 +16,10 @@ class _CreditStrings {
   String get addCustomer => en ? 'New Customer' : 'ဖောက်သည်အသစ်';
   String get statReceivable => en ? 'Receivable' : 'ရရန်ရှိငွေ';
   String get statIndebted => en ? 'In Debt' : 'အကြွေးရှိသူ';
-  String get statCustomers => en ? 'Customers' : 'ဖောက်သည်စုစုပေါင်း';
 
-  String customersTab(int n) =>
-      en ? 'Customers ($n)' : 'ဖောက်သည်စာရင်း ($n)';
+  String get customersTab => en ? 'Customers' : 'ဖောက်သည်';
 
-  String ledgerTab(int n) =>
-      en ? 'Credit Ledger ($n)' : 'အကြွေးမှတ်တမ်း ($n)';
+  String ledgerTab(int n) => en ? 'Ledger ($n)' : 'မှတ်တမ်း ($n)';
 
   String get searchHint => en
       ? 'Search customer name or phone...'
@@ -186,6 +183,12 @@ class _CustomerCreditCard extends StatelessWidget {
         ? (c.creditBalance / c.creditLimit).clamp(0.0, 1.0)
         : null;
 
+    final hasPhone = (c.phone ?? '').trim().isNotEmpty;
+    final subtitleParts = <String>[
+      if (hasPhone) c.phone!.trim() else s.noPhone,
+      if (c.creditLimit > 0) formatMmk(c.creditLimit),
+    ];
+
     return Material(
       color: Colors.white,
       borderRadius: BorderRadius.circular(14),
@@ -194,215 +197,168 @@ class _CustomerCreditCard extends StatelessWidget {
         key: Key('customer_credit_card_${c.id}'),
         onTap: onTap,
         child: Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: hasDebt
-              ? PosColors.danger.withValues(alpha: 0.28)
-              : PosColors.border,
-        ),
-        boxShadow: PosShadows.subtle,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Container(width: 3.5, color: accent),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.all(12),
-                child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                alignment: Alignment.center,
-                decoration: BoxDecoration(
-                  color: accent.withValues(alpha: 0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: Text(
-                  initial,
-                  style: TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w800,
-                    color: accent,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      c.name,
-                      style: const TextStyle(
-                        fontSize: 14.5,
-                        fontWeight: FontWeight.w700,
-                        color: PosColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Row(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: hasDebt
+                  ? PosColors.danger.withValues(alpha: 0.28)
+                  : PosColors.border,
+            ),
+            boxShadow: PosShadows.subtle,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Container(width: 3.5, color: accent),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 10, 10, 8),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        const Icon(
-                          Icons.phone_outlined,
-                          size: 12,
-                          color: PosColors.textMuted,
+                        Row(
+                          children: [
+                            Container(
+                              width: 38,
+                              height: 38,
+                              alignment: Alignment.center,
+                              decoration: BoxDecoration(
+                                color: accent.withValues(alpha: 0.12),
+                                shape: BoxShape.circle,
+                              ),
+                              child: Text(
+                                initial,
+                                style: TextStyle(
+                                  fontSize: 15.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: accent,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    c.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 14.5,
+                                      fontWeight: FontWeight.w700,
+                                      color: PosColors.textPrimary,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    subtitleParts.join(' • '),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11.5,
+                                      color: PosColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Column(
+                              crossAxisAlignment: CrossAxisAlignment.end,
+                              children: [
+                                Text(
+                                  hasDebt
+                                      ? formatMmk(c.creditBalance)
+                                      : formatMmk(0),
+                                  style: TextStyle(
+                                    fontSize: 14.5,
+                                    fontWeight: FontWeight.w800,
+                                    color: accent,
+                                  ),
+                                ),
+                                Text(
+                                  hasDebt ? s.outstanding : s.paid,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    fontWeight: FontWeight.w600,
+                                    color: accent,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
-                        const SizedBox(width: 3),
-                        Expanded(
-                          child: Text(
-                            '${c.phone ?? s.noPhone} • Limit: ${c.creditLimit > 0 ? formatMmk(c.creditLimit) : s.noLimit}',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontSize: 11.5,
-                              color: PosColors.textSecondary,
+                        if (hasDebt && ratio != null) ...[
+                          const SizedBox(height: 8),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(4),
+                            child: LinearProgressIndicator(
+                              value: ratio,
+                              minHeight: 4,
+                              backgroundColor: PosColors.border,
+                              color: ratio >= 0.8
+                                  ? PosColors.danger
+                                  : PosColors.primary,
                             ),
                           ),
+                        ],
+                        const SizedBox(height: 4),
+                        Row(
+                          children: [
+                            if (canDelete && onDelete != null)
+                              IconButton(
+                                key: Key('delete_customer_${c.id}'),
+                                tooltip: s.deleteAction,
+                                visualDensity: VisualDensity.compact,
+                                onPressed: onDelete,
+                                icon: const Icon(
+                                  Icons.delete_outline,
+                                  size: 18,
+                                  color: PosColors.danger,
+                                ),
+                              ),
+                            const Spacer(),
+                            TextButton(
+                              key: Key('ledger_customer_${c.id}'),
+                              onPressed: onLedger,
+                              style: TextButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              child: Text(s.ledgerAction),
+                            ),
+                            if (hasDebt) ...[
+                              const SizedBox(width: 4),
+                              FilledButton.icon(
+                                key: Key('repay_customer_${c.id}'),
+                                onPressed: onRepay,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: PosColors.primary,
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 6,
+                                  ),
+                                ),
+                                icon: const Icon(
+                                  Icons.payments_outlined,
+                                  size: 15,
+                                ),
+                                label: Text(s.repayAction),
+                              ),
+                            ],
+                          ],
                         ),
                       ],
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Text(
-                    hasDebt ? formatMmk(c.creditBalance) : '0 ကျပ်',
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w800,
-                      color: accent,
-                    ),
-                  ),
-                  Text(
-                    hasDebt ? s.outstanding : s.paid,
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w600,
-                      color: accent,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: accent.withValues(alpha: 0.06),
-              borderRadius: BorderRadius.circular(10),
-            ),
-            child: Row(
-              children: [
-                Icon(
-                  hasDebt
-                      ? Icons.error_outline_rounded
-                      : Icons.check_circle_outline_rounded,
-                  size: 15,
-                  color: accent,
-                ),
-                const SizedBox(width: 6),
-                Expanded(
-                  child: Text(
-                    hasDebt
-                        ? s.outstandingBalance(formatMmk(c.creditBalance))
-                        : s.paidZero,
-                    style: TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      color: accent,
-                    ),
                   ),
                 ),
-                if (ratio != null)
-                  Text(
-                    '${(ratio * 100).round()}%',
-                    style: TextStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: accent,
-                    ),
-                  ),
               ],
             ),
           ),
-          if (ratio != null) ...[
-            const SizedBox(height: 6),
-            ClipRRect(
-              borderRadius: BorderRadius.circular(4),
-              child: LinearProgressIndicator(
-                value: ratio,
-                minHeight: 5,
-                backgroundColor: PosColors.border,
-                color: ratio >= 0.8 ? PosColors.danger : PosColors.primary,
-              ),
-            ),
-          ],
-          const SizedBox(height: 8),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.end,
-            children: [
-              if (canDelete && onDelete != null) ...[
-                IconButton(
-                  key: Key('delete_customer_${c.id}'),
-                  tooltip: s.deleteAction,
-                  visualDensity: VisualDensity.compact,
-                  onPressed: onDelete,
-                  icon: const Icon(
-                    Icons.delete_outline,
-                    size: 19,
-                    color: PosColors.danger,
-                  ),
-                ),
-                const Spacer(),
-              ],
-              TextButton(
-                key: Key('ledger_customer_${c.id}'),
-                onPressed: onLedger,
-                style: TextButton.styleFrom(
-                  visualDensity: VisualDensity.compact,
-                ),
-                child: Text(s.ledgerAction),
-              ),
-              if (hasDebt) ...[
-                const SizedBox(width: 4),
-                FilledButton.icon(
-                  key: Key('repay_customer_${c.id}'),
-                  onPressed: onRepay,
-                  style: FilledButton.styleFrom(
-                    backgroundColor: PosColors.primary,
-                    visualDensity: VisualDensity.compact,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                  ),
-                  icon: const Icon(Icons.payments_outlined, size: 15),
-                  label: Text(s.repayAction),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-              ),
-            ),
-          ],
         ),
-      ),
-    ),
       ),
     );
   }

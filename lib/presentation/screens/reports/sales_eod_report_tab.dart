@@ -158,7 +158,7 @@ class _SalesEodReportTab extends StatelessWidget {
             builder: (context, constraints) {
               final width = constraints.maxWidth;
               final cols = width >= 980
-                  ? 5
+                  ? 6
                   : width >= 620
                   ? 3
                   : 2;
@@ -202,6 +202,14 @@ class _SalesEodReportTab extends StatelessWidget {
                     icon: Icons.credit_card_outlined,
                     label: 'အကြွေးကျန်ငွေ',
                     value: formatMmk(summary?.creditAmount ?? 0),
+                    color: PosColors.danger,
+                  ),
+                  _MetricCard(
+                    key: const Key('eod_expenditure_card'),
+                    width: cardWidth,
+                    icon: Icons.outbox_outlined,
+                    label: isEnglish ? 'Expenditure' : 'အသုံးစရိတ်',
+                    value: formatMmk(summary?.cashOutExpenses ?? 0),
                     color: PosColors.danger,
                   ),
                 ],

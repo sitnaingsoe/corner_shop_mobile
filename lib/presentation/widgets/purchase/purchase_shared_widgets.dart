@@ -108,13 +108,13 @@ class _PoModalHeader extends StatelessWidget {
   const _PoModalHeader({
     required this.icon,
     required this.title,
-    required this.subtitle,
+    this.subtitle,
     required this.onClose,
   });
 
   final IconData icon;
   final String title;
-  final String subtitle;
+  final String? subtitle;
   final VoidCallback onClose;
 
   @override
@@ -151,16 +151,18 @@ class _PoModalHeader extends StatelessWidget {
                     color: PosColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 2),
-                Text(
-                  subtitle,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 12,
-                    color: PosColors.textSecondary,
+                if (subtitle != null && subtitle!.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: PosColors.textSecondary,
+                    ),
                   ),
-                ),
+                ],
               ],
             ),
           ),

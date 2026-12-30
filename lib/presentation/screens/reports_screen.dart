@@ -41,6 +41,7 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
   bool _loading = false;
   late ReportSection _section;
   _AuditFilter _auditFilter = _AuditFilter.all;
+  String _auditSearch = '';
   DateFilterSelection _eodDateFilter = const DateFilterSelection.today();
   DateFilterSelection _zReportDateFilter = const DateFilterSelection.all();
   DateFilterSelection _auditDateFilter = const DateFilterSelection.all();
@@ -257,8 +258,10 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
                 loading: _loading,
                 auditLogs: auditLogs,
                 filter: _auditFilter,
+                searchQuery: _auditSearch,
                 dateFilter: _auditDateFilter,
                 onFilterChanged: (f) => setState(() => _auditFilter = f),
+                onSearchChanged: (q) => setState(() => _auditSearch = q),
                 onDateFilterChanged: (f) =>
                     setState(() => _auditDateFilter = f),
                 onRefresh: _load,

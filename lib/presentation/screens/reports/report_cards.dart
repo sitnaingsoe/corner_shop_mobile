@@ -135,6 +135,7 @@ class _EmptyStateCard extends StatelessWidget {
 
 class _MetricCard extends StatelessWidget {
   const _MetricCard({
+    super.key,
     required this.width,
     required this.icon,
     required this.label,

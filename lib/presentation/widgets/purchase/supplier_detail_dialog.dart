@@ -227,17 +227,18 @@ class _SupplierDetailDialogState extends ConsumerState<SupplierDetailDialog> {
                           ),
                         ),
                       if (widget.canManage)
-                        OutlinedButton.icon(
+                        IconButton.outlined(
                           key: const Key('supplier_detail_create_po_button'),
+                          tooltip: english ? 'New PO' : 'PO အသစ်',
                           onPressed: () => widget.onCreatePo(supplier),
                           icon: const Icon(
                             Icons.add_shopping_cart_outlined,
-                            size: 16,
+                            size: 19,
                           ),
-                          label: Text(english ? 'New PO' : 'PO အသစ်'),
                         ),
-                      OutlinedButton.icon(
+                      IconButton.outlined(
                         key: const Key('supplier_detail_copy_statement_button'),
+                        tooltip: english ? 'Copy Statement' : 'Statement Copy',
                         onPressed: () => _copyToClipboard(
                           _buildStatementText(
                             supplier: supplier,
@@ -251,25 +252,22 @@ class _SupplierDetailDialogState extends ConsumerState<SupplierDetailDialog> {
                               ? 'Supplier statement copied to clipboard'
                               : 'စာရင်းရှင်းတမ်းကို Copy ကူးပြီးပါပြီ (Viber/Messenger တွင် Paste လုပ်နိုင်ပါသည်)',
                         ),
-                        icon: const Icon(Icons.copy_outlined, size: 16),
-                        label: Text(
-                          english ? 'Copy Statement' : 'Statement Copy',
-                        ),
+                        icon: const Icon(Icons.copy_outlined, size: 19),
                       ),
                       if (hasPhone)
-                        OutlinedButton.icon(
+                        IconButton.outlined(
+                          tooltip: english ? 'Copy Phone' : 'ဖုန်း Copy',
                           onPressed: () => _copyToClipboard(
                             supplier.phone!.trim(),
                             'ဖုန်းနံပါတ် (${supplier.phone!.trim()}) Copy ကူးပြီးပါပြီ',
                           ),
-                          icon: const Icon(Icons.phone_outlined, size: 16),
-                          label: Text(english ? 'Copy Phone' : 'ဖုန်း Copy'),
+                          icon: const Icon(Icons.phone_outlined, size: 19),
                         ),
                       if (widget.canManage)
-                        TextButton.icon(
+                        IconButton.outlined(
+                          tooltip: english ? 'Edit' : 'ပြင်ဆင်',
                           onPressed: () => widget.onEdit(supplier),
-                          icon: const Icon(Icons.edit_outlined, size: 16),
-                          label: Text(english ? 'Edit' : 'ပြင်ဆင်'),
+                          icon: const Icon(Icons.edit_outlined, size: 19),
                         ),
                     ],
                   ),
@@ -279,18 +277,14 @@ class _SupplierDetailDialogState extends ConsumerState<SupplierDetailDialog> {
                       PosPillTab(
                         key: const Key('supplier_detail_tab_pos'),
                         icon: Icons.shopping_cart_checkout,
-                        label: english
-                            ? 'POs (${orders.length})'
-                            : 'အဝယ်အော်ဒါ (${orders.length})',
+                        label: english ? 'POs' : 'အဝယ်အော်ဒါ',
                         selected: _tabIndex == 0,
                         onTap: () => setState(() => _tabIndex = 0),
                       ),
                       PosPillTab(
                         key: const Key('supplier_detail_tab_ledger'),
                         icon: Icons.receipt_long_outlined,
-                        label: english
-                            ? 'AP Statement (${ledger.length})'
-                            : 'AP မှတ်တမ်း (${ledger.length})',
+                        label: english ? 'AP Statement' : 'AP မှတ်တမ်း',
                         selected: _tabIndex == 1,
                         onTap: () => setState(() => _tabIndex = 1),
                       ),

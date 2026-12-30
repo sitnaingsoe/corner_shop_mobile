@@ -152,9 +152,6 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                 PosPageHeader(
                   icon: Icons.receipt_long_outlined,
                   title: 'အရောင်းပြေစာ မှတ်တမ်းများ',
-                  subtitle: english
-                      ? 'View receipts, reprint, void or refund'
-                      : 'ပြေစာကြည့်ရှုခြင်း၊ Print ထုတ်ခြင်းနှင့် Void/Refund',
                   trailing: OutlinedButton.icon(
                     onPressed: _refreshing ? null : _refresh,
                     icon: _refreshing

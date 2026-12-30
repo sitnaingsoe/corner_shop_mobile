@@ -220,15 +220,6 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                       color: PosColors.warning,
                     ),
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: _CreditStatTile(
-                      icon: Icons.group_outlined,
-                      label: s.statCustomers,
-                      value: s.count(state.customers.length),
-                      color: PosColors.primary,
-                    ),
-                  ),
                 ],
               ),
             ],
@@ -248,7 +239,7 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                       PosPillTab(
                         key: const Key('credit_tab_customers'),
                         icon: Icons.people_outline_rounded,
-                        label: s.customersTab(state.customers.length),
+                        label: s.customersTab,
                         selected: _tabIndex == 0,
                         onTap: () => setState(() => _tabIndex = 0),
                       ),
@@ -289,8 +280,8 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                         avatar: const Icon(Icons.sort, size: 15),
                         label: Text(
                           _sortByName
-                              ? (english ? 'Sort: A–Z' : 'စီရန်: အမည် A–Z')
-                              : (english ? 'Sort: Highest Debt' : 'စီရန်: အကြွေးအများဆုံး'),
+                              ? (english ? 'A–Z' : 'အမည်')
+                              : (english ? 'Top Debt' : 'အကြွေးများ'),
                         ),
                         onPressed: () =>
                             setState(() => _sortByName = !_sortByName),

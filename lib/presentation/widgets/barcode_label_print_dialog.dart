@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
 
 import '../../domain/entities/barcode_label_entities.dart';
@@ -134,7 +135,10 @@ class _BarcodeLabelPrintDialogState
         _previewIndex = index;
       });
       _showToast(
-        'Barcode အသစ် ($generated) ကို ${item.productName} တွင် သိမ်းဆည်းပြီးပါပြီ',
+        _t(
+          'New barcode $generated saved to ${item.productName}',
+          'ဘားကုဒ်အသစ် $generated ကို ${item.productName} တွင် သိမ်းပြီးပါပြီ',
+        ),
       );
     } on PosException catch (e) {
       if (!mounted) return;
@@ -142,7 +146,10 @@ class _BarcodeLabelPrintDialogState
     } catch (_) {
       if (!mounted) return;
       _showToast(
-        'Barcode သိမ်းဆည်းရာတွင် အမှားဖြစ်ပေါ်နေပါသည်။ ထပ်မံကြိုးစားပါ။',
+        _t(
+          'Could not save barcode. Please try again.',
+          'ဘားကုဒ် သိမ်း၍မရပါ။ ထပ်ကြိုးစားပါ။',
+        ),
         isError: true,
       );
     } finally {
@@ -156,24 +163,24 @@ class _BarcodeLabelPrintDialogState
     final updated = await showDialog<String>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: Text('${item.productName} Barcode ပြင်ဆင်ရန်'),
+        title: Text(_t('Edit barcode', 'ဘားကုဒ် ပြင်ရန်')),
         content: TextField(
           key: const Key('edit_label_barcode_field'),
           controller: ctrl,
           autofocus: true,
-          decoration: const InputDecoration(
-            labelText: 'Barcode (သို့) SKU',
-            hintText: 'ဥပမာ - 2000001000017 သို့မဟုတ် ITEM-001',
+          decoration: InputDecoration(
+            labelText: _t('Barcode or SKU', 'ဘားကုဒ် / SKU'),
+            hintText: '2000001000017',
           ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('မလုပ်တော့ပါ'),
+            child: Text(_t('Cancel', 'မလုပ်တော့ပါ')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(ctrl.text.trim()),
-            child: const Text('အသုံးပြုမည်'),
+            child: Text(_t('Apply', 'အသုံးပြုမည်')),
           ),
         ],
       ),
@@ -208,7 +215,9 @@ class _BarcodeLabelPrintDialogState
       return;
     }
     final total = _items.fold<int>(0, (sum, i) => sum + i.copies);
-    _showToast('Barcode စတစ်ကာ $total ခု Print ပို့ပြီးပါပြီ');
+    _showToast(
+      _t('Sent $total labels to printer', 'စတစ်ကာ $total ခု ထုတ်ရန် ပို့ပြီးပါပြီ'),
+    );
     Navigator.of(context).pop();
   }
 
@@ -224,8 +233,351 @@ class _BarcodeLabelPrintDialogState
     );
   }
 
+  /// Picks a single-language string based on the current app language.
+  String _t(String en, String my) => _english ? en : my;
+
+  bool get _english => ref.read(appLanguageProvider) == AppLanguage.en;
+
+  String _priceModeLabel(BarcodeLabelPriceMode m) => switch (m) {
+    BarcodeLabelPriceMode.retail => _t('Retail', 'လက်လီဈေး'),
+    BarcodeLabelPriceMode.wholesale => _t('Wholesale', 'လက်ကားဈေး'),
+    BarcodeLabelPriceMode.none => _t('No price', 'ဈေးမပြ'),
+  };
+
+  String _printerLanguageLabel(LabelPrinterLanguage l) => switch (l) {
+    LabelPrinterLanguage.tspl => _t('Label printer (TSPL)', 'Label စက် (TSPL)'),
+    LabelPrinterLanguage.escPosRaster => _t(
+      'Receipt printer (ESC/POS)',
+      'ပြေစာစက် (ESC/POS)',
+    ),
+  };
+
+  Widget _settingDropdown<T>({
+    required Key key,
+    required String label,
+    required T value,
+    required List<T> values,
+    required String Function(T) labelOf,
+    required ValueChanged<T> onChanged,
+  }) {
+    return DropdownButtonFormField<T>(
+      key: key,
+      initialValue: value,
+      isExpanded: true,
+      decoration: InputDecoration(labelText: label, isDense: true),
+      items: values
+          .map(
+            (v) => DropdownMenuItem<T>(
+              value: v,
+              child: Text(labelOf(v), overflow: TextOverflow.ellipsis),
+            ),
+          )
+          .toList(),
+      onChanged: (v) {
+        if (v != null) onChanged(v);
+      },
+    );
+  }
+
+  Widget _buildPreview(BarcodeLabelItem? previewItem, BarcodeLabelPrintConfig config) {
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: PosColors.surface,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: PosColors.border),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  '${_t('Preview', 'နမူနာ')} • ${_labelSize.label}',
+                  style: const TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: PosColors.textSecondary,
+                  ),
+                ),
+              ),
+              if (previewItem != null && _items.length > 1)
+                Text(
+                  '${_previewIndex + 1} / ${_items.length}',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    color: PosColors.textSecondary,
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (previewItem == null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 28),
+              child: Text(
+                _t('Select a product', 'ပစ္စည်းတစ်ခု ရွေးပါ'),
+                style: const TextStyle(color: PosColors.textSecondary),
+              ),
+            )
+          else
+            Center(
+              child: Container(
+                key: const Key('barcode_label_preview_box'),
+                decoration: BoxDecoration(
+                  color: Colors.white,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(
+                    color: PosColors.textSecondary.withValues(alpha: 0.35),
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 8,
+                      offset: const Offset(0, 2),
+                    ),
+                  ],
+                ),
+                clipBehavior: Clip.antiAlias,
+                child: SizedBox(
+                  width: 240,
+                  height: 240 * (_labelSize.heightPx / _labelSize.widthPx),
+                  child: FittedBox(
+                    fit: BoxFit.contain,
+                    child: PrintableBarcodeLabelWidget(
+                      item: previewItem,
+                      config: config,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSettings() {
+    final sizeField = _settingDropdown<LabelSize>(
+      key: const Key('label_size_dropdown'),
+      label: _t('Label size', 'အရွယ်အစား'),
+      value: _labelSize,
+      values: LabelSize.values,
+      labelOf: (s) => s.label,
+      onChanged: (v) => setState(() => _labelSize = v),
+    );
+    final symbologyField = _settingDropdown<BarcodeSymbology>(
+      key: const Key('label_symbology_dropdown'),
+      label: _t('Barcode type', 'ဘားကုဒ်အမျိုးအစား'),
+      value: _symbology,
+      values: BarcodeSymbology.values,
+      labelOf: (s) => s.label,
+      onChanged: (v) => setState(() => _symbology = v),
+    );
+    final printerField = _settingDropdown<LabelPrinterLanguage>(
+      key: const Key('label_printer_protocol_dropdown'),
+      label: _t('Printer type', 'ပရင်တာအမျိုးအစား'),
+      value: _printerLanguage,
+      values: LabelPrinterLanguage.values,
+      labelOf: _printerLanguageLabel,
+      onChanged: (v) => setState(() => _printerLanguage = v),
+    );
+    final priceField = _settingDropdown<BarcodeLabelPriceMode>(
+      key: const Key('label_price_mode_dropdown'),
+      label: _t('Price', 'ဈေးနှုန်း'),
+      value: _priceMode,
+      values: BarcodeLabelPriceMode.values,
+      labelOf: _priceModeLabel,
+      onChanged: (v) => setState(() => _priceMode = v),
+    );
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Row(
+          children: [
+            Expanded(child: sizeField),
+            const SizedBox(width: 10),
+            Expanded(child: symbologyField),
+          ],
+        ),
+        const SizedBox(height: 10),
+        Row(
+          children: [
+            Expanded(child: printerField),
+            const SizedBox(width: 10),
+            Expanded(child: priceField),
+          ],
+        ),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          children: [
+            FilterChip(
+              label: Text(_t('Shop name', 'ဆိုင်အမည်')),
+              selected: _showShopName,
+              onSelected: (v) => setState(() => _showShopName = v),
+            ),
+            FilterChip(
+              label: const Text('SKU'),
+              selected: _showSku,
+              onSelected: (v) => setState(() => _showSku = v),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildQueueItem(int index) {
+    final item = _items[index];
+    final isSelected = index == _previewIndex;
+    return InkWell(
+      onTap: () => setState(() => _previewIndex = index),
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.fromLTRB(12, 10, 6, 10),
+        decoration: BoxDecoration(
+          color: isSelected
+              ? PosColors.primaryLight.withValues(alpha: 0.4)
+              : Colors.white,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? PosColors.primary : PosColors.border,
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        item.productName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 13.5,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        '${item.barcodeValue} • ${formatMmk(item.retailPrice)}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 12,
+                          color: PosColors.textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  decoration: BoxDecoration(
+                    color: PosColors.surfaceMuted,
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(color: PosColors.border),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      IconButton(
+                        tooltip: _t('Less', 'လျှော့'),
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        onPressed: () {
+                          setState(() {
+                            if (item.copies > 1) {
+                              _items[index] = item.copyWith(
+                                copies: item.copies - 1,
+                              );
+                            } else if (_items.length > 1) {
+                              _items.removeAt(index);
+                            }
+                          });
+                        },
+                        icon: const Icon(Icons.remove),
+                      ),
+                      Text(
+                        '${item.copies}',
+                        key: Key('label_copies_${item.sku}'),
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 14,
+                        ),
+                      ),
+                      IconButton(
+                        tooltip: _t('More', 'တိုး'),
+                        visualDensity: VisualDensity.compact,
+                        iconSize: 18,
+                        onPressed: () {
+                          setState(() {
+                            _items[index] = item.copyWith(
+                              copies: item.copies + 1,
+                            );
+                          });
+                        },
+                        icon: const Icon(Icons.add),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 6,
+              runSpacing: 6,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                OutlinedButton.icon(
+                  key: Key('generate_barcode_${item.sku}'),
+                  onPressed: _isSavingBarcode
+                      ? null
+                      : () => _generateAndAssignBarcode(index),
+                  icon: const Icon(Icons.auto_awesome, size: 15),
+                  label: Text(_t('New code', 'ကုဒ်အသစ်')),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+                OutlinedButton.icon(
+                  onPressed: () => _editBarcodeCode(index),
+                  icon: const Icon(Icons.edit_outlined, size: 15),
+                  label: Text(_t('Edit code', 'ကုဒ်ပြင်')),
+                  style: OutlinedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                  ),
+                ),
+                for (final preset in [5, 10, 20])
+                  ActionChip(
+                    label: Text('×$preset'),
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => setState(() {
+                      _items[index] = item.copyWith(copies: preset);
+                    }),
+                  ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    // Rebuild when the app language changes.
+    ref.watch(appLanguageProvider);
     final catalogProducts = ref.watch(catalogNotifierProvider).products;
     final printerState = ref.watch(printerNotifierProvider);
     final shopName =
@@ -246,17 +598,56 @@ class _BarcodeLabelPrintDialogState
       showSku: _showSku,
     );
     final totalCopies = _items.fold<int>(0, (sum, i) => sum + i.copies);
+    final connected = printerState.connectedDevice != null;
+
+    final queueHeader = Row(
+      children: [
+        Expanded(
+          child: Text(
+            '${_t('Products', 'ပစ္စည်းများ')} (${_items.length})',
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+          ),
+        ),
+        if (catalogProducts.isNotEmpty)
+          SizedBox(
+            width: 200,
+            child: DropdownButtonFormField<String>(
+              key: const Key('label_add_product_dropdown'),
+              initialValue: null,
+              isExpanded: true,
+              hint: Text(
+                _t('+ Add product', '+ ပစ္စည်းထည့်'),
+                overflow: TextOverflow.ellipsis,
+              ),
+              isDense: true,
+              items: catalogProducts
+                  .map(
+                    (p) => DropdownMenuItem(
+                      value: p.id,
+                      child: Text(p.name, overflow: TextOverflow.ellipsis),
+                    ),
+                  )
+                  .toList(),
+              onChanged: (id) {
+                if (id == null) return;
+                final p = catalogProducts.firstWhere((prod) => prod.id == id);
+                _addProductToQueue(p);
+              },
+            ),
+          ),
+      ],
+    );
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 680, maxHeight: 740),
+        constraints: const BoxConstraints(maxWidth: 760, maxHeight: 740),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+              padding: const EdgeInsets.fromLTRB(20, 14, 12, 12),
               child: Row(
                 children: [
                   Container(
@@ -271,25 +662,13 @@ class _BarcodeLabelPrintDialogState
                     ),
                   ),
                   const SizedBox(width: 10),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Barcode စတစ်ကာ ဖန်တီး & Print ထုတ်ခြင်း',
-                          style: TextStyle(
-                            fontSize: 16.5,
-                            fontWeight: FontWeight.w700,
-                          ),
-                        ),
-                        Text(
-                          'Thermal Label Printer (TSPL) နှင့် 58mm/80mm ESC/POS ပံ့ပိုးမှု',
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: PosColors.textSecondary,
-                          ),
-                        ),
-                      ],
+                  Expanded(
+                    child: Text(
+                      _t('Print Barcode Labels', 'ဘားကုဒ် စတစ်ကာ ထုတ်ရန်'),
+                      style: const TextStyle(
+                        fontSize: 16.5,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                   IconButton(
@@ -303,481 +682,82 @@ class _BarcodeLabelPrintDialogState
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(18),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Live Label Preview
-                    Container(
-                      padding: const EdgeInsets.all(14),
-                      decoration: BoxDecoration(
-                        color: PosColors.surface,
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: PosColors.border),
-                      ),
-                      child: Column(
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                'စတစ်ကာ နမူနာ (${_labelSize.label} • ${_labelSize.widthPx}×${_labelSize.heightPx}px)',
-                                style: const TextStyle(
-                                  fontSize: 12.5,
-                                  fontWeight: FontWeight.w700,
-                                  color: PosColors.textSecondary,
-                                ),
-                              ),
-                              if (previewItem != null)
-                                Text(
-                                  '${_previewIndex + 1} / ${_items.length}',
-                                  style: const TextStyle(
-                                    fontSize: 12,
-                                    color: PosColors.textSecondary,
-                                  ),
-                                ),
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          if (previewItem == null)
-                            const Padding(
-                              padding: EdgeInsets.symmetric(vertical: 28),
-                              child: Text(
-                                'ပစ္စည်းတစ်ခု ရွေးချယ်ပါ',
-                                style: TextStyle(
-                                  color: PosColors.textSecondary,
-                                ),
-                              ),
-                            )
-                          else
-                            Center(
-                              child: Container(
-                                key: const Key('barcode_label_preview_box'),
-                                decoration: BoxDecoration(
-                                  color: Colors.white,
-                                  borderRadius: BorderRadius.circular(8),
-                                  border: Border.all(
-                                    color: PosColors.textSecondary.withValues(
-                                      alpha: 0.35,
-                                    ),
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: 0.06,
-                                      ),
-                                      blurRadius: 8,
-                                      offset: const Offset(0, 2),
-                                    ),
-                                  ],
-                                ),
-                                clipBehavior: Clip.antiAlias,
-                                child: SizedBox(
-                                  width: 240,
-                                  height:
-                                      240 *
-                                      (_labelSize.heightPx /
-                                          _labelSize.widthPx),
-                                  child: FittedBox(
-                                    fit: BoxFit.contain,
-                                    child: PrintableBarcodeLabelWidget(
-                                      item: previewItem,
-                                      config: config,
-                                    ),
-                                  ),
-                                ),
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Label Settings
-                    Wrap(
-                      spacing: 10,
-                      runSpacing: 10,
-                      children: [
-                        SizedBox(
-                          width: 195,
-                          child: DropdownButtonFormField<LabelSize>(
-                            key: const Key('label_size_dropdown'),
-                            initialValue: _labelSize,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'စတစ်ကာ အရွယ်အစား',
-                              isDense: true,
-                            ),
-                            items: LabelSize.values
-                                .map(
-                                  (s) => DropdownMenuItem(
-                                    value: s,
-                                    child: Text(
-                                      s.label,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setState(() => _labelSize = v);
-                            },
-                          ),
-                        ),
-                        SizedBox(
-                          width: 195,
-                          child: DropdownButtonFormField<BarcodeSymbology>(
-                            key: const Key('label_symbology_dropdown'),
-                            initialValue: _symbology,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Barcode အမျိုးအစား',
-                              isDense: true,
-                            ),
-                            items: BarcodeSymbology.values
-                                .map(
-                                  (s) => DropdownMenuItem(
-                                    value: s,
-                                    child: Text(
-                                      s.label,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setState(() => _symbology = v);
-                            },
-                          ),
-                        ),
-                        SizedBox(
-                          width: 215,
-                          child: DropdownButtonFormField<LabelPrinterLanguage>(
-                            key: const Key('label_printer_protocol_dropdown'),
-                            initialValue: _printerLanguage,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'Printer စနစ်',
-                              isDense: true,
-                            ),
-                            items: LabelPrinterLanguage.values
-                                .map(
-                                  (l) => DropdownMenuItem(
-                                    value: l,
-                                    child: Text(
-                                      l.label,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) {
-                                setState(() => _printerLanguage = v);
-                              }
-                            },
-                          ),
-                        ),
-                        SizedBox(
-                          width: 195,
-                          child: DropdownButtonFormField<BarcodeLabelPriceMode>(
-                            key: const Key('label_price_mode_dropdown'),
-                            initialValue: _priceMode,
-                            isExpanded: true,
-                            decoration: const InputDecoration(
-                              labelText: 'ဈေးနှုန်း ဖော်ပြမှု',
-                              isDense: true,
-                            ),
-                            items: BarcodeLabelPriceMode.values
-                                .map(
-                                  (m) => DropdownMenuItem(
-                                    value: m,
-                                    child: Text(
-                                      m.label,
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                )
-                                .toList(),
-                            onChanged: (v) {
-                              if (v != null) setState(() => _priceMode = v);
-                            },
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-                    Wrap(
-                      spacing: 12,
-                      children: [
-                        FilterChip(
-                          label: const Text('ဆိုင်အမည် ထည့်မည်'),
-                          selected: _showShopName,
-                          onSelected: (v) => setState(() => _showShopName = v),
-                        ),
-                        FilterChip(
-                          label: const Text('SKU ဖော်ပြမည်'),
-                          selected: _showSku,
-                          onSelected: (v) => setState(() => _showSku = v),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Add Product to Label Queue
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Text(
-                            'Print ထုတ်မည့် ပစ္စည်းများ',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w700,
-                            ),
-                          ),
-                        ),
-                        if (catalogProducts.isNotEmpty)
-                          SizedBox(
-                            width: 220,
-                            child: DropdownButtonFormField<String>(
-                              key: const Key('label_add_product_dropdown'),
-                              initialValue: null,
-                              isExpanded: true,
-                              hint: const Text(
-                                '+ ပစ္စည်းထပ်ထည့်ရန်',
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              isDense: true,
-                              items: catalogProducts
-                                  .map(
-                                    (p) => DropdownMenuItem(
-                                      value: p.id,
-                                      child: Text(
-                                        p.name,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  )
-                                  .toList(),
-                              onChanged: (id) {
-                                if (id == null) return;
-                                final p = catalogProducts.firstWhere(
-                                  (prod) => prod.id == id,
-                                );
-                                _addProductToQueue(p);
-                              },
-                            ),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 8),
-
-                    ...List.generate(_items.length, (index) {
-                      final item = _items[index];
-                      final isSelected = index == _previewIndex;
-                      return InkWell(
-                        onTap: () => setState(() => _previewIndex = index),
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          margin: const EdgeInsets.only(bottom: 8),
-                          padding: const EdgeInsets.all(12),
-                          decoration: BoxDecoration(
-                            color: isSelected
-                                ? PosColors.primaryLight.withValues(alpha: 0.4)
-                                : Colors.white,
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(
-                              color: isSelected
-                                  ? PosColors.primary
-                                  : PosColors.border,
-                            ),
-                          ),
-                          child: Column(
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final wide = constraints.maxWidth >= 640;
+                    final top = wide
+                        ? Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          item.productName,
-                                          style: const TextStyle(
-                                            fontWeight: FontWeight.w700,
-                                            fontSize: 13.5,
-                                          ),
-                                        ),
-                                        Text(
-                                          'Barcode: ${item.barcodeValue} • ${formatMmk(item.retailPrice)}',
-                                          style: const TextStyle(
-                                            fontSize: 12,
-                                            color: PosColors.textSecondary,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'အရေအတွက် လျှော့',
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: () {
-                                      setState(() {
-                                        if (item.copies > 1) {
-                                          _items[index] = item.copyWith(
-                                            copies: item.copies - 1,
-                                          );
-                                        } else if (_items.length > 1) {
-                                          _items.removeAt(index);
-                                        }
-                                      });
-                                    },
-                                    icon: const Icon(
-                                      Icons.remove_circle_outline,
-                                    ),
-                                  ),
-                                  Text(
-                                    '${item.copies}',
-                                    key: Key('label_copies_${item.sku}'),
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.w800,
-                                      fontSize: 14,
-                                    ),
-                                  ),
-                                  IconButton(
-                                    tooltip: 'အရေအတွက် တိုး',
-                                    visualDensity: VisualDensity.compact,
-                                    onPressed: () {
-                                      setState(() {
-                                        _items[index] = item.copyWith(
-                                          copies: item.copies + 1,
-                                        );
-                                      });
-                                    },
-                                    icon: const Icon(Icons.add_circle_outline),
-                                  ),
-                                ],
+                              SizedBox(
+                                width: 290,
+                                child: _buildPreview(previewItem, config),
                               ),
-                              const SizedBox(height: 6),
-                              Wrap(
-                                spacing: 6,
-                                runSpacing: 6,
-                                children: [
-                                  OutlinedButton.icon(
-                                    key: Key('generate_barcode_${item.sku}'),
-                                    onPressed: _isSavingBarcode
-                                        ? null
-                                        : () =>
-                                              _generateAndAssignBarcode(index),
-                                    icon: const Icon(
-                                      Icons.auto_awesome,
-                                      size: 15,
-                                    ),
-                                    label: const Text(
-                                      'ကိုယ်ပိုင် Barcode ဖန်တီးမည်',
-                                    ),
-                                    style: OutlinedButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                  ),
-                                  OutlinedButton.icon(
-                                    onPressed: () => _editBarcodeCode(index),
-                                    icon: const Icon(
-                                      Icons.edit_outlined,
-                                      size: 15,
-                                    ),
-                                    label: const Text('ကုဒ်ပြင်မည်'),
-                                    style: OutlinedButton.styleFrom(
-                                      visualDensity: VisualDensity.compact,
-                                    ),
-                                  ),
-                                  for (final preset in [1, 5, 10, 20])
-                                    ActionChip(
-                                      label: Text('×$preset'),
-                                      visualDensity: VisualDensity.compact,
-                                      onPressed: () => setState(() {
-                                        _items[index] = item.copyWith(
-                                          copies: preset,
-                                        );
-                                      }),
-                                    ),
-                                ],
-                              ),
+                              const SizedBox(width: 16),
+                              Expanded(child: _buildSettings()),
                             ],
-                          ),
-                        ),
-                      );
-                    }),
-
-                    // Connected printer bar
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: printerState.connectedDevice != null
-                            ? PosColors.primaryLight.withValues(alpha: 0.45)
-                            : PosColors.warning.withValues(alpha: 0.12),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: printerState.connectedDevice != null
-                              ? PosColors.primary.withValues(alpha: 0.35)
-                              : PosColors.warning.withValues(alpha: 0.35),
-                        ),
-                      ),
-                      child: Row(
-                        children: [
-                          Icon(
-                            printerState.connectedDevice != null
-                                ? Icons.print_outlined
-                                : Icons.print_disabled_outlined,
-                            size: 18,
-                            color: printerState.connectedDevice != null
-                                ? PosColors.primary
-                                : PosColors.warning,
-                          ),
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              printerState.connectedDevice != null
-                                  ? 'Printer: ${printerState.connectedDevice!.name}'
-                                  : 'Printer ချိတ်ဆက်ထားခြင်း မရှိသေးပါ။',
-                              style: const TextStyle(
-                                fontSize: 12.5,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                          TextButton(
-                            onPressed: () => showDialog<void>(
-                              context: context,
-                              builder: (_) => const PrinterSettingsDialog(),
-                            ),
-                            child: Text(
-                              printerState.connectedDevice != null
-                                  ? 'ပြောင်းမည်'
-                                  : 'ချိတ်ဆက်မည်',
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
+                          )
+                        : Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              _buildPreview(previewItem, config),
+                              const SizedBox(height: 14),
+                              _buildSettings(),
+                            ],
+                          );
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        top,
+                        const SizedBox(height: 16),
+                        queueHeader,
+                        const SizedBox(height: 8),
+                        ...List.generate(_items.length, _buildQueueItem),
+                      ],
+                    );
+                  },
                 ),
               ),
             ),
             const Divider(height: 1, color: PosColors.border),
             Padding(
-              padding: const EdgeInsets.fromLTRB(18, 12, 18, 16),
-              child: Wrap(
-                alignment: WrapAlignment.end,
-                spacing: 8,
-                runSpacing: 8,
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+              child: Row(
                 children: [
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('ပိတ်မည်'),
+                  Icon(
+                    connected
+                        ? Icons.print_outlined
+                        : Icons.print_disabled_outlined,
+                    size: 18,
+                    color: connected ? PosColors.primary : PosColors.warning,
                   ),
-                  const SizedBox(width: 4),
+                  const SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      connected
+                          ? printerState.connectedDevice!.name
+                          : _t('No printer', 'ပရင်တာ မချိတ်ရသေး'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  TextButton(
+                    key: const Key('label_printer_settings_button'),
+                    onPressed: () => showDialog<void>(
+                      context: context,
+                      builder: (_) => const PrinterSettingsDialog(),
+                    ),
+                    child: Text(
+                      connected
+                          ? _t('Change', 'ပြောင်းမည်')
+                          : _t('Connect', 'ချိတ်ဆက်မည်'),
+                    ),
+                  ),
+                  const Spacer(),
                   FilledButton.icon(
                     key: const Key('print_barcode_labels_button'),
                     onPressed: printerState.isPrinting || _items.isEmpty
@@ -786,8 +766,8 @@ class _BarcodeLabelPrintDialogState
                     icon: const Icon(Icons.print),
                     label: Text(
                       printerState.isPrinting
-                          ? 'Print ထုတ်နေသည်...'
-                          : 'စတစ်ကာ Print ထုတ်မည် ($totalCopies)',
+                          ? _t('Printing...', 'ထုတ်နေသည်...')
+                          : '${_t('Print', 'ထုတ်မည်')} ($totalCopies)',
                     ),
                     style: FilledButton.styleFrom(
                       backgroundColor: PosColors.primary,

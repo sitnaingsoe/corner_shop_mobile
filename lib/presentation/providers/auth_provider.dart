@@ -198,6 +198,7 @@ class AuthNotifier extends Notifier<AuthState> {
 
   Timer? _licenseTimer;
   bool _accountCheckInFlight = false;
+  String? _loadedPosTenantId;
   Completer<bool>? _legacyConfirmCompleter;
 
   @override
@@ -271,6 +272,27 @@ class AuthNotifier extends Notifier<AuthState> {
               .read(restoreSessionUseCaseProvider)
               .execute();
           await _activateSession(restored);
+        } on PosException catch (e) {
+          final isLicenseBlock =
+              e.code == 'LICENSE_EXPIRED' ||
+              e.code == 'TENANT_SUSPENDED' ||
+              e.code == 'SUBSCRIPTION_INACTIVE';
+          final cached = isLicenseBlock
+              ? await ref.read(authLocalStoreProvider).loadUserSession()
+              : null;
+          if (cached != null) {
+            ref.read(activeTenantIdProvider.notifier).setTenant(cached.shop.id);
+            ref
+                .read(activeShopNameProvider.notifier)
+                .setShopName(cached.shop.name);
+            state = state.copyWith(
+              session: cached,
+              accountStatus: AccountAccessStatus.blocked,
+            );
+          } else {
+            await _authRepo.logout();
+            state = state.copyWith(session: null, license: null);
+          }
         } catch (_) {
           await _authRepo.logout();
           state = state.copyWith(session: null, license: null);
@@ -563,6 +585,7 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<bool> _activateSession(UserSession session) async {
     // Keep the new session in state so the license check can run for it.
     // POS is not shown while the status is still unknown.
+    _loadedPosTenantId = null;
     state = state.copyWith(
       session: session,
       isDemoMode: false,
@@ -576,12 +599,28 @@ class AuthNotifier extends Notifier<AuthState> {
 
     // Fetch the license right after login. POS opens only when the server
     // says the shop can use the app (canUseApp = true).
-    final status = await checkAccountValidity();
+    // Keep the session & tenant when blocked/expired so _AccessBlockedScreen
+    // can let the user retry after renewal or back up their local data.
+    final status = await _checkAccountValidity(
+      session,
+      logoutOnFailure: false,
+    );
     if (status != AccountAccessStatus.active) {
-      state = state.copyWith(session: null, isLoading: false);
+      if (state.session != null) {
+        ref.read(activeTenantIdProvider.notifier).setTenant(session.shop.id);
+        ref
+            .read(activeShopNameProvider.notifier)
+            .setShopName(session.shop.name);
+      }
+      state = state.copyWith(isLoading: false);
       return false;
     }
 
+    await _loadTenantPosData(session);
+    return true;
+  }
+
+  Future<void> _loadTenantPosData(UserSession session) async {
     // Copy old single-account data to this shop only when ownership is proven.
     // Shop name alone is not enough because two owners can share a shop name.
     LegacyDatabaseReport? legacyPending;
@@ -649,6 +688,7 @@ class AuthNotifier extends Notifier<AuthState> {
     await ref.read(receiptProfileProvider.notifier).load(session);
     await ref.read(mmqrProfileProvider.notifier).load(session);
 
+    _loadedPosTenantId = session.shop.id;
     state = state.copyWith(
       session: session,
       isLoading: false,
@@ -663,7 +703,6 @@ class AuthNotifier extends Notifier<AuthState> {
             .probeConnectivityAndAutoSync(),
       );
     }
-    return true;
   }
 
   /// Checks account validity with Platform Admin.
@@ -699,7 +738,15 @@ class AuthNotifier extends Notifier<AuthState> {
     if (_accountCheckInFlight) return state.accountStatus;
     _accountCheckInFlight = true;
     try {
-      return await _checkAccountValidity(session, logoutOnFailure: false);
+      final status = await _checkAccountValidity(
+        session,
+        logoutOnFailure: false,
+      );
+      if (status == AccountAccessStatus.active &&
+          _loadedPosTenantId != session.shop.id) {
+        await _loadTenantPosData(session);
+      }
+      return status;
     } finally {
       _accountCheckInFlight = false;
     }
@@ -775,12 +822,13 @@ class AuthNotifier extends Notifier<AuthState> {
       if (e.code != 'NETWORK_ERROR') {
         // TENANT_SUSPENDED, SUBSCRIPTION_INACTIVE, LICENSE_EXPIRED,
         // UNAUTHORIZED and any other server denial close POS access.
+        final mustLogout = e.code == 'UNAUTHORIZED';
         await _denyAccess(
-          e.code == 'UNAUTHORIZED'
+          mustLogout
               ? 'အကောင့်ဝင်ရောက်မှု သက်တမ်းကုန်သွားပါပြီ။ ပြန်လည်ဝင်ရောက်ပါ။'
               : accountAccessMessage(AccountAccessStatus.blocked),
           AccountAccessStatus.blocked,
-          logoutOnFailure: logoutOnFailure,
+          logoutOnFailure: logoutOnFailure && mustLogout,
           warnFirst: state.hasPosAccess,
         );
         return AccountAccessStatus.blocked;
@@ -856,6 +904,7 @@ class AuthNotifier extends Notifier<AuthState> {
       return;
     }
     _stopLicenseTimer();
+    _loadedPosTenantId = null;
     await _authRepo.logout();
     ref.read(catalogNotifierProvider.notifier).reset();
     ref.read(cartNotifierProvider.notifier).reset();
@@ -882,14 +931,26 @@ class AuthNotifier extends Notifier<AuthState> {
   Future<void> confirmAccessClose() async {
     final notice = state.accessWarning;
     if (notice == null) return;
-    await _forceLoginWithNotice(
-      notice,
-      state.accessWarningStatus ?? AccountAccessStatus.graceExpired,
-    );
+    final status = state.accessWarningStatus ?? AccountAccessStatus.graceExpired;
+    // Keep the session & tenant for license/grace blocks so _AccessBlockedScreen
+    // lets the user back up local data or retry after renewal.
+    if (state.session != null &&
+        (status == AccountAccessStatus.blocked ||
+            status == AccountAccessStatus.graceExpired)) {
+      state = state.copyWith(
+        accountStatus: status,
+        accessWarning: null,
+        accessWarningStatus: null,
+        accessWarningUntil: null,
+      );
+      return;
+    }
+    await _forceLoginWithNotice(notice, status);
   }
 
   Future<void> logout() async {
     _stopLicenseTimer();
+    _loadedPosTenantId = null;
     await _authRepo.logout();
     ref.read(catalogNotifierProvider.notifier).reset();
     ref.read(cartNotifierProvider.notifier).reset();
