@@ -1,7 +1,10 @@
+import 'dart:convert';
+
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/printer_entities.dart';
+import '../../domain/entities/product_entities.dart';
 import '../../domain/entities/shop_entities.dart';
 
 /// App settings storage (connection mode/URL, tax, printer).
@@ -30,6 +33,8 @@ class SessionPreferences {
   PrinterDevice? _memoryPrinter;
   final Map<String, ReceiptShopProfile> _memoryReceiptProfiles = {};
   final Map<String, MmqrProfile> _memoryMmqrProfiles = {};
+  final Map<String, List<String>> _memoryFavoriteProductIds = {};
+  final Map<String, Map<String, PriceReviewItem>> _memoryPriceReviewItems = {};
 
   Future<ConnectionConfig> load() async {
     if (!enabled) return _memoryConfig;
@@ -178,5 +183,76 @@ class SessionPreferences {
     await prefs.setString(_keyPrinterAddress, device.address);
     await prefs.setString(_keyPrinterType, device.connectionType.apiValue);
     await prefs.setInt(_keyPrinterPaperWidth, device.paperWidthMm);
+  }
+
+  /// Loads pinned quick-sell / favorite product IDs for [tenantId].
+  Future<List<String>> loadFavoriteProductIds(String tenantId) async {
+    if (!enabled) {
+      return List<String>.from(_memoryFavoriteProductIds[tenantId] ?? const []);
+    }
+    final prefs = await SharedPreferences.getInstance();
+    return List<String>.from(
+      prefs.getStringList('cs_favorite_products_$tenantId') ?? const [],
+    );
+  }
+
+  Future<void> saveFavoriteProductIds(
+    String tenantId,
+    List<String> productIds,
+  ) async {
+    final cleaned = productIds
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toSet()
+        .toList();
+    _memoryFavoriteProductIds[tenantId] = cleaned;
+    if (!enabled) return;
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setStringList('cs_favorite_products_$tenantId', cleaned);
+  }
+
+  /// Loads products flagged for selling-price review after a cost price change.
+  Future<Map<String, PriceReviewItem>> loadPriceReviewItems(
+    String tenantId,
+  ) async {
+    if (!enabled) {
+      return Map<String, PriceReviewItem>.from(
+        _memoryPriceReviewItems[tenantId] ?? const {},
+      );
+    }
+    final prefs = await SharedPreferences.getInstance();
+    final raw = prefs.getString('cs_price_review_items_$tenantId');
+    if (raw == null || raw.trim().isEmpty) return const {};
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is! List) return const {};
+      final result = <String, PriceReviewItem>{};
+      for (final item in decoded) {
+        if (item is Map<String, dynamic>) {
+          final parsed = PriceReviewItem.fromJson(item);
+          if (parsed.productId.isNotEmpty) {
+            result[parsed.productId] = parsed;
+          }
+        }
+      }
+      return result;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<void> savePriceReviewItems(
+    String tenantId,
+    Map<String, PriceReviewItem> items,
+  ) async {
+    _memoryPriceReviewItems[tenantId] = Map<String, PriceReviewItem>.from(items);
+    if (!enabled) return;
+    final prefs = await SharedPreferences.getInstance();
+    if (items.isEmpty) {
+      await prefs.remove('cs_price_review_items_$tenantId');
+      return;
+    }
+    final encoded = jsonEncode(items.values.map((e) => e.toJson()).toList());
+    await prefs.setString('cs_price_review_items_$tenantId', encoded);
   }
 }

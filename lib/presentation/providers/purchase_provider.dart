@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../domain/entities/pos_enums.dart';
+import '../../domain/entities/product_entities.dart';
 import '../../domain/entities/purchase_entities.dart';
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
@@ -201,11 +202,18 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
     int paidNow = 0,
     PaymentMethod paymentMethod = PaymentMethod.cash,
     String? referenceNo,
+    bool deductFromCashDrawer = true,
   }) async {
     final session = ref.read(authNotifierProvider).session;
     if (session == null) {
       return (order: null, error: 'အကောင့်ဝင်ထားခြင်း မရှိပါ။');
     }
+    final beforeCosts = receiveImmediately
+        ? {
+            for (final p in ref.read(catalogNotifierProvider).products)
+              p.id: p.costPrice,
+          }
+        : const <String, int>{};
     try {
       final order = await _repo.createPurchaseOrder(
         session: session,
@@ -216,12 +224,42 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
         paidNow: paidNow,
         paymentMethod: paymentMethod,
         referenceNo: referenceNo,
+        deductFromCashDrawer: deductFromCashDrawer,
       );
       await _syncAfterStockOrPayment(
         session: session,
         refreshInventoryAndCatalog: receiveImmediately,
-        refreshShift: receiveImmediately && paidNow > 0,
+        refreshShift: receiveImmediately && paidNow > 0 && deductFromCashDrawer,
       );
+      if (receiveImmediately) {
+        final afterById = {
+          for (final p in ref.read(catalogNotifierProvider).products) p.id: p,
+        };
+        final now = DateTime.now();
+        final reviewItems = <PriceReviewItem>[];
+        for (final item in order.items) {
+          final prevCost = beforeCosts[item.productId];
+          final updatedProd = afterById[item.productId];
+          if (prevCost != null &&
+              updatedProd != null &&
+              updatedProd.costPrice != prevCost) {
+            reviewItems.add(
+              PriceReviewItem(
+                productId: item.productId,
+                previousCostPrice: prevCost,
+                newCostPrice: updatedProd.costPrice,
+                changedAt: now,
+                poNumber: order.poNumber,
+              ),
+            );
+          }
+        }
+        if (reviewItems.isNotEmpty) {
+          await ref
+              .read(catalogNotifierProvider.notifier)
+              .markProductsForPriceReview(reviewItems);
+        }
+      }
       return (order: order, error: null);
     } on PosException catch (e) {
       return (order: null, error: e.message);
@@ -240,6 +278,7 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
     required PaymentMethod paymentMethod,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   }) async {
     final session = ref.read(authNotifierProvider).session;
     if (session == null) {
@@ -258,12 +297,30 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
         paymentMethod: paymentMethod,
         referenceNo: referenceNo,
         note: note,
+        deductFromCashDrawer: deductFromCashDrawer,
       );
       await _syncAfterStockOrPayment(
         session: session,
         refreshInventoryAndCatalog: true,
-        refreshShift: paidNow > 0,
+        refreshShift: paidNow > 0 && deductFromCashDrawer,
       );
+      final now = DateTime.now();
+      final reviewItems = [
+        for (final c in res.costUpdates)
+          if (c.newWeightedCostPrice != c.previousCostPrice)
+            PriceReviewItem(
+              productId: c.productId,
+              previousCostPrice: c.previousCostPrice,
+              newCostPrice: c.newWeightedCostPrice,
+              changedAt: now,
+              poNumber: res.order.poNumber,
+            ),
+      ];
+      if (reviewItems.isNotEmpty) {
+        await ref
+            .read(catalogNotifierProvider.notifier)
+            .markProductsForPriceReview(reviewItems);
+      }
       return (order: res.order, costUpdates: res.costUpdates, error: null);
     } on PosException catch (e) {
       return (
@@ -308,6 +365,7 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
     String? purchaseOrderId,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   }) async {
     final session = ref.read(authNotifierProvider).session;
     if (session == null) {
@@ -322,11 +380,12 @@ class PurchaseNotifier extends Notifier<PurchaseState> {
         purchaseOrderId: purchaseOrderId,
         referenceNo: referenceNo,
         note: note,
+        deductFromCashDrawer: deductFromCashDrawer,
       );
       await _syncAfterStockOrPayment(
         session: session,
         refreshInventoryAndCatalog: false,
-        refreshShift: paymentMethod == PaymentMethod.cash,
+        refreshShift: paymentMethod == PaymentMethod.cash && deductFromCashDrawer,
       );
       return (entry: entry, error: null);
     } on PosException catch (e) {

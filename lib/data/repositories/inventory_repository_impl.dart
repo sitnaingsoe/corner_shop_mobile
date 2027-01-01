@@ -48,6 +48,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required StockAdjustmentType movementType,
     required double qtyChange,
     String? note,
+    DateTime? expiryDate,
   }) async {
     final live = await _isLive();
     await _local.adjustLocalStock(
@@ -56,6 +57,7 @@ class InventoryRepositoryImpl implements InventoryRepository {
       movementType: movementType,
       qtyChange: qtyChange,
       note: note,
+      expiryDate: expiryDate,
       syncStatus: live ? SyncStatus.pending : SyncStatus.synced,
     );
     if (live) {
@@ -108,5 +110,13 @@ class InventoryRepositoryImpl implements InventoryRepository {
     required UserSession session,
   }) async {
     return _local.getLocalLowStockItems(session.counter.id);
+  }
+
+  @override
+  Future<List<ExpiringStockItem>> fetchExpiringStockItems({
+    required UserSession session,
+    int withinDays = 30,
+  }) async {
+    return _local.getLocalExpiringStockItems(withinDays: withinDays);
   }
 }

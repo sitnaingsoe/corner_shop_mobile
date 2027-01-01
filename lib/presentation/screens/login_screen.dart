@@ -21,6 +21,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   late final TextEditingController _serverUrlController;
   bool _obscurePassword = true;
   bool _showServerSettings = false;
+  bool _submittingLive = false;
+  bool _submittingDemo = false;
 
   @override
   void initState() {
@@ -39,21 +41,33 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   }
 
   Future<void> _startDemo() async {
-    await ref.read(authNotifierProvider.notifier).startDemoMode();
+    if (_submittingLive || _submittingDemo) return;
+    setState(() => _submittingDemo = true);
+    try {
+      await ref.read(authNotifierProvider.notifier).startDemoMode();
+    } finally {
+      if (mounted) setState(() => _submittingDemo = false);
+    }
   }
 
   Future<void> _submit() async {
+    if (_submittingLive || _submittingDemo) return;
     if (!(_formKey.currentState?.validate() ?? false)) return;
-    final notifier = ref.read(authNotifierProvider.notifier);
-    final ok = await notifier.configureConnection(
-      useLiveServer: true,
-      serverUrl: _serverUrlController.text,
-    );
-    if (!ok) return;
-    await notifier.login(
-      email: _emailController.text,
-      password: _passwordController.text,
-    );
+    setState(() => _submittingLive = true);
+    try {
+      final notifier = ref.read(authNotifierProvider.notifier);
+      final ok = await notifier.configureConnection(
+        useLiveServer: true,
+        serverUrl: _serverUrlController.text,
+      );
+      if (!ok) return;
+      await notifier.login(
+        email: _emailController.text,
+        password: _passwordController.text,
+      );
+    } finally {
+      if (mounted) setState(() => _submittingLive = false);
+    }
   }
 
   @override
@@ -328,7 +342,12 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const SizedBox(height: 20),
                         FilledButton(
                           key: const Key('login_submit_button'),
-                          onPressed: state.isLoading ? null : _submit,
+                          onPressed:
+                              (state.isLoading ||
+                                  _submittingLive ||
+                                  _submittingDemo)
+                              ? null
+                              : _submit,
                           style: FilledButton.styleFrom(
                             backgroundColor: PosColors.primary,
                             padding: const EdgeInsets.symmetric(vertical: 16),
@@ -336,7 +355,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               borderRadius: BorderRadius.circular(14),
                             ),
                           ),
-                          child: state.isLoading
+                          child: _submittingLive
                               ? const SizedBox(
                                   width: 20,
                                   height: 20,
@@ -356,7 +375,10 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         const SizedBox(height: 22),
                         OutlinedButton.icon(
                           key: const Key('pin_login_button'),
-                          onPressed: state.isLoading
+                          onPressed:
+                              (state.isLoading ||
+                                  _submittingLive ||
+                                  _submittingDemo)
                               ? null
                               : () => showStaffPinSwitchDialog(context),
                           icon: const Icon(Icons.pin_outlined, size: 18),
@@ -391,8 +413,13 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               const SizedBox(height: 8),
                               FilledButton.icon(
                                 key: const Key('demo_login_button'),
-                                onPressed: state.isLoading ? null : _startDemo,
-                                icon: state.isLoading
+                                onPressed:
+                                    (state.isLoading ||
+                                        _submittingLive ||
+                                        _submittingDemo)
+                                    ? null
+                                    : _startDemo,
+                                icon: _submittingDemo
                                     ? const SizedBox(
                                         width: 16,
                                         height: 16,

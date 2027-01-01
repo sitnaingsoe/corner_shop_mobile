@@ -224,3 +224,44 @@ class UpdateProductInput {
   final int? warrantyMonths;
   final String? dimensions;
 }
+
+/// Tracks a product whose cost price recently changed so the owner is reminded
+/// to review and update its selling price.
+class PriceReviewItem {
+  const PriceReviewItem({
+    required this.productId,
+    required this.previousCostPrice,
+    required this.newCostPrice,
+    required this.changedAt,
+    this.poNumber,
+  });
+
+  final String productId;
+  final int previousCostPrice;
+  final int newCostPrice;
+  final DateTime changedAt;
+  final String? poNumber;
+
+  int get costDiff => newCostPrice - previousCostPrice;
+  bool get isIncrease => costDiff > 0;
+
+  Map<String, dynamic> toJson() => {
+    'productId': productId,
+    'previousCostPrice': previousCostPrice,
+    'newCostPrice': newCostPrice,
+    'changedAt': changedAt.toIso8601String(),
+    'poNumber': poNumber,
+  };
+
+  factory PriceReviewItem.fromJson(Map<String, dynamic> json) {
+    return PriceReviewItem(
+      productId: (json['productId'] as String? ?? '').trim(),
+      previousCostPrice: (json['previousCostPrice'] as num?)?.round() ?? 0,
+      newCostPrice: (json['newCostPrice'] as num?)?.round() ?? 0,
+      changedAt:
+          DateTime.tryParse(json['changedAt'] as String? ?? '') ??
+          DateTime.now(),
+      poNumber: json['poNumber'] as String?,
+    );
+  }
+}

@@ -200,87 +200,109 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
     final overdueTotal = state.overduePayableTotal;
     final overdueCount = state.overdueSupplierCount;
 
+    final scrollableSummary = Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          PosKpiStrip(
+            tiles: [
+              PosKpiTile(
+                icon: Icons.payments_outlined,
+                label: english ? 'Total AP' : 'ပေးရန်ကျန် (AP)',
+                value: formatMmk(state.totalPayable),
+                accentColor: state.totalPayable > 0
+                    ? PosColors.danger
+                    : PosColors.success,
+              ),
+              if (_isApOnly || overdueTotal > 0)
+                PosKpiTile(
+                  icon: Icons.event_busy_outlined,
+                  label: english
+                      ? 'Overdue ($overdueCount)'
+                      : 'ရက်လွန် ($overdueCount ဦး)',
+                  value: formatMmk(overdueTotal),
+                  accentColor: overdueTotal > 0
+                      ? PosColors.danger
+                      : PosColors.success,
+                ),
+              PosKpiTile(
+                icon: Icons.warning_amber_rounded,
+                label: english ? 'With Payable' : 'ပေးရန်ကျန်ရှိသူ',
+                value: '${state.indebtedSupplierCount}',
+                accentColor: state.indebtedSupplierCount > 0
+                    ? PosColors.warning
+                    : PosColors.success,
+              ),
+              PosKpiTile(
+                icon: Icons.storefront_outlined,
+                label: english ? 'Suppliers' : 'Supplier',
+                value: '${state.suppliers.length}',
+              ),
+            ],
+          ),
+          if (_isApOnly && state.totalPayable > 0) ...[
+            const SizedBox(height: 8),
+            _ApAgingBar(
+              days0To7: aging.days0To7,
+              days8To30: aging.days8To30,
+              days31Plus: aging.days31Plus,
+              english: english,
+            ),
+          ],
+        ],
+      ),
+    );
+
     return Column(
       children: [
         Container(
-          color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 12),
+          color: PosColors.cardOf(context),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PosPageHeader(
-                icon: _isApOnly
-                    ? Icons.request_quote_outlined
-                    : Icons.local_shipping_outlined,
-                accentColor: _isApOnly && state.totalPayable > 0
-                    ? PosColors.danger
-                    : PosColors.primary,
-                title: _isApOnly
-                    ? 'ပေးရန်ကျန် (AP)'
-                    : 'ပစ္စည်းပေးသွင်းသူများ',
-                trailing: canManage && !_isApOnly
-                    ? IconButton.filled(
-                        key: const Key('add_supplier_button'),
-                        tooltip: english ? 'New Supplier' : 'Supplier အသစ်',
-                        onPressed: () => _openSupplierForm(),
-                        style: IconButton.styleFrom(
-                          backgroundColor: PosColors.primary,
-                          foregroundColor: Colors.white,
-                        ),
-                        icon: const Icon(Icons.add_business_outlined, size: 20),
-                      )
-                    : null,
-              ),
-              const SizedBox(height: 10),
-              PosKpiStrip(
-                tiles: [
-                  PosKpiTile(
-                    icon: Icons.payments_outlined,
-                    label: english
-                        ? 'Total AP Payable'
-                        : 'စုစုပေါင်း ပေးရန်ကျန် (AP)',
-                    value: formatMmk(state.totalPayable),
-                    accentColor: state.totalPayable > 0
-                        ? PosColors.danger
-                        : PosColors.success,
-                  ),
-                  if (_isApOnly || overdueTotal > 0)
-                    PosKpiTile(
-                      icon: Icons.event_busy_outlined,
-                      label: english
-                          ? 'Overdue ($overdueCount)'
-                          : 'ရက်လွန် ($overdueCount ဦး)',
-                      value: formatMmk(overdueTotal),
-                      accentColor: overdueTotal > 0
-                          ? PosColors.danger
-                          : PosColors.success,
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _isApOnly
+                          ? (english ? 'Accounts Payable' : 'ပေးရန်ကျန် (AP)')
+                          : (english ? 'Suppliers' : 'ပစ္စည်းပေးသွင်းသူများ'),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: PosColors.textPrimary,
+                      ),
                     ),
-                  PosKpiTile(
-                    icon: Icons.warning_amber_rounded,
-                    label: english ? 'With Payable' : 'ပေးရန်ကျန်ရှိသူ',
-                    value: '${state.indebtedSupplierCount}',
-                    accentColor: state.indebtedSupplierCount > 0
-                        ? PosColors.warning
-                        : PosColors.success,
                   ),
-                  PosKpiTile(
-                    icon: Icons.storefront_outlined,
-                    label: english ? 'Suppliers' : 'Supplier စုစုပေါင်း',
-                    value: '${state.suppliers.length}',
-                  ),
+                  if (_tabIndex == 0)
+                    _SupplierViewModeToggle(
+                      mode: viewMode,
+                      onChanged: (m) => setState(() => _viewModeOverride = m),
+                    ),
+                  if (canManage && !_isApOnly) ...[
+                    const SizedBox(width: 6),
+                    IconButton.filled(
+                      key: const Key('add_supplier_button'),
+                      tooltip: english ? 'New Supplier' : 'Supplier အသစ်',
+                      onPressed: () => _openSupplierForm(),
+                      visualDensity: VisualDensity.compact,
+                      style: IconButton.styleFrom(
+                        backgroundColor: PosColors.primary,
+                        foregroundColor: Colors.white,
+                        minimumSize: const Size(36, 36),
+                        padding: EdgeInsets.zero,
+                      ),
+                      icon: const Icon(Icons.add_business_outlined, size: 19),
+                    ),
+                  ],
                 ],
               ),
-              if (_isApOnly && state.totalPayable > 0) ...[
-                const SizedBox(height: 8),
-                _ApAgingBar(
-                  days0To7: aging.days0To7,
-                  days8To30: aging.days8To30,
-                  days31Plus: aging.days31Plus,
-                  english: english,
-                ),
-              ],
               if (!_isSuppliersOnly) ...[
-                const SizedBox(height: 10),
+                const SizedBox(height: 8),
                 Align(
                   alignment: Alignment.centerLeft,
                   child: PosPillTabBar(
@@ -305,7 +327,7 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                         icon: Icons.receipt_long_outlined,
                         label: english
                             ? 'AP Ledger (${state.supplierLedger.length})'
-                            : 'AP ငွေစာရင်းမှတ်တမ်း (${state.supplierLedger.length})',
+                            : 'AP ငွေစာရင်း (${state.supplierLedger.length})',
                         selected: _tabIndex == 1,
                         onTap: () => setState(() => _tabIndex = 1),
                       ),
@@ -313,54 +335,54 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                   ),
                 ),
               ],
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                crossAxisAlignment: WrapCrossAlignment.center,
+              const SizedBox(height: 8),
+              Row(
                 children: [
-                  SizedBox(
-                    width: 260,
+                  Expanded(
                     child: TextField(
                       onChanged: (v) => setState(() => _search = v),
                       decoration: InputDecoration(
-                        hintText: tr('Supplier အမည်၊ ဖုန်း သို့မဟုတ် PO ရှာရန်...'),
-                        prefixIcon: const Icon(Icons.search),
+                        hintText: tr(
+                          'Supplier အမည်၊ ဖုန်း သို့မဟုတ် PO ရှာရန်...',
+                        ),
+                        prefixIcon: const Icon(Icons.search, size: 19),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         isDense: true,
                       ),
                     ),
                   ),
-                  if (_tabIndex == 0) ...[
-                    if (!_isApOnly)
-                      FilterChip(
-                        avatar: const Icon(
-                          Icons.account_balance_wallet_outlined,
-                          size: 16,
-                        ),
-                        label: const Text('ပေးရန်ကျန်သာ'),
-                        selected: _payableOnly,
-                        onSelected: (v) => setState(() => _payableOnly = v),
+                  if (_tabIndex == 0 && !_isApOnly) ...[
+                    const SizedBox(width: 6),
+                    FilterChip(
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        english ? 'Due only' : 'ပေးရန်ကျန်သာ',
+                        style: const TextStyle(fontSize: 12),
                       ),
-                    if (_isApOnly && overdueCount > 0)
-                      FilterChip(
-                        key: const Key('supplier_filter_overdue'),
-                        avatar: const Icon(
-                          Icons.event_busy_outlined,
-                          size: 16,
-                        ),
-                        label: Text(english ? 'Overdue' : 'ရက်လွန်သာ'),
-                        selected: _overdueOnly,
-                        onSelected: (v) => setState(() => _overdueOnly = v),
+                      selected: _payableOnly,
+                      onSelected: (v) => setState(() => _payableOnly = v),
+                    ),
+                  ],
+                  if (_tabIndex == 0 && _isApOnly && overdueCount > 0) ...[
+                    const SizedBox(width: 6),
+                    FilterChip(
+                      key: const Key('supplier_filter_overdue'),
+                      visualDensity: VisualDensity.compact,
+                      label: Text(
+                        english ? 'Overdue' : 'ရက်လွန်သာ',
+                        style: const TextStyle(fontSize: 12),
                       ),
-                    _SupplierViewModeToggle(
-                      mode: viewMode,
-                      onChanged: (m) => setState(() => _viewModeOverride = m),
+                      selected: _overdueOnly,
+                      onSelected: (v) => setState(() => _overdueOnly = v),
                     ),
                   ],
                 ],
               ),
               if (_tabIndex == 1) ...[
-                const SizedBox(height: 8),
+                const SizedBox(height: 6),
                 DateFilterBar(
                   keyPrefix: 'ap_ledger_date',
                   value: _ledgerDateFilter,
@@ -370,7 +392,7 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
             ],
           ),
         ),
-        const Divider(height: 1, color: PosColors.border),
+        Divider(height: 1, color: PosColors.borderOf(context)),
         Expanded(
           child: RefreshIndicator(
             onRefresh: () =>
@@ -379,8 +401,10 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                 ? filteredSuppliers.isEmpty
                       ? ListView(
                           physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.all(12),
                           children: [
-                            const SizedBox(height: 60),
+                            scrollableSummary,
+                            const SizedBox(height: 40),
                             _PurchaseEmptyState(
                               icon: _isApOnly
                                   ? Icons.check_circle_outline
@@ -398,21 +422,24 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                               return ListView.builder(
                                 physics: const AlwaysScrollableScrollPhysics(),
                                 padding: const EdgeInsets.all(14),
-                                itemCount: filteredSuppliers.length + 2,
+                                itemCount: filteredSuppliers.length + 3,
                                 itemBuilder: (context, index) {
-                                  if (index == 0) {
+                                  if (index == 0) return scrollableSummary;
+                                  final listIndex = index - 1;
+                                  if (listIndex == 0) {
                                     return _SupplierTableHeader(
                                       english: english,
                                     );
                                   }
-                                  if (index == filteredSuppliers.length + 1) {
+                                  if (listIndex ==
+                                      filteredSuppliers.length + 1) {
                                     return _SupplierTableFooter(
                                       count: filteredSuppliers.length,
                                       totalPayable: state.totalPayable,
                                       english: english,
                                     );
                                   }
-                                  final s = filteredSuppliers[index - 1];
+                                  final s = filteredSuppliers[listIndex - 1];
                                   final unpaidPoCount = state
                                       .unpaidOrdersForSupplier(s.id)
                                       .length;
@@ -442,16 +469,18 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                             }
                             return ListView.separated(
                               physics: const AlwaysScrollableScrollPhysics(),
-                              padding: const EdgeInsets.all(14),
-                              itemCount: filteredSuppliers.length,
-                              separatorBuilder: (_, _) => SizedBox(
-                                height:
-                                    viewMode == _SupplierViewMode.compact
-                                        ? 6
-                                        : 10,
+                              padding: const EdgeInsets.all(12),
+                              itemCount: filteredSuppliers.length + 1,
+                              separatorBuilder: (_, i) => SizedBox(
+                                height: i == 0
+                                    ? 0
+                                    : viewMode == _SupplierViewMode.compact
+                                    ? 6
+                                    : 10,
                               ),
                               itemBuilder: (context, index) {
-                                final s = filteredSuppliers[index];
+                                if (index == 0) return scrollableSummary;
+                                final s = filteredSuppliers[index - 1];
                                 final unpaidPoCount = state
                                     .unpaidOrdersForSupplier(s.id)
                                     .length;
@@ -500,9 +529,11 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                 : filteredLedger.isEmpty
                 ? ListView(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    children: const [
-                      SizedBox(height: 60),
-                      _PurchaseEmptyState(
+                    padding: const EdgeInsets.all(12),
+                    children: [
+                      scrollableSummary,
+                      const SizedBox(height: 40),
+                      const _PurchaseEmptyState(
                         icon: Icons.receipt_long_outlined,
                         text: 'AP ငွေစာရင်းမှတ်တမ်း မရှိသေးပါ။',
                       ),
@@ -510,11 +541,14 @@ class _SuppliersSectionState extends ConsumerState<SuppliersSection> {
                   )
                 : ListView.separated(
                     physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.all(14),
-                    itemCount: filteredLedger.length,
-                    separatorBuilder: (_, _) => const SizedBox(height: 10),
-                    itemBuilder: (context, index) =>
-                        _LedgerEntryTile(entry: filteredLedger[index]),
+                    padding: const EdgeInsets.all(12),
+                    itemCount: filteredLedger.length + 1,
+                    separatorBuilder: (_, i) =>
+                        SizedBox(height: i == 0 ? 0 : 10),
+                    itemBuilder: (context, index) {
+                      if (index == 0) return scrollableSummary;
+                      return _LedgerEntryTile(entry: filteredLedger[index - 1]);
+                    },
                   ),
           ),
         ),
@@ -715,7 +749,7 @@ class _CompactSupplierRow extends StatelessWidget {
     final balanceColor = hasPayable ? PosColors.danger : PosColors.success;
 
     return Material(
-      color: Colors.white,
+      color: PosColors.cardOf(context),
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         key: Key('compact_supplier_row_${s.id}'),
@@ -863,7 +897,7 @@ class _SupplierCard extends StatelessWidget {
     ];
 
     return Material(
-      color: Colors.white,
+      color: PosColors.cardOf(context),
       borderRadius: BorderRadius.circular(12),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -1246,7 +1280,7 @@ class _SupplierTableRow extends StatelessWidget {
         : (english ? 'Settled' : 'ရှင်းပြီး');
 
     return Material(
-      color: Colors.white,
+      color: PosColors.cardOf(context),
       child: InkWell(
         key: Key('supplier_card_${s.id}'),
         onTap: onTap,

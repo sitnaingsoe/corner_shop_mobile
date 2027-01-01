@@ -70,6 +70,7 @@ class _AuditTrailTab extends ConsumerWidget {
     required this.onFilterChanged,
     required this.onSearchChanged,
     required this.onDateFilterChanged,
+    required this.onResetFilters,
     required this.onRefresh,
     required this.isEnglish,
   });
@@ -82,6 +83,7 @@ class _AuditTrailTab extends ConsumerWidget {
   final ValueChanged<_AuditFilter> onFilterChanged;
   final ValueChanged<String> onSearchChanged;
   final ValueChanged<DateFilterSelection> onDateFilterChanged;
+  final VoidCallback onResetFilters;
   final VoidCallback onRefresh;
   final bool isEnglish;
 
@@ -111,49 +113,57 @@ class _AuditTrailTab extends ConsumerWidget {
     };
   }
 
-  bool _matchesFilter(AuditActionType action) {
-    return switch (filter) {
+  bool _matchesCategory(_AuditFilter target, AuditActionType action) {
+    return switch (target) {
       _AuditFilter.all => true,
-      _AuditFilter.salesVoidRefund =>
+      _AuditFilter.salesAndCash =>
         action == AuditActionType.saleVoided ||
             action == AuditActionType.saleRefunded ||
             action == AuditActionType.discountApplied ||
-            action == AuditActionType.creditRepayment,
-      _AuditFilter.shiftAndCash =>
-        action == AuditActionType.shiftOpened ||
+            action == AuditActionType.creditRepayment ||
+            action == AuditActionType.shiftOpened ||
             action == AuditActionType.shiftClosed ||
             action == AuditActionType.cashIn ||
             action == AuditActionType.cashOut,
-      _AuditFilter.stockAndCost =>
+      _AuditFilter.stockAndPo =>
         action == AuditActionType.stockAdjusted ||
             action == AuditActionType.productUpdated ||
             action == AuditActionType.productArchived ||
             action == AuditActionType.productRestored ||
-            action == AuditActionType.productDeleted ||
+            action == AuditActionType.barcodeLabelsPrinted ||
             action == AuditActionType.purchaseOrderCreated ||
             action == AuditActionType.purchaseStockReceived ||
-            action == AuditActionType.supplierPayment ||
-            action == AuditActionType.barcodeLabelsPrinted,
-      _AuditFilter.staffPin =>
+            action == AuditActionType.supplierPayment,
+      _AuditFilter.staff =>
         action == AuditActionType.staffPinSwitch ||
-            action == AuditActionType.costProfitUnlocked,
+            action == AuditActionType.costProfitUnlocked ||
+            action == AuditActionType.productDeleted ||
+            action == AuditActionType.customerDeleted ||
+            action == AuditActionType.supplierDeleted,
     };
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final q = searchQuery.trim().toLowerCase();
-    final filtered = auditLogs.where((e) {
-      if (!_matchesFilter(e.action) || !dateFilter.matches(e.createdAt)) {
-        return false;
-      }
+    bool matchesBase(AuditLogEntry e) {
+      if (!dateFilter.matches(e.createdAt)) return false;
       if (q.isEmpty) return true;
       return e.details.toLowerCase().contains(q) ||
           e.actorName.toLowerCase().contains(q) ||
           (e.approvedByName?.toLowerCase().contains(q) ?? false) ||
           (e.reason?.toLowerCase().contains(q) ?? false) ||
           e.action.label.toLowerCase().contains(q);
-    }).toList();
+    }
+
+    final baseFiltered = auditLogs.where(matchesBase).toList();
+    final filtered = baseFiltered
+        .where((e) => _matchesCategory(filter, e.action))
+        .toList();
+    final hasActiveFilters =
+        filter != _AuditFilter.all ||
+        q.isNotEmpty ||
+        dateFilter.preset != DateFilterPreset.all;
 
     final voidRefundCount = filtered
         .where(
@@ -168,6 +178,33 @@ class _AuditTrailTab extends ConsumerWidget {
     final cashOutTotal = filtered
         .where((e) => e.action == AuditActionType.cashOut)
         .fold<int>(0, (sum, e) => sum + (e.amountMmk ?? 0));
+
+    final filterDefs = [
+      (
+        type: _AuditFilter.all,
+        key: 'audit_filter_all',
+        icon: Icons.apps_rounded,
+        label: isEnglish ? 'All' : 'အားလုံး',
+      ),
+      (
+        type: _AuditFilter.salesAndCash,
+        key: 'audit_filter_sales',
+        icon: Icons.receipt_long_outlined,
+        label: isEnglish ? 'Sales & Cash' : 'အရောင်း / ငွေသား',
+      ),
+      (
+        type: _AuditFilter.stockAndPo,
+        key: 'audit_filter_stock',
+        icon: Icons.inventory_2_outlined,
+        label: isEnglish ? 'Stock & PO' : 'Stock / PO',
+      ),
+      (
+        type: _AuditFilter.staff,
+        key: 'audit_filter_staff',
+        icon: Icons.admin_panel_settings_outlined,
+        label: isEnglish ? 'Staff' : 'ဝန်ထမ်း',
+      ),
+    ];
 
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
@@ -210,54 +247,112 @@ class _AuditTrailTab extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 10),
-        TextField(
-          key: const Key('audit_search_field'),
-          onChanged: onSearchChanged,
-          decoration: InputDecoration(
-            hintText: isEnglish
-                ? 'Search action, staff, reason...'
-                : 'လုပ်ဆောင်ချက်၊ ဝန်ထမ်း သို့မဟုတ် အကြောင်းအရင်း ရှာပါ...',
-            prefixIcon: const Icon(Icons.search),
-            isDense: true,
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: PosColors.cardOf(context),
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: PosColors.borderOf(context)),
           ),
-        ),
-        const SizedBox(height: 10),
-        DateFilterBar(
-          keyPrefix: 'audit_date',
-          value: dateFilter,
-          onChanged: onDateFilterChanged,
-        ),
-        const SizedBox(height: 8),
-        Wrap(
-          spacing: 8,
-          runSpacing: 6,
-          children: [
-            for (final item in const [
-              (_AuditFilter.all, 'အားလုံး', 'audit_filter_all'),
-              (
-                _AuditFilter.salesVoidRefund,
-                'ပယ်ဖျက်/ပြန်အမ်း နှင့် အကြွေး',
-                'audit_filter_sales',
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const Key('audit_search_field'),
+                onChanged: onSearchChanged,
+                decoration: InputDecoration(
+                  hintText: isEnglish
+                      ? 'Search action, staff, or reason...'
+                      : 'လုပ်ဆောင်ချက်၊ ဝန်ထမ်း သို့မဟုတ် အကြောင်းအရင်း ရှာပါ...',
+                  prefixIcon: const Icon(Icons.search, size: 19),
+                  isDense: true,
+                ),
               ),
-              (
-                _AuditFilter.shiftAndCash,
-                'ဆိုင်း / ငွေသား',
-                'audit_filter_shift_cash',
+              const SizedBox(height: 10),
+              DateFilterBar(
+                keyPrefix: 'audit_date',
+                value: dateFilter,
+                onChanged: onDateFilterChanged,
               ),
-              (
-                _AuditFilter.stockAndCost,
-                'ဝယ်ယူမှု',
-                'audit_filter_stock',
+              const SizedBox(height: 10),
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (var i = 0; i < filterDefs.length; i++) ...[
+                      if (i > 0) const SizedBox(width: 6),
+                      Builder(
+                        builder: (context) {
+                          final def = filterDefs[i];
+                          final selected = filter == def.type;
+                          final count = baseFiltered
+                              .where(
+                                (e) => _matchesCategory(def.type, e.action),
+                              )
+                              .length;
+                          final isDark = PosColors.isDark(context);
+                          return FilterChip(
+                            key: Key(def.key),
+                            showCheckmark: false,
+                            visualDensity: VisualDensity.compact,
+                            avatar: Icon(
+                              def.icon,
+                              size: 15,
+                              color: selected
+                                  ? (isDark
+                                        ? PosColors.darkPrimary
+                                        : PosColors.primaryDark)
+                                  : PosColors.textSecondary,
+                            ),
+                            label: Text(
+                              '${def.label} ($count)',
+                              style: TextStyle(
+                                fontSize: 12,
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w600,
+                                color: selected
+                                    ? (isDark
+                                          ? PosColors.darkPrimary
+                                          : PosColors.primaryDark)
+                                    : PosColors.textPrimary,
+                              ),
+                            ),
+                            selected: selected,
+                            selectedColor: PosColors.primaryLightOf(context),
+                            backgroundColor: PosColors.surfaceOf(context),
+                            side: BorderSide(
+                              color: selected
+                                  ? PosColors.primary.withValues(alpha: 0.5)
+                                  : PosColors.borderOf(context),
+                            ),
+                            onSelected: (_) => onFilterChanged(def.type),
+                          );
+                        },
+                      ),
+                    ],
+                  ],
+                ),
               ),
-              (_AuditFilter.staffPin, 'PIN ပြောင်း', 'audit_filter_staff'),
-            ])
-              FilterChip(
-                key: Key(item.$3),
-                label: Text(item.$2),
-                selected: filter == item.$1,
-                onSelected: (_) => onFilterChanged(item.$1),
-              ),
-          ],
+              if (hasActiveFilters) ...[
+                const SizedBox(height: 6),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton.icon(
+                    key: const Key('audit_reset_filters_button'),
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: onResetFilters,
+                    icon: const Icon(Icons.filter_alt_off_outlined, size: 16),
+                    label: Text(
+                      isEnglish ? 'Clear filters' : 'Filter အားလုံးရှင်းမည်',
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
         const SizedBox(height: 12),
         if (filtered.isEmpty)

@@ -190,7 +190,7 @@ class _CustomerCreditCard extends StatelessWidget {
     ];
 
     return Material(
-      color: Colors.white,
+      color: PosColors.cardOf(context),
       borderRadius: BorderRadius.circular(14),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -285,7 +285,7 @@ class _CustomerCreditCard extends StatelessWidget {
                             child: LinearProgressIndicator(
                               value: ratio,
                               minHeight: 4,
-                              backgroundColor: PosColors.border,
+                              backgroundColor: PosColors.borderOf(context),
                               color: ratio >= 0.8
                                   ? PosColors.danger
                                   : PosColors.primary,

@@ -91,6 +91,86 @@ abstract class _PosLocalDataSourceBase {
       ],
     );
   }
+
+  String _formatExpiryDateIso(DateTime date) {
+    final local = date.toLocal();
+    final y = local.year.toString().padLeft(4, '0');
+    final m = local.month.toString().padLeft(2, '0');
+    final d = local.day.toString().padLeft(2, '0');
+    return '$y-$m-$d';
+  }
+
+  Future<void> _insertStockBatchInTx({
+    required String productId,
+    required String sku,
+    required String productName,
+    required String baseUnitName,
+    required DateTime expiryDate,
+    required double qtyBase,
+    required String sourceType,
+    String? sourceRef,
+    String? batchNo,
+    required String createdBy,
+    required DateTime createdAt,
+  }) async {
+    if (qtyBase <= 0) return;
+    await _db.customStatement(
+      '''
+      INSERT INTO stock_batches (
+        id, product_id, sku, product_name, base_unit_name, batch_no,
+        expiry_date, qty_received, qty_remaining, source_type, source_ref,
+        created_by, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ''',
+      [
+        'bat-${UuidGenerator.v7()}',
+        productId,
+        sku,
+        productName,
+        baseUnitName,
+        batchNo?.trim().isNotEmpty == true ? batchNo!.trim() : null,
+        _formatExpiryDateIso(expiryDate),
+        qtyBase,
+        qtyBase,
+        sourceType,
+        sourceRef?.trim().isNotEmpty == true ? sourceRef!.trim() : null,
+        createdBy,
+        createdAt.toIso8601String(),
+      ],
+    );
+  }
+
+  /// Deducts [qtyToConsume] from active stock batches in FEFO
+  /// (First-Expired, First-Out) order.
+  Future<void> _consumeStockBatchesFefoInTx(
+    String productId,
+    double qtyToConsume,
+  ) async {
+    var remaining = qtyToConsume;
+    if (remaining <= 0) return;
+    final rows = await _db
+        .customSelect(
+          '''
+          SELECT id, qty_remaining FROM stock_batches
+          WHERE product_id = ? AND qty_remaining > 0.0001
+          ORDER BY expiry_date ASC, created_at ASC
+          ''',
+          variables: [Variable.withString(productId)],
+        )
+        .get();
+    for (final r in rows) {
+      if (remaining <= 0.0001) break;
+      final batchId = r.read<String>('id');
+      final batchQty = r.read<double>('qty_remaining');
+      final take = remaining >= batchQty ? batchQty : remaining;
+      final nextQty = (batchQty - take).clamp(0.0, double.infinity);
+      await _db.customStatement(
+        'UPDATE stock_batches SET qty_remaining = ? WHERE id = ?',
+        [nextQty < 0.0001 ? 0.0 : nextQty, batchId],
+      );
+      remaining -= take;
+    }
+  }
 }
 
 class PosLocalDataSource extends _PosLocalDataSourceBase

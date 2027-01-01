@@ -5,6 +5,7 @@ class _AdjustPayload {
     required this.type,
     required this.signedQty,
     this.note,
+    this.expiryDate,
     this.newThreshold,
     this.newCostPrice,
   });
@@ -12,6 +13,7 @@ class _AdjustPayload {
   final StockAdjustmentType type;
   final double signedQty;
   final String? note;
+  final DateTime? expiryDate;
   final double? newThreshold;
   final int? newCostPrice;
 }
@@ -32,6 +34,7 @@ class _AdjustStockDialogState extends ConsumerState<_AdjustStockDialog> {
   final _noteController = TextEditingController();
   late final TextEditingController _thresholdController;
   late final TextEditingController _costController;
+  DateTime? _expiryDate;
   String? _error;
 
   static const _deductionReasonsMy = [
@@ -117,10 +120,30 @@ class _AdjustStockDialogState extends ConsumerState<_AdjustStockDialog> {
         type: _type,
         signedQty: signed,
         note: _noteController.text.trim(),
+        expiryDate: signed > 0 ? _expiryDate : null,
         newThreshold: newThreshold,
         newCostPrice: newCost,
       ),
     );
+  }
+
+  Future<void> _pickExpiryDate() async {
+    final now = DateTime.now();
+    final initial = _expiryDate ?? now.add(const Duration(days: 90));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 15),
+    );
+    if (picked != null && mounted) {
+      setState(() => _expiryDate = picked);
+    }
+  }
+
+  String _formatDate(DateTime d) {
+    final local = d.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
   }
 
   Widget _buildStatChip({
@@ -418,6 +441,110 @@ class _AdjustStockDialogState extends ConsumerState<_AdjustStockDialog> {
                                     ),
                                   )
                                   .toList(),
+                            ),
+                          ] else if (_type == StockAdjustmentType.purchaseReceive ||
+                              signed > 0) ...[
+                            const SizedBox(height: 12),
+                            Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: PosColors.surface,
+                                borderRadius: BorderRadius.circular(10),
+                                border: Border.all(
+                                  color: _expiryDate != null
+                                      ? PosColors.primary.withValues(alpha: 0.45)
+                                      : PosColors.border,
+                                ),
+                              ),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.event_available_outlined,
+                                        size: 18,
+                                        color: _expiryDate != null
+                                            ? PosColors.primaryDark
+                                            : PosColors.textSecondary,
+                                      ),
+                                      const SizedBox(width: 8),
+                                      Expanded(
+                                        child: Text(
+                                          _expiryDate != null
+                                              ? (english
+                                                    ? 'Expiry Date: ${_formatDate(_expiryDate!)}'
+                                                    : 'သက်တမ်းကုန်ရက်: ${_formatDate(_expiryDate!)}')
+                                              : (english
+                                                    ? 'Expiry Date (optional)'
+                                                    : 'သက်တမ်းကုန်ရက် (ထည့်လိုပါက)'),
+                                          style: TextStyle(
+                                            fontSize: 12.5,
+                                            fontWeight: _expiryDate != null
+                                                ? FontWeight.w700
+                                                : FontWeight.w600,
+                                            color: _expiryDate != null
+                                                ? PosColors.primaryDark
+                                                : PosColors.textSecondary,
+                                          ),
+                                        ),
+                                      ),
+                                      if (_expiryDate != null)
+                                        IconButton(
+                                          key: const Key('clear_adjust_expiry_button'),
+                                          tooltip: english ? 'Clear' : 'ရှင်းမည်',
+                                          visualDensity: VisualDensity.compact,
+                                          onPressed: () =>
+                                              setState(() => _expiryDate = null),
+                                          icon: const Icon(Icons.close, size: 16),
+                                        ),
+                                      TextButton.icon(
+                                        key: const Key('pick_adjust_expiry_button'),
+                                        onPressed: _pickExpiryDate,
+                                        icon: const Icon(
+                                          Icons.calendar_today_outlined,
+                                          size: 15,
+                                        ),
+                                        label: Text(
+                                          _expiryDate == null
+                                              ? (english ? 'Select' : 'ရွေးမည်')
+                                              : (english ? 'Change' : 'ပြောင်းမည်'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                  const SizedBox(height: 6),
+                                  Wrap(
+                                    spacing: 6,
+                                    runSpacing: 6,
+                                    children: [
+                                      for (final entry in [
+                                        (days: 30, my: '+၁ လ', en: '+1m'),
+                                        (days: 90, my: '+၃ လ', en: '+3m'),
+                                        (days: 180, my: '+၆ လ', en: '+6m'),
+                                        (days: 365, my: '+၁ နှစ်', en: '+1y'),
+                                      ])
+                                        ActionChip(
+                                          visualDensity: VisualDensity.compact,
+                                          label: Text(
+                                            english ? entry.en : entry.my,
+                                            style: const TextStyle(fontSize: 11.5),
+                                          ),
+                                          onPressed: () {
+                                            final now = DateTime.now();
+                                            setState(
+                                              () => _expiryDate = DateTime(
+                                                now.year,
+                                                now.month,
+                                                now.day,
+                                              ).add(Duration(days: entry.days)),
+                                            );
+                                          },
+                                        ),
+                                    ],
+                                  ),
+                                ],
+                              ),
                             ),
                           ],
                           const SizedBox(height: 12),

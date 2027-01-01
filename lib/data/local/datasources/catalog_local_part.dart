@@ -347,6 +347,29 @@ mixin _CatalogLocalMixin on _PosLocalDataSourceBase {
     ) as List<dynamic>).cast<String>();
     final rawUnits = (jsonDecode(r.read<String>('units_json')) as List<dynamic>)
         .cast<Map<String, dynamic>>();
+    final seenUnitIds = <String>{};
+    final units = <ProductUnit>[];
+    for (var i = 0; i < rawUnits.length; i++) {
+      final u = rawUnits[i];
+      var unitId = (u['id'] as String).trim();
+      if (unitId.isEmpty || !seenUnitIds.add(unitId)) {
+        var suffix = i + 1;
+        while (!seenUnitIds.add('$unitId-$suffix')) {
+          suffix++;
+        }
+        unitId = '$unitId-$suffix';
+      }
+      units.add(
+        ProductUnit(
+          id: unitId,
+          unitName: u['unitName'] as String,
+          conversionToBase: (u['conversionToBase'] as num).toDouble(),
+          isBase: u['isBase'] as bool,
+          retailPrice: _toMoneyInt(u['retailPrice']),
+          wholesalePrice: _toMoneyInt(u['wholesalePrice']),
+        ),
+      );
+    }
     return Product(
       id: r.read<String>('id'),
       sku: r.read<String>('sku'),
@@ -362,18 +385,7 @@ mixin _CatalogLocalMixin on _PosLocalDataSourceBase {
       photoBase64: r.readNullable<String>('photo_base64'),
       variant: _readVariantInfo(r),
       archivedAt: _readArchivedAt(r),
-      units: rawUnits
-          .map(
-            (u) => ProductUnit(
-              id: u['id'] as String,
-              unitName: u['unitName'] as String,
-              conversionToBase: (u['conversionToBase'] as num).toDouble(),
-              isBase: u['isBase'] as bool,
-              retailPrice: _toMoneyInt(u['retailPrice']),
-              wholesalePrice: _toMoneyInt(u['wholesalePrice']),
-            ),
-          )
-          .toList(),
+      units: units,
       brand: r.data.containsKey('brand')
           ? r.readNullable<String>('brand')
           : null,
@@ -522,6 +534,7 @@ mixin _CatalogLocalMixin on _PosLocalDataSourceBase {
         'wholesalePrice': baseWholesalePrice,
       },
     ];
+    final usedIds = <String>{baseUnitId};
     var seq = 1;
     for (final extra in extraUnits) {
       final name = extra.unitName.trim();
@@ -533,9 +546,19 @@ mixin _CatalogLocalMixin on _PosLocalDataSourceBase {
           extra.wholesalePrice ??
           extra.retailPrice ??
           (baseWholesalePrice * extra.conversionToBase).round();
-      final id = (extra.id != null && extra.id!.trim().isNotEmpty)
-          ? extra.id!.trim()
-          : 'u-$productId-pkg-${seq++}-${UuidGenerator.v7().substring(0, 6)}';
+      final existingId = extra.id?.trim();
+      String id;
+      if (existingId != null &&
+          existingId.isNotEmpty &&
+          !usedIds.contains(existingId)) {
+        id = existingId;
+      } else {
+        do {
+          final randTail = UuidGenerator.v7().replaceAll('-', '').substring(18);
+          id = 'u-$productId-pkg-${seq++}-$randTail';
+        } while (usedIds.contains(id));
+      }
+      usedIds.add(id);
       result.add({
         'id': id,
         'unitName': name,
@@ -840,7 +863,7 @@ mixin _CatalogLocalMixin on _PosLocalDataSourceBase {
             costPrice: v.costPrice > 0 ? v.costPrice : input.costPrice,
             initialStock: v.initialStock,
             lowStockThreshold: input.lowStockThreshold,
-            extraUnits: input.extraUnits,
+            extraUnits: v.extraUnits ?? input.extraUnits,
             brand: input.brand,
             warrantyMonths: input.warrantyMonths,
             dimensions: input.dimensions,

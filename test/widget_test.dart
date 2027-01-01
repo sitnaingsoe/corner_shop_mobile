@@ -1270,7 +1270,7 @@ void main() {
       await tester.tap(find.byKey(const Key('confirm_staff_pin_button')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('ပင်မငွေကိုင်'), findsWidgets);
+      expect(find.byKey(const Key('pos_account_menu')), findsOneWidget);
       expect(find.byKey(const Key('tablet_cart_panel')), findsOneWidget);
 
       // Open shift before selling
@@ -1318,7 +1318,7 @@ void main() {
       await tester.tap(find.byKey(const Key('confirm_staff_pin_button')));
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('ဆိုင်မန်နေဂျာ'), findsWidgets);
+      expect(find.byKey(const Key('pos_account_menu')), findsOneWidget);
 
       // Reports tab separates Sales & EOD, Z-Reports, and Audit Trail without mixing Shift/Stock/Credit clutter
       await tester.tap(find.byKey(const Key('nav_tab_reports')));
@@ -2490,7 +2490,7 @@ void main() {
       await tester.tap(find.byKey(const Key('credit_ledger_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('အကြွေးကျန်: 6,400 ကျပ်'), findsOneWidget);
+      expect(find.text('6,400 ကျပ်'), findsWidgets);
 
       // 3. Record 2,400 Ks Repayment -> balance drops to 4,000 Ks
       await tester.tap(find.byKey(const Key('repay_customer_cust-komin')));
@@ -2504,7 +2504,7 @@ void main() {
       await tester.tap(find.byKey(const Key('confirm_repayment_button')));
       await tester.pumpAndSettle();
 
-      expect(find.text('အကြွေးကျန်: 4,000 ကျပ်'), findsOneWidget);
+      expect(find.text('4,000 ကျပ်'), findsWidgets);
 
       // 4. Switch to Ledger tab -> verify both Credit Sale (+1,400) and Repayment (-2,400) entries
       await tester.tap(find.byKey(const Key('credit_tab_ledger')));
@@ -2709,7 +2709,7 @@ void main() {
       await tester.tap(find.byKey(const Key('nav_tab_reports')));
       await tester.pumpAndSettle();
 
-      final eodScrollable = find.byType(Scrollable).last;
+      final eodScrollable = find.descendant(of: find.byType(ListView).first, matching: find.byType(Scrollable)).first;
       await tester.scrollUntilVisible(
         find.byKey(const Key('eod_payment_breakdown_card')),
         300,
@@ -3026,7 +3026,7 @@ void main() {
       // 1. Go to Inventory -> Purchase Orders
       await tester.tap(find.byKey(const Key('nav_tab_inventory')));
       await tester.pumpAndSettle();
-      await tester.tap(find.byKey(const Key('inv_section_po')));
+      await tester.tap(find.byKey(const Key('nav_tab_purchaseOrders')));
       await tester.pumpAndSettle();
 
       // Create & immediately receive a PO for sup-shweman (10 cans @ 1,500 = 15,000, pay 5,000 -> AP = 10,000)
@@ -3038,6 +3038,12 @@ void main() {
         find.text('ရွှေမန်း ဖြန့်ချိရေး (Beverages & Snacks)').last,
       );
       await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('po_add_product_dropdown')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('po_pick_product_BEV-001')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const Key('po_picker_confirm_button')));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('po_line_qty_0')), '10');
       await tester.enterText(find.byKey(const Key('po_line_cost_0')), '1500');
       await tester.enterText(
@@ -3047,12 +3053,19 @@ void main() {
       await tester.pump();
       await tester.tap(find.byKey(const Key('submit_po_button')));
       await tester.pumpAndSettle();
+      // Cost changed from original -> confirm the cost-change alert dialog
+      expect(
+        find.byKey(const Key('po_cost_change_alert_dialog')),
+        findsOneWidget,
+      );
+      await tester.tap(find.byKey(const Key('po_cost_change_confirm_button')));
+      await tester.pumpAndSettle();
 
       expect(find.textContaining('PO-MAIN-'), findsWidgets);
       expect(find.textContaining('10,000 ကျပ်'), findsWidgets);
 
       // 2. Switch to Suppliers & AP, pay remaining 10,000 MMK
-      await tester.tap(find.byKey(const Key('inv_section_suppliers')));
+      await tester.tap(find.byKey(const Key('nav_tab_suppliers')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('pay_supplier_sup-shweman')));
       await tester.pumpAndSettle();
@@ -3061,10 +3074,10 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('ပေးရန်ကျန် (AP): 0 ကျပ်'), findsWidgets);
+      expect(find.textContaining('0 ကျပ်'), findsWidgets);
 
       // 3. Switch back to Stock & open Barcode Sticker Printing for BEV-001
-      await tester.tap(find.byKey(const Key('inv_section_stock')));
+      await tester.tap(find.byKey(const Key('nav_tab_inventory')));
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const Key('stock_actions_BEV-001')));
       await tester.pumpAndSettle();

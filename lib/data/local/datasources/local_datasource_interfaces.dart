@@ -82,6 +82,7 @@ abstract interface class InventoryLocalDataSource {
     required StockAdjustmentType movementType,
     required double qtyChange,
     String? note,
+    DateTime? expiryDate,
     SyncStatus syncStatus = SyncStatus.synced,
   });
   Future<void> updateLowStockThreshold(
@@ -90,6 +91,9 @@ abstract interface class InventoryLocalDataSource {
   );
   Future<InventorySnapshot> getInventorySnapshot();
   Future<List<LowStockItem>> getLocalLowStockItems(String counterId);
+  Future<List<ExpiringStockItem>> getLocalExpiringStockItems({
+    int withinDays = 30,
+  });
   Future<void> updateProductCostPrice(String productId, int costPrice);
   Future<DailySalesSummary> getLocalDailySummary({
     DateTime? date,
@@ -233,6 +237,7 @@ abstract interface class PurchaseLocalDataSource {
     int paidNow = 0,
     PaymentMethod paymentMethod = PaymentMethod.cash,
     String? referenceNo,
+    bool deductFromCashDrawer = true,
   });
   Future<({PurchaseOrder order, List<CostUpdateSummary> costUpdates})>
   receiveLocalPurchaseOrder({
@@ -243,6 +248,7 @@ abstract interface class PurchaseLocalDataSource {
     required PaymentMethod paymentMethod,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   });
   Future<PurchaseOrder> cancelLocalPurchaseOrder({
     required UserSession session,
@@ -257,6 +263,7 @@ abstract interface class PurchaseLocalDataSource {
     String? purchaseOrderId,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   });
   Future<List<SupplierLedgerEntry>> getSupplierLedger({
     String? supplierId,

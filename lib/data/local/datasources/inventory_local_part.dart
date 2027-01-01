@@ -39,6 +39,7 @@ mixin _InventoryLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
     required StockAdjustmentType movementType,
     required double qtyChange,
     String? note,
+    DateTime? expiryDate,
     SyncStatus syncStatus = SyncStatus.synced,
   }) async {
     await _db.transaction(() async {
@@ -66,7 +67,30 @@ mixin _InventoryLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
       );
 
       final now = DateTime.now();
-      final cleanNote = note?.trim().isNotEmpty == true ? note!.trim() : null;
+      final rawNote = note?.trim().isNotEmpty == true ? note!.trim() : null;
+      final expTag = (qtyChange > 0 && expiryDate != null)
+          ? 'EXP: ${_formatExpiryDateIso(expiryDate)}'
+          : null;
+      final cleanNote = expTag == null
+          ? rawNote
+          : (rawNote == null ? expTag : '$rawNote • $expTag');
+
+      if (qtyChange > 0 && expiryDate != null) {
+        await _insertStockBatchInTx(
+          productId: product.id,
+          sku: product.sku,
+          productName: product.name,
+          baseUnitName: product.baseUnitName,
+          expiryDate: expiryDate,
+          qtyBase: qtyChange,
+          sourceType: 'STOCK_IN',
+          sourceRef: rawNote,
+          createdBy: session.fullName,
+          createdAt: now,
+        );
+      } else if (qtyChange < 0) {
+        await _consumeStockBatchesFefoInTx(product.id, qtyChange.abs());
+      }
 
       await _db.customStatement(
         '''
@@ -129,12 +153,33 @@ mixin _InventoryLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
       final productRows = await _db
           .customSelect('SELECT * FROM products ORDER BY rowid DESC')
           .get();
+      final expiryRows = await _db
+          .customSelect(
+            '''
+            SELECT product_id, MIN(expiry_date) AS nearest_expiry
+            FROM stock_batches
+            WHERE qty_remaining > 0.0001
+            GROUP BY product_id
+            ''',
+          )
+          .get();
+      final nearestExpiryByProduct = <String, DateTime>{};
+      for (final row in expiryRows) {
+        final raw = row.readNullable<String>('nearest_expiry');
+        if (raw != null && raw.isNotEmpty) {
+          final parsed = DateTime.tryParse(raw);
+          if (parsed != null) {
+            nearestExpiryByProduct[row.read<String>('product_id')] = parsed;
+          }
+        }
+      }
       final items = productRows.map((r) {
         final barcodes = (jsonDecode(
           r.read<String>('barcodes_json'),
         ) as List<dynamic>).cast<String>();
+        final productId = r.read<String>('id');
         return InventoryItem(
-          productId: r.read<String>('id'),
+          productId: productId,
           sku: r.read<String>('sku'),
           name: r.read<String>('name'),
           baseUnitName: r.read<String>('base_unit_name'),
@@ -145,6 +190,7 @@ mixin _InventoryLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
           barcodes: barcodes,
           variant: _readVariantInfo(r),
           archivedAt: _readArchivedAt(r),
+          nearestExpiryDate: nearestExpiryByProduct[productId],
         );
       }).toList();
 
@@ -191,6 +237,56 @@ mixin _InventoryLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
             qtyOnHand: r.read<double>('stock_on_hand'),
             lowStockThreshold: r.read<double>('low_stock_threshold'),
             baseUnitName: r.read<String>('base_unit_name'),
+          ),
+        )
+        .toList();
+  }
+
+  Future<List<ExpiringStockItem>> getLocalExpiringStockItems({
+    int withinDays = 30,
+  }) async {
+    final now = DateTime.now();
+    final cutoff = DateTime(now.year, now.month, now.day)
+        .add(Duration(days: withinDays < 0 ? 0 : withinDays));
+    final cutoffIso = _formatExpiryDateIso(cutoff);
+
+    final rows = await _db
+        .customSelect(
+          '''
+          SELECT
+            b.id,
+            b.product_id,
+            p.sku,
+            p.name AS product_name,
+            p.base_unit_name,
+            b.batch_no,
+            b.expiry_date,
+            b.qty_remaining,
+            b.source_ref
+          FROM stock_batches b
+          INNER JOIN products p ON p.id = b.product_id
+          WHERE p.archived_at IS NULL
+            AND p.stock_on_hand > 0.0001
+            AND b.qty_remaining > 0.0001
+            AND b.expiry_date <= ?
+          ORDER BY b.expiry_date ASC, b.created_at ASC
+          ''',
+          variables: [Variable.withString(cutoffIso)],
+        )
+        .get();
+
+    return rows
+        .map(
+          (r) => ExpiringStockItem(
+            batchId: r.read<String>('id'),
+            productId: r.read<String>('product_id'),
+            sku: r.read<String>('sku'),
+            productName: r.read<String>('product_name'),
+            baseUnitName: r.read<String>('base_unit_name'),
+            batchNo: r.readNullable<String>('batch_no'),
+            expiryDate: DateTime.parse(r.read<String>('expiry_date')),
+            qtyRemaining: r.read<double>('qty_remaining'),
+            sourceRef: r.readNullable<String>('source_ref'),
           ),
         )
         .toList();

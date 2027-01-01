@@ -88,14 +88,16 @@ class PrintableReceiptWidget extends StatelessWidget {
         ? ReceiptShopProfile.defaultFooterText
         : footerText.trim();
 
-    return Container(
-      width: spec.widthPx,
-      color: Colors.white,
-      padding: EdgeInsets.symmetric(
-        horizontal: spec.horizontalPadding,
-        vertical: spec.verticalPadding,
-      ),
-      child: DefaultTextStyle(
+    return Theme(
+      data: ThemeData.light(useMaterial3: true),
+      child: Container(
+        width: spec.widthPx,
+        color: Colors.white,
+        padding: EdgeInsets.symmetric(
+          horizontal: spec.horizontalPadding,
+          vertical: spec.verticalPadding,
+        ),
+        child: DefaultTextStyle(
         style: TextStyle(
           color: Colors.black,
           fontSize: spec.bodyFontSize,
@@ -220,11 +222,12 @@ class PrintableReceiptWidget extends StatelessWidget {
               value: receipt.cashierName,
               fontSize: spec.smallFontSize,
             ),
-            _KeyValueRow(
-              label: 'ဈေးနှုန်း',
-              value: receipt.priceTier.label,
-              fontSize: spec.smallFontSize,
-            ),
+            if (receipt.priceTier != PriceTier.retail)
+              _KeyValueRow(
+                label: 'ဈေးနှုန်း',
+                value: receipt.priceTier.label,
+                fontSize: spec.smallFontSize,
+              ),
             if (receipt.customerName != null &&
                 receipt.customerName!.trim().isNotEmpty)
               _KeyValueRow(
@@ -286,11 +289,12 @@ class PrintableReceiptWidget extends StatelessWidget {
             const SizedBox(height: 6),
             const _ThermalDivider(),
             const SizedBox(height: 6),
-            _KeyValueRow(
-              label: 'စုစုပေါင်း',
-              value: formatMmk(receipt.subtotal),
-              fontSize: spec.bodyFontSize,
-            ),
+            if (receipt.orderDiscount > 0 || receipt.taxAmount > 0)
+              _KeyValueRow(
+                label: 'စုစုပေါင်း',
+                value: formatMmk(receipt.subtotal),
+                fontSize: spec.bodyFontSize,
+              ),
             if (receipt.orderDiscount > 0)
               _KeyValueRow(
                 label: 'ဘောင်ချာလျှော့ဈေး',
@@ -335,11 +339,15 @@ class PrintableReceiptWidget extends StatelessWidget {
                 fontSize: spec.smallFontSize,
               ),
             ),
-            _KeyValueRow(
-              label: 'ပေးငွေ',
-              value: formatMmk(receipt.paidAmount),
-              fontSize: spec.smallFontSize,
-            ),
+            if (receipt.payments.length > 1 ||
+                receipt.changeAmount > 0 ||
+                receipt.payments.isEmpty ||
+                receipt.paidAmount != receipt.payments.first.amount)
+              _KeyValueRow(
+                label: 'ပေးငွေ',
+                value: formatMmk(receipt.paidAmount),
+                fontSize: spec.smallFontSize,
+              ),
             if (receipt.changeAmount > 0)
               _KeyValueRow(
                 label: 'ပြန်အမ်းငွေ',
@@ -362,6 +370,7 @@ class PrintableReceiptWidget extends StatelessWidget {
           ],
         ),
       ),
+      ),
     );
   }
 }
@@ -382,14 +391,16 @@ class PrintableTestPageWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final spec = _ReceiptLayoutSpec.forPaper(paperSize);
-    return Container(
-      width: spec.widthPx,
-      color: Colors.white,
-      padding: EdgeInsets.symmetric(
-        horizontal: spec.horizontalPadding,
-        vertical: spec.verticalPadding,
-      ),
-      child: DefaultTextStyle(
+    return Theme(
+      data: ThemeData.light(useMaterial3: true),
+      child: Container(
+        width: spec.widthPx,
+        color: Colors.white,
+        padding: EdgeInsets.symmetric(
+          horizontal: spec.horizontalPadding,
+          vertical: spec.verticalPadding,
+        ),
+        child: DefaultTextStyle(
         style: TextStyle(
           color: Colors.black,
           fontSize: spec.bodyFontSize,
@@ -441,6 +452,7 @@ class PrintableTestPageWidget extends StatelessWidget {
             const SizedBox(height: 12),
           ],
         ),
+      ),
       ),
     );
   }
@@ -629,14 +641,16 @@ class PrintableShiftReportWidget extends StatelessWidget {
     final s = report.shift;
     final variance = report.variance;
 
-    return Container(
-      width: spec.widthPx,
-      color: Colors.white,
-      padding: EdgeInsets.symmetric(
-        horizontal: spec.horizontalPadding,
-        vertical: spec.verticalPadding,
-      ),
-      child: DefaultTextStyle(
+    return Theme(
+      data: ThemeData.light(useMaterial3: true),
+      child: Container(
+        width: spec.widthPx,
+        color: Colors.white,
+        padding: EdgeInsets.symmetric(
+          horizontal: spec.horizontalPadding,
+          vertical: spec.verticalPadding,
+        ),
+        child: DefaultTextStyle(
         style: TextStyle(
           color: Colors.black,
           fontSize: spec.bodyFontSize,
@@ -846,6 +860,7 @@ class PrintableShiftReportWidget extends StatelessWidget {
             const SizedBox(height: 12),
           ],
         ),
+      ),
       ),
     );
   }

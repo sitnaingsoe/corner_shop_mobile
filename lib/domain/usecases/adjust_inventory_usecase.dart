@@ -14,6 +14,7 @@ class AdjustInventoryUseCase {
     required StockAdjustmentType movementType,
     required double qtyChange,
     String? note,
+    DateTime? expiryDate,
   }) async {
     if (!session.role.canManageCatalogAndStock) {
       throw const PosException('Stock ပြင်ဆင်ခွင့် မရှိပါ။');
@@ -30,6 +31,7 @@ class AdjustInventoryUseCase {
       movementType: movementType,
       qtyChange: normalizedChange,
       note: note,
+      expiryDate: normalizedChange > 0 ? expiryDate : null,
     );
   }
 }

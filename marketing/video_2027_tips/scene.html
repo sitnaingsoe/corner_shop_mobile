@@ -1,0 +1,1056 @@
+<!DOCTYPE html>
+<html lang="my">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=1080, initial-scale=1.0" />
+<title>2027 Business Tips — Corner Shop POS (Voiceover Synced)</title>
+<style>
+  @font-face {
+    font-family: 'Pyidaungsu';
+    src: url('file:///C:/Windows/Fonts/Pyidaungsu-2.5.3_Regular.ttf') format('truetype');
+    font-weight: 400;
+    font-style: normal;
+  }
+  @font-face {
+    font-family: 'Pyidaungsu';
+    src: url('file:///C:/Windows/Fonts/Pyidaungsu-2.5.3_Bold.ttf') format('truetype');
+    font-weight: 700;
+    font-style: normal;
+  }
+
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+  }
+
+  html, body {
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: #061316;
+    color: #F8FAFC;
+    font-family: 'Pyidaungsu', 'Myanmar Text', sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  #stage {
+    position: relative;
+    width: 1080px;
+    height: 1920px;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 25%, #0D2E33 0%, #07181C 55%, #040D10 100%);
+  }
+
+  .bg-grid {
+    position: absolute;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(45, 212, 191, 0.045) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(45, 212, 191, 0.045) 1px, transparent 1px);
+    background-size: 72px 72px;
+  }
+
+  /* Fast radial-gradient ambient glows (no heavy CPU blur filter) */
+  .orb {
+    position: absolute;
+    border-radius: 50%;
+    pointer-events: none;
+  }
+  #orb1 {
+    width: 960px;
+    height: 960px;
+    top: -260px;
+    left: -260px;
+    background: radial-gradient(circle, rgba(15, 118, 110, 0.42) 0%, rgba(15, 118, 110, 0) 68%);
+  }
+  #orb2 {
+    width: 920px;
+    height: 920px;
+    bottom: 60px;
+    right: -280px;
+    background: radial-gradient(circle, rgba(20, 184, 166, 0.34) 0%, rgba(20, 184, 166, 0) 68%);
+  }
+
+  /* Top Chrome */
+  .top-bar {
+    position: absolute;
+    top: 72px;
+    left: 64px;
+    right: 64px;
+    z-index: 40;
+  }
+  .progress-track {
+    width: 100%;
+    height: 8px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 99px;
+    overflow: hidden;
+    margin-bottom: 28px;
+  }
+  #progress-fill {
+    width: 0%;
+    height: 100%;
+    background: linear-gradient(90deg, #2DD4BF, #FBBF24);
+    border-radius: 99px;
+  }
+  .brand-row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .brand-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(8, 28, 33, 0.85);
+    border: 1px solid rgba(255, 255, 255, 0.15);
+    padding: 10px 22px 10px 12px;
+    border-radius: 999px;
+  }
+  .brand-pill img {
+    width: 42px;
+    height: 42px;
+    border-radius: 12px;
+    object-fit: cover;
+  }
+  .brand-pill span {
+    font-size: 24px;
+    font-weight: 700;
+    letter-spacing: 0.4px;
+    color: #E2F8F5;
+  }
+  .scene-tag {
+    font-size: 22px;
+    font-weight: 700;
+    color: #5EEAD4;
+    background: rgba(15, 118, 110, 0.25);
+    border: 1px solid rgba(45, 212, 191, 0.35);
+    padding: 10px 22px;
+    border-radius: 999px;
+  }
+
+  /* Scenes container */
+  .scene {
+    position: absolute;
+    top: 210px;
+    left: 64px;
+    right: 64px;
+    bottom: 510px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    opacity: 0;
+    pointer-events: none;
+  }
+
+  .hero-year {
+    font-size: 196px;
+    font-weight: 700;
+    line-height: 1.05;
+    letter-spacing: -4px;
+    background: linear-gradient(180deg, #FFFFFF 15%, #5EEAD4 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .badge-alert {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(244, 63, 94, 0.18);
+    border: 2px solid rgba(251, 113, 133, 0.55);
+    color: #FDA4AF;
+    font-size: 28px;
+    font-weight: 700;
+    padding: 14px 32px;
+    border-radius: 999px;
+    margin-bottom: 28px;
+  }
+  .headline-lg {
+    font-size: 54px;
+    font-weight: 700;
+    line-height: 1.55;
+    text-align: center;
+    color: #FFFFFF;
+  }
+  .headline-md {
+    font-size: 46px;
+    font-weight: 700;
+    line-height: 1.6;
+    text-align: center;
+    color: #FFFFFF;
+  }
+  .accent-gold { color: #FBBF24; }
+  .accent-teal { color: #2DD4BF; }
+  .accent-rose { color: #FB7185; }
+
+  .step-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 16px;
+    background: rgba(15, 118, 110, 0.25);
+    border: 2px solid rgba(45, 212, 191, 0.55);
+    padding: 12px 32px;
+    border-radius: 999px;
+    font-size: 28px;
+    font-weight: 700;
+    color: #99F6E4;
+    margin-bottom: 22px;
+  }
+  .step-num-dot {
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    background: #14B8A6;
+    color: #041316;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 26px;
+    font-weight: 700;
+  }
+
+  .four-dots {
+    display: flex;
+    gap: 22px;
+    margin-top: 38px;
+  }
+  .four-dot {
+    width: 76px;
+    height: 76px;
+    border-radius: 22px;
+    background: rgba(13, 46, 51, 0.85);
+    border: 2px solid rgba(45, 212, 191, 0.45);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 700;
+    color: #5EEAD4;
+  }
+
+  /* Problem cards */
+  .problem-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    margin-top: 28px;
+  }
+  .problem-item {
+    display: flex;
+    align-items: center;
+    gap: 26px;
+    background: rgba(14, 30, 36, 0.86);
+    border: 1.5px solid rgba(251, 113, 133, 0.36);
+    border-radius: 28px;
+    padding: 26px 32px;
+  }
+  .icon-box {
+    width: 82px;
+    height: 82px;
+    border-radius: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+  }
+  .icon-rose { background: rgba(244, 63, 94, 0.18); border: 1.5px solid rgba(251, 113, 133, 0.45); }
+  .icon-teal { background: rgba(20, 184, 166, 0.18); border: 1.5px solid rgba(45, 212, 191, 0.45); }
+  .icon-gold { background: rgba(245, 158, 11, 0.18); border: 1.5px solid rgba(251, 191, 36, 0.45); }
+
+  .problem-text {
+    flex: 1;
+    font-size: 33px;
+    font-weight: 700;
+    line-height: 1.55;
+    color: #F8FAFC;
+  }
+  .trend-pill {
+    font-size: 25px;
+    font-weight: 700;
+    padding: 10px 20px;
+    border-radius: 16px;
+    white-space: nowrap;
+  }
+  .trend-up-bad { background: rgba(244, 63, 94, 0.22); color: #FDA4AF; }
+
+  .callout-card {
+    width: 100%;
+    margin-top: 28px;
+    background: linear-gradient(135deg, rgba(20, 184, 166, 0.16), rgba(251, 191, 36, 0.14));
+    border: 1.5px solid rgba(45, 212, 191, 0.45);
+    border-radius: 26px;
+    padding: 24px 32px;
+    text-align: center;
+    font-size: 31px;
+    font-weight: 700;
+    color: #E2F8F5;
+    line-height: 1.6;
+  }
+
+  /* Checklist */
+  .check-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+    margin-top: 28px;
+  }
+  .check-item {
+    display: flex;
+    align-items: center;
+    gap: 24px;
+    background: rgba(12, 32, 38, 0.88);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    border-radius: 26px;
+    padding: 24px 30px;
+  }
+  .check-circle {
+    width: 62px;
+    height: 62px;
+    border-radius: 18px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 32px;
+    font-weight: 700;
+    flex-shrink: 0;
+  }
+  .c-red { background: rgba(244, 63, 94, 0.22); color: #FDA4AF; border: 1.5px solid rgba(251, 113, 133, 0.45); }
+  .c-green { background: rgba(20, 184, 166, 0.24); color: #5EEAD4; border: 1.5px solid rgba(45, 212, 191, 0.55); }
+  .check-label {
+    font-size: 32px;
+    font-weight: 700;
+    line-height: 1.55;
+    color: #F8FAFC;
+  }
+
+  /* Pricing chart */
+  .chart-card {
+    width: 100%;
+    margin-top: 32px;
+    background: rgba(10, 28, 34, 0.88);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    border-radius: 34px;
+    padding: 36px;
+  }
+  .chart-legend {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 22px;
+    gap: 16px;
+  }
+  .legend-pill {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 14px 18px;
+    border-radius: 18px;
+    font-size: 25px;
+    font-weight: 700;
+    line-height: 1.45;
+  }
+  .leg-good { background: rgba(20, 184, 166, 0.16); color: #5EEAD4; border: 1px solid rgba(45, 212, 191, 0.4); }
+  .leg-bad { background: rgba(244, 63, 94, 0.16); color: #FDA4AF; border: 1px solid rgba(251, 113, 133, 0.4); }
+
+  /* POS Phone Mockup */
+  .pos-stage {
+    position: relative;
+    width: 100%;
+    height: 740px;
+    margin-top: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .paper-card {
+    position: absolute;
+    width: 780px;
+    background: rgba(16, 26, 32, 0.9);
+    border: 2px dashed rgba(251, 113, 133, 0.55);
+    border-radius: 34px;
+    padding: 44px;
+    text-align: center;
+  }
+  .phone-frame {
+    position: absolute;
+    width: 720px;
+    background: linear-gradient(180deg, #0D262B 0%, #071619 100%);
+    border: 5px solid #2DD4BF;
+    border-radius: 48px;
+    padding: 34px;
+    box-shadow: 0 24px 64px rgba(20, 184, 166, 0.28), 0 0 0 10px rgba(20, 184, 166, 0.08);
+  }
+  .phone-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding-bottom: 22px;
+    border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+    margin-bottom: 24px;
+  }
+  .phone-brand {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .phone-brand img {
+    width: 58px;
+    height: 58px;
+    border-radius: 16px;
+  }
+  .phone-brand-title {
+    font-size: 30px;
+    font-weight: 700;
+    color: #FFFFFF;
+  }
+  .phone-live-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 10px;
+    background: rgba(16, 185, 129, 0.2);
+    border: 1px solid rgba(52, 211, 153, 0.5);
+    color: #6EE7B7;
+    font-size: 22px;
+    font-weight: 700;
+    padding: 8px 18px;
+    border-radius: 999px;
+  }
+  .live-dot {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #34D399;
+  }
+  .pos-metric-grid {
+    display: flex;
+    flex-direction: column;
+    gap: 20px;
+  }
+  .pos-metric {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.11);
+    border-radius: 24px;
+    padding: 22px 26px;
+  }
+  .pos-metric-left {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .pos-metric-label {
+    font-size: 28px;
+    font-weight: 700;
+    color: #CBD5E1;
+    line-height: 1.5;
+  }
+  .pos-metric-val {
+    font-size: 34px;
+    font-weight: 700;
+    color: #2DD4BF;
+  }
+
+  /* Pack size */
+  .pack-compare {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 24px;
+    margin-top: 34px;
+  }
+  .pack-box {
+    flex: 1;
+    background: rgba(12, 30, 36, 0.88);
+    border: 1.5px solid rgba(255, 255, 255, 0.14);
+    border-radius: 30px;
+    padding: 32px 24px;
+    text-align: center;
+  }
+  .pack-box.active {
+    background: rgba(15, 66, 66, 0.65);
+    border: 2px solid rgba(45, 212, 191, 0.55);
+  }
+
+  /* CTA */
+  .cta-logo-wrap {
+    width: 190px;
+    height: 190px;
+    border-radius: 46px;
+    padding: 12px;
+    background: linear-gradient(135deg, #2DD4BF, #0B6E66);
+    box-shadow: 0 20px 60px rgba(20, 184, 166, 0.42);
+    margin-bottom: 34px;
+  }
+  .cta-logo-wrap img {
+    width: 100%;
+    height: 100%;
+    border-radius: 36px;
+    object-fit: cover;
+  }
+  .cta-btn {
+    margin-top: 34px;
+    display: inline-flex;
+    align-items: center;
+    gap: 18px;
+    background: linear-gradient(135deg, #14B8A6, #0D9488);
+    color: #FFFFFF;
+    font-size: 34px;
+    font-weight: 700;
+    padding: 26px 48px;
+    border-radius: 999px;
+    box-shadow: 0 18px 46px rgba(20, 184, 166, 0.44);
+    border: 2px solid rgba(255, 255, 255, 0.25);
+  }
+  .engage-row {
+    margin-top: 36px;
+    display: flex;
+    gap: 24px;
+    width: 100%;
+    justify-content: center;
+  }
+  .engage-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 14px;
+    background: rgba(12, 32, 38, 0.88);
+    border: 1.5px solid rgba(255, 255, 255, 0.18);
+    padding: 18px 30px;
+    border-radius: 24px;
+    font-size: 28px;
+    font-weight: 700;
+    color: #E2E8F0;
+  }
+
+  /* Summary 2x2 grid (Scene 8) */
+  .summary-grid {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 22px;
+    margin-top: 32px;
+  }
+  .summary-card {
+    background: rgba(12, 32, 38, 0.88);
+    border: 1.5px solid rgba(45, 212, 191, 0.35);
+    border-radius: 28px;
+    padding: 28px 24px;
+    text-align: center;
+  }
+  .summary-num {
+    display: inline-flex;
+    width: 54px;
+    height: 54px;
+    border-radius: 16px;
+    background: rgba(20, 184, 166, 0.22);
+    color: #5EEAD4;
+    align-items: center;
+    justify-content: center;
+    font-size: 28px;
+    font-weight: 700;
+    margin-bottom: 14px;
+  }
+  .summary-title {
+    font-size: 32px;
+    font-weight: 700;
+    color: #FFFFFF;
+    line-height: 1.5;
+  }
+
+  /* Captions */
+  #caption-wrap {
+    position: absolute;
+    left: 52px;
+    right: 52px;
+    bottom: 210px;
+    z-index: 50;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  #caption-box {
+    max-width: 976px;
+    background: rgba(4, 16, 20, 0.92);
+    border: 1.5px solid rgba(45, 212, 191, 0.38);
+    border-radius: 28px;
+    padding: 26px 36px;
+    text-align: center;
+    box-shadow: 0 16px 40px rgba(0, 0, 0, 0.5);
+  }
+  #caption-text {
+    font-size: 35px;
+    font-weight: 700;
+    line-height: 1.75;
+    color: #FFFFFF;
+    white-space: pre-line;
+    text-wrap: balance;
+  }
+</style>
+</head>
+<body>
+<div id="stage">
+  <div class="bg-grid"></div>
+  <div class="orb" id="orb1"></div>
+  <div class="orb" id="orb2"></div>
+
+  <!-- Top Progress & Brand -->
+  <div class="top-bar">
+    <div class="progress-track"><div id="progress-fill"></div></div>
+    <div class="brand-row">
+      <div class="brand-pill">
+        <img src="file:///C:/dev/corner_shop_mobile/assets/branding/app_icon.png" alt="Logo" />
+        <span>Corner Shop POS</span>
+      </div>
+      <div class="scene-tag" id="scene-tag">၂၀၂၇ စီးပွားရေး အနှစ်ချုပ်</div>
+    </div>
+  </div>
+
+  <!-- SCENE 1: INTRO (0.0 - 10.0s) -->
+  <div class="scene" id="scene1">
+    <div class="badge-alert" id="s1-badge">
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FB7185" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+      <span>လိုရင်းတိုရှင်း အနှစ်ချုပ်</span>
+    </div>
+    <div class="hero-year" id="s1-year">၂၀၂၇</div>
+    <div class="headline-lg" id="s1-title" style="margin-top: 22px;">
+      စီးပွားရေး စိန်ခေါ်မှုများနှင့်<br/>ကြိုတင်ပြင်ဆင်ရန် <span class="accent-gold">အချက် ၄ ချက်</span>
+    </div>
+    <div class="four-dots">
+      <div class="four-dot" id="s1-d1">၁</div>
+      <div class="four-dot" id="s1-d2">၂</div>
+      <div class="four-dot" id="s1-d3">၃</div>
+      <div class="four-dot" id="s1-d4">၄</div>
+    </div>
+  </div>
+
+  <!-- SCENE 2: THE 2027 CHALLENGE (10.0 - 25.0s) -->
+  <div class="scene" id="scene2">
+    <div class="headline-md" id="s2-title">၂၀၂၇ <span class="accent-rose">စီးပွားရေး အကျပ်အတည်း</span></div>
+    <div class="problem-list">
+      <div class="problem-item" id="s2-item1">
+        <div class="icon-box icon-rose">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#FB7185" stroke-width="2.2"><path d="M3 22h12"/><path d="M4 9h10"/><path d="M14 22V4a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v18"/><path d="M14 13h2a2 2 0 0 1 2 2v2a2 2 0 0 0 2 2a2 2 0 0 0 2-2V9.83a2 2 0 0 0-.59-1.42L18 5"/></svg>
+        </div>
+        <div class="problem-text">လောင်စာဆီဈေးများ</div>
+        <div class="trend-pill trend-up-bad">▲ ဆက်တိုက်တက်</div>
+      </div>
+      <div class="problem-item" id="s2-item2">
+        <div class="icon-box icon-gold">
+          <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2.2"><rect x="1" y="3" width="15" height="13"/><polygon points="16 8 20 8 23 11 23 16 16 16 16 8"/><circle cx="5.5" cy="18.5" r="2.5"/><circle cx="18.5" cy="18.5" r="2.5"/></svg>
+        </div>
+        <div class="problem-text">သယ်ယူပို့ဆောင်ရေးစရိတ်</div>
+        <div class="trend-pill trend-up-bad">▲ မြင့်တက်</div>
+      </div>
+    </div>
+    <div class="callout-card" id="s2-callout">
+      အသေးစားလုပ်ငန်းလေးတွေ <span class="accent-teal">မပြိုလဲသွားအောင်</span><br/>
+      ဘယ်လို <span class="accent-gold">အသက်ဆက်မလဲ?</span>
+    </div>
+  </div>
+
+  <!-- SCENE 3: TIP 1 — CASH FLOW (25.0 - 46.5s) -->
+  <div class="scene" id="scene3">
+    <div class="step-badge" id="s3-badge"><span class="step-num-dot">၁</span> ပထမဆုံး အရေးကြီးဆုံးအချက်</div>
+    <div class="headline-lg" id="s3-title">ငွေသားကို <span class="accent-teal">တင်းတင်းကျပ်ကျပ်</span> ထိန်းချုပ်ပါ</div>
+    <div class="check-list">
+      <div class="check-item" id="s3-c1">
+        <div class="check-circle c-red">✕</div>
+        <div class="check-label">မလိုအပ်တဲ့ စရိတ်တွေ ချက်ချင်းလျှော့ချပါ</div>
+      </div>
+      <div class="check-item" id="s3-c2">
+        <div class="check-circle c-red">✕</div>
+        <div class="check-label">အကြွေးရောင်းတာတွေ ခဏရပ်ပါ</div>
+      </div>
+      <div class="check-item" id="s3-c3">
+        <div class="check-circle c-green">✓</div>
+        <div class="check-label">အမြန်ငွေပြန်ပေါ်မယ့် ပစ္စည်း ဦးစားပေး စတော့တင်ပါ</div>
+      </div>
+    </div>
+    <div class="callout-card" id="s3-quote" style="border-color: rgba(251, 191, 36, 0.5); color: #FEF3C7;">
+      “ကိုယ့်လက်ထဲက ငွေကို သေချာဆုပ်ကိုင်ထားပါ”
+    </div>
+  </div>
+
+  <!-- SCENE 4: TIP 2 — PRICING (46.5 - 58.8s) -->
+  <div class="scene" id="scene4">
+    <div class="step-badge" id="s4-badge"><span class="step-num-dot">၂</span> ဒုတိယအချက်</div>
+    <div class="headline-lg" id="s4-title">ဈေးနှုန်းတွေကို <span class="accent-gold">ပုံမှန်</span> ပြန်တွက်ချက်ပါ</div>
+    <div class="chart-card" id="s4-chart">
+      <div class="chart-legend">
+        <div class="legend-pill leg-good">✓ ဖြည်းဖြည်းချင်း ချိန်ညှိ</div>
+        <div class="legend-pill leg-bad">✕ တစ်ခါတည်း ဆောင့်တင်</div>
+      </div>
+      <svg viewBox="0 0 820 340" width="100%" height="340">
+        <line x1="40" y1="60" x2="780" y2="60" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+        <line x1="40" y1="140" x2="780" y2="140" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+        <line x1="40" y1="220" x2="780" y2="220" stroke="rgba(255,255,255,0.08)" stroke-width="2"/>
+        <line x1="40" y1="300" x2="780" y2="300" stroke="rgba(255,255,255,0.16)" stroke-width="3"/>
+        <path id="s4-bad-path" d="M 60 280 L 420 280 L 460 70 L 760 70" fill="none" stroke="#FB7185" stroke-width="10" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="950" stroke-dashoffset="950"/>
+        <path id="s4-good-path" d="M 60 280 L 220 245 L 400 205 L 580 165 L 760 125" fill="none" stroke="#2DD4BF" stroke-width="12" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="900" stroke-dashoffset="900"/>
+        <text x="515" y="52" fill="#FDA4AF" font-size="25" font-weight="700" font-family="Pyidaungsu">ဖောက်သည် ထွက်ပြေးနိုင်</text>
+        <text x="515" y="198" fill="#5EEAD4" font-size="25" font-weight="700" font-family="Pyidaungsu">ဖောက်သည် လက်ခံနိုင် ✓</text>
+      </svg>
+    </div>
+  </div>
+
+  <!-- SCENE 5: TIP 3 — DIGITAL POS (58.8 - 76.2s) -->
+  <div class="scene" id="scene5">
+    <div class="step-badge" id="s5-badge"><span class="step-num-dot">၃</span> တတိယအချက်</div>
+    <div class="headline-lg" id="s5-title">စာရင်းဇယားကို <span class="accent-teal">ဒစ်ဂျစ်တယ်</span> ပြောင်းသုံးပါ</div>
+
+    <div class="pos-stage">
+      <div class="paper-card" id="s5-paper">
+        <svg width="96" height="96" viewBox="0 0 24 24" fill="none" stroke="#FB7185" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="9" y1="15" x2="15" y2="15"/><line x1="9" y1="11" x2="13" y2="11"/></svg>
+        <div class="headline-md" style="margin-top: 20px; color: #FDA4AF;">စာရွက်လေးတွေနဲ့ မှတ်နေရင်...</div>
+        <div style="margin-top: 24px; font-size: 32px; line-height: 1.85; color: #E2E8F0;">
+          ✕ ပစ္စည်းပျောက်တာ ဖြစ်လာနိုင်<br/>
+          ✕ အရှုံးအမြတ် မသိတာ ဖြစ်လာနိုင်
+        </div>
+      </div>
+
+      <div class="phone-frame" id="s5-phone">
+        <div class="phone-header">
+          <div class="phone-brand">
+            <img src="file:///C:/dev/corner_shop_mobile/assets/branding/app_icon.png" alt="POS" />
+            <div>
+              <div class="phone-brand-title">Corner Shop POS</div>
+              <div style="font-size: 20px; color: #99F6E4;">ဒစ်ဂျစ်တယ် စာရင်းစနစ်</div>
+            </div>
+          </div>
+          <div class="phone-live-badge"><span class="live-dot"></span> Real-time</div>
+        </div>
+        <div class="pos-metric-grid">
+          <div class="pos-metric" id="s5-m1">
+            <div class="pos-metric-left">
+              <div class="icon-box icon-teal" style="width: 66px; height: 66px; border-radius: 18px;">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#2DD4BF" stroke-width="2.2"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>
+              </div>
+              <div class="pos-metric-label">အရောင်းအဝယ်</div>
+            </div>
+            <div class="pos-metric-val" id="s5-sales-val">1,285,000 Ks</div>
+          </div>
+          <div class="pos-metric" id="s5-m2">
+            <div class="pos-metric-left">
+              <div class="icon-box icon-gold" style="width: 66px; height: 66px; border-radius: 18px;">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#FBBF24" stroke-width="2.2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+              </div>
+              <div class="pos-metric-label">စတော့လက်ကျန်</div>
+            </div>
+            <div class="pos-metric-val" style="color: #FBBF24;">တိတိကျကျ ✓</div>
+          </div>
+          <div class="pos-metric" id="s5-m3">
+            <div class="pos-metric-left">
+              <div class="icon-box icon-teal" style="width: 66px; height: 66px; border-radius: 18px;">
+                <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="#34D399" stroke-width="2.2"><polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/></svg>
+              </div>
+              <div class="pos-metric-label">အရှုံးအမြတ်</div>
+            </div>
+            <div class="pos-metric-val" style="color: #34D399;">+24.8% ▲</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- SCENE 6: TIP 4 — PACK SIZE (76.2 - 88.2s) -->
+  <div class="scene" id="scene6">
+    <div class="step-badge" id="s6-badge"><span class="step-num-dot">၄</span> စတုတ္ထ နောက်ဆုံးအချက်</div>
+    <div class="headline-lg" id="s6-title">ဝယ်နိုင်မယ့် <span class="accent-teal">ပုံစံ</span> ပြောင်းလဲရောင်းချပါ</div>
+
+    <div class="pack-compare">
+      <div class="pack-box" id="s6-big">
+        <svg width="110" height="110" viewBox="0 0 24 24" fill="none" stroke="#94A3B8" stroke-width="1.6"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        <div style="font-size: 32px; font-weight: 700; color: #94A3B8; margin-top: 16px; line-height: 1.5;">အထုပ်ကြီး<br/>(ဈေးမြင့်)</div>
+      </div>
+      <div style="font-size: 56px; font-weight: 700; color: #2DD4BF;">➔</div>
+      <div class="pack-box active" id="s6-small">
+        <div style="display: flex; justify-content: center; gap: 14px; align-items: flex-end; height: 110px;">
+          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#2DD4BF" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#5EEAD4" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+          <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#2DD4BF" stroke-width="2"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
+        </div>
+        <div style="font-size: 32px; font-weight: 700; color: #5EEAD4; margin-top: 16px; line-height: 1.5;">တန်ဖိုးသင့်<br/>အထုပ်သေး ✓</div>
+      </div>
+    </div>
+
+    <div class="callout-card" id="s6-banner">
+      ရောင်းအားကို <span class="accent-gold">ဆက်ထိန်းထားနိုင်မယ့်</span> နည်းလမ်းကောင်း ✓
+    </div>
+  </div>
+
+  <!-- SCENE 7: FREE DEMO CTA (88.2 - 99.6s) -->
+  <div class="scene" id="scene7">
+    <div class="cta-logo-wrap" id="s7-logo">
+      <img src="file:///C:/dev/corner_shop_mobile/assets/branding/app_icon.png" alt="Corner Shop POS" />
+    </div>
+    <div class="headline-lg" id="s7-title">
+      အမှားအယွင်းမရှိ <span class="accent-teal">စနစ်တကျ</span><br/>စီမံလိုက်ပါ
+    </div>
+    <div class="cta-btn" id="s7-btn">
+      <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+      <span>Page Messenger · အခမဲ့ Demo</span>
+    </div>
+    <div class="engage-row" id="s7-pills">
+      <div class="engage-pill">✓ အခမဲ့ Demo</div>
+      <div class="engage-pill">✓ လွယ်ကူမြန်ဆန်</div>
+    </div>
+  </div>
+
+  <!-- SCENE 8: SUMMARY & CLOSING (99.6 - 114.0s) -->
+  <div class="scene" id="scene8">
+    <div class="headline-md" id="s8-title">
+      ၂၀၂၇ စီးပွားရေး မုန်တိုင်းကြီးကို<br/><span class="accent-teal">အောင်အောင်မြင်မြင်</span> ကျော်ဖြတ်ရန်
+    </div>
+    <div class="summary-grid">
+      <div class="summary-card" id="s8-c1">
+        <div class="summary-num">၁</div>
+        <div class="summary-title">ငွေကြေး<br/>သတိထားစီမံ</div>
+      </div>
+      <div class="summary-card" id="s8-c2">
+        <div class="summary-num">၂</div>
+        <div class="summary-title">ဈေးနှုန်း<br/>ပုံမှန်ချိန်ညှိ</div>
+      </div>
+      <div class="summary-card" id="s8-c3">
+        <div class="summary-num">၃</div>
+        <div class="summary-title">ဒစ်ဂျစ်တယ်<br/>POS စနစ်သုံး</div>
+      </div>
+      <div class="summary-card" id="s8-c4">
+        <div class="summary-num">၄</div>
+        <div class="summary-title">ဖောက်သည်အကြိုက်<br/>ပြောင်းလဲ</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Burned-in Burmese Captions synced to voiceover -->
+  <div id="caption-wrap">
+    <div id="caption-box">
+      <div id="caption-text"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const TOTAL_DURATION = 114.0;
+
+const CAPTIONS = [
+  { start: 0.0,   end: 5.2,   text: 'ဒါကတော့ ၂၀၂၇ စီးပွားရေး စိန်ခေါ်မှုတွေနဲ့\nကြိုတင်ပြင်ဆင်ထားသင့်တဲ့ အချက် ၄ ချက်ကို' },
+  { start: 5.2,   end: 10.0,  text: 'လိုရင်းတိုရှင်း အနှစ်ချုပ် တင်ပြပေးမယ့်\nအစီအစဉ်ပဲ ဖြစ်ပါတယ် ခင်ဗျာ။' },
+  { start: 10.0,  end: 15.8,  text: 'ခင်ဗျားတို့ သိတဲ့အတိုင်းပဲ လောင်စာဆီဈေးတွေ၊\nသယ်ယူပို့ဆောင်ရေးစရိတ်တွေ ဆက်တိုက်တက်လာမယ့်' },
+  { start: 15.8,  end: 20.5,  text: '၂၀၂၇ ရဲ့ စီးပွားရေး အကျပ်အတည်းကြီးထဲမှာ\nကိုယ့်ရဲ့ အသေးစားလုပ်ငန်းလေးတွေ မပြိုလဲသွားအောင်' },
+  { start: 20.5,  end: 25.0,  text: 'ဘယ်လို အသက်ဆက်မလဲဆိုတာက\nတကယ့်ကို အရေးကြီးတဲ့ ကိစ္စပါ။' },
+  { start: 25.0,  end: 32.0,  text: 'ကဲ... ပထမဆုံး အရေးကြီးဆုံး အချက်ကတော့\nကိုယ့်လက်ထဲက ငွေသားကို တင်းတင်းကျပ်ကျပ်\nထိန်းချုပ်ထားဖို့ပါပဲ။' },
+  { start: 32.0,  end: 39.5,  text: 'မလိုအပ်တဲ့ စရိတ်တွေကို ချက်ချင်းလျှော့ချပါ။\nအကြွေးရောင်းတာတွေ ခဏရပ်ပြီး အမြန်ငွေပြန်ပေါ်မယ့်\nပစ္စည်းတွေကိုပဲ ဦးစားပေး စတော့တင်သင့်ပါတယ်။' },
+  { start: 39.5,  end: 46.5,  text: 'ရေစီးအရမ်းသန်နေတဲ့ မြစ်ထဲမှာ လှေလှော်နေရသလိုပဲဆိုတော့\nကိုယ့်လက်ထဲက ငွေကို သေချာဆုပ်ကိုင်ထားမှ ရမှာပေါ့။' },
+  { start: 46.5,  end: 50.8,  text: 'ဒုတိယအချက်ကတော့ ဈေးနှုန်းတွေကို\nပုံမှန် ပြန်တွက်ချက်ဖို့ပါ။' },
+  { start: 50.8,  end: 55.0,  text: 'ကုန်ကြမ်းနဲ့ သယ်ယူစရိတ်တွေ တက်လာတဲ့အခါ\nဈေးကို ဖြည်းဖြည်းချင်း ချိန်ညှိဖို့ လိုပါတယ်။' },
+  { start: 55.0,  end: 58.8,  text: 'တစ်ခါတည်း အများကြီး ဆောင့်တင်လိုက်ရင်\nဖောက်သည်တွေ ထွက်ပြေးကုန်မှာ သေချာပေါက်ပဲလေ။' },
+  { start: 58.8,  end: 63.0,  text: 'တတိယအချက်ကတော့ စာရင်းဇယားတွေကို\nဒစ်ဂျစ်တယ်စနစ် ပြောင်းသုံးဖို့ပါ။' },
+  { start: 63.0,  end: 68.0,  text: 'အရင်လို စာရွက်လေးတွေနဲ့ မှတ်နေရင်\nပစ္စည်းပျောက်တာ၊ အရှုံးအမြတ် မသိတာတွေ ဖြစ်လာနိုင်ပါတယ်။' },
+  { start: 68.0,  end: 76.2,  text: 'ဒါကြောင့် အရောင်းအဝယ်နဲ့ စတော့လက်ကျန်ကို\nအချိန်နဲ့တပြေးညီ တိတိကျကျ သိနိုင်ဖို့ POS ဆော့ဖ်ဝဲလ်\nတစ်ခုခုကို မဖြစ်မနေ စတင်အသုံးပြုသင့်နေပါပြီ။' },
+  { start: 76.2,  end: 81.8,  text: 'စတုတ္ထ နောက်ဆုံးအချက်ကတော့\nဖောက်သည်တွေ ဝယ်နိုင်မယ့် ပုံစံကို\nပြောင်းလဲရောင်းချပေးဖို့ပါ။' },
+  { start: 81.8,  end: 88.2,  text: 'အထုပ်ကြီးတွေအစား တန်ဖိုးသင့် အထုပ်သေးလေးတွေ\nခွဲထုတ်လိုက်တာက ရောင်းအားကို ဆက်ထိန်းထားနိုင်မယ့်\nနည်းလမ်းကောင်းတစ်ခုပါ။' },
+  { start: 88.2,  end: 93.2,  text: 'ဒီလို လုပ်ငန်းစဉ်တွေအားလုံးကို\nအမှားအယွင်းမရှိ စနစ်တကျ စီမံချင်တယ်ဆိုရင်တော့' },
+  { start: 93.2,  end: 99.6,  text: 'ကျွန်တော်တို့ Page Messenger ကနေတစ်ဆင့်\nPOS ဆော့ဖ်ဝဲလ်ရဲ့ အခမဲ့ Demo ကို\nဝင်ရောက်လေ့လာကြည့်ဖို့ ဖိတ်ခေါ်ချင်ပါတယ်။' },
+  { start: 99.6,  end: 105.0, text: 'အချုပ်ပြောရရင်တော့ ၂၀၂၇ ရဲ့\nစီးပွားရေး မုန်တိုင်းကြီးကို\nအောင်အောင်မြင်မြင် ကျော်ဖြတ်နိုင်ဖို့ဆိုတာ' },
+  { start: 105.0, end: 114.0, text: 'ငွေကြေးနဲ့ ဈေးနှုန်းကို သတိထားစီမံပြီး\nဒစ်ဂျစ်တယ်စနစ်သုံးကာ ဖောက်သည်တွေရဲ့ အကြိုက်နဲ့\nလိုက်လျောညီထွေ ပြောင်းလဲသွားဖို့ပဲ ဖြစ်ပါတယ် ခင်ဗျာ။' }
+];
+
+const SCENES = [
+  { id: 'scene1', start: 0.0,  end: 10.0,  tag: '၂၀၂၇ စီးပွားရေး အနှစ်ချုပ်' },
+  { id: 'scene2', start: 10.0, end: 25.0,  tag: '၂၀၂၇ စိန်ခေါ်မှုများ' },
+  { id: 'scene3', start: 25.0, end: 46.5,  tag: 'အချက် ၁ · ငွေသားထိန်းချုပ်မှု' },
+  { id: 'scene4', start: 46.5, end: 58.8,  tag: 'အချက် ၂ · ဈေးနှုန်းချိန်ညှိမှု' },
+  { id: 'scene5', start: 58.8, end: 76.2,  tag: 'အချက် ၃ · ဒစ်ဂျစ်တယ် POS' },
+  { id: 'scene6', start: 76.2, end: 88.2,  tag: 'အချက် ၄ · ဖောက်သည်ဗျူဟာ' },
+  { id: 'scene7', start: 88.2, end: 99.6,  tag: 'အခမဲ့ Demo ကြည့်ရန်' },
+  { id: 'scene8', start: 99.6, end: 114.0, tag: 'အနှစ်ချုပ် ၄ ချက်' }
+];
+
+function clamp01(v) { return Math.max(0, Math.min(1, v)); }
+function easeOutCubic(t) { return 1 - Math.pow(1 - clamp01(t), 3); }
+function easeOutBack(t) {
+  const x = clamp01(t);
+  const c1 = 1.70158;
+  const c3 = c1 + 1;
+  return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2);
+}
+
+function animIn(el, localT, delay, dur = 0.45, dy = 38, scaleFrom = 0.94) {
+  const p = easeOutCubic((localT - delay) / dur);
+  el.style.opacity = p;
+  el.style.transform = `translateY(${(1 - p) * dy}px) scale(${scaleFrom + (1 - scaleFrom) * p})`;
+}
+
+window.setTime = function(t) {
+  document.getElementById('progress-fill').style.width = `${clamp01(t / TOTAL_DURATION) * 100}%`;
+
+  const orb1 = document.getElementById('orb1');
+  const orb2 = document.getElementById('orb2');
+  orb1.style.transform = `translate(${Math.sin(t * 0.4) * 55}px, ${Math.cos(t * 0.3) * 45}px)`;
+  orb2.style.transform = `translate(${Math.cos(t * 0.35) * 65}px, ${Math.sin(t * 0.25) * 55}px)`;
+  orb1.style.background = (t >= 10.0 && t < 25.0)
+    ? 'radial-gradient(circle, rgba(159, 18, 57, 0.42) 0%, rgba(159, 18, 57, 0) 68%)'
+    : 'radial-gradient(circle, rgba(15, 118, 110, 0.42) 0%, rgba(15, 118, 110, 0) 68%)';
+
+  let activeTag = '';
+  for (const s of SCENES) {
+    const el = document.getElementById(s.id);
+    if (t >= s.start && t < s.end + 0.001) {
+      activeTag = s.tag;
+      const localT = t - s.start;
+      const fadeIn = clamp01(localT / 0.35);
+      const fadeOut = (s.end >= TOTAL_DURATION) ? 1 : clamp01((s.end - t) / 0.28);
+      el.style.opacity = Math.min(fadeIn, fadeOut);
+      el.style.transform = `scale(${0.97 + 0.03 * fadeIn})`;
+    } else {
+      el.style.opacity = 0;
+    }
+  }
+  if (activeTag) document.getElementById('scene-tag').textContent = activeTag;
+
+  // Scene 1: Intro (0 - 10s)
+  if (t >= 0 && t < 10.0) {
+    const lt = t;
+    animIn(document.getElementById('s1-badge'), lt, 0.1, 0.45, 24, 0.9);
+    const yp = easeOutBack((lt - 0.35) / 0.6);
+    const yEl = document.getElementById('s1-year');
+    yEl.style.opacity = clamp01((lt - 0.3) / 0.3);
+    yEl.style.transform = `scale(${0.7 + 0.3 * yp})`;
+    animIn(document.getElementById('s1-title'), lt, 0.9, 0.5, 36, 0.96);
+    [1,2,3,4].forEach((n, i) => {
+      const d = document.getElementById(`s1-d${n}`);
+      animIn(d, lt, 3.6 + i * 0.3, 0.38, 24, 0.8);
+      d.style.background = (lt > 4.0 + i * 0.35) ? 'rgba(20, 184, 166, 0.34)' : 'rgba(13, 46, 51, 0.85)';
+    });
+  }
+
+  // Scene 2: Challenge (10 - 25s)
+  if (t >= 10.0 && t < 25.0) {
+    const lt = t - 10.0;
+    animIn(document.getElementById('s2-title'), lt, 0.1, 0.45);
+    animIn(document.getElementById('s2-item1'), lt, 1.5, 0.5);
+    animIn(document.getElementById('s2-item2'), lt, 3.0, 0.5);
+    animIn(document.getElementById('s2-callout'), lt, 6.2, 0.55);
+  }
+
+  // Scene 3: Tip 1 Cash Flow (25 - 46.5s)
+  if (t >= 25.0 && t < 46.5) {
+    const lt = t - 25.0;
+    animIn(document.getElementById('s3-badge'), lt, 0.1, 0.4);
+    animIn(document.getElementById('s3-title'), lt, 0.4, 0.45);
+    animIn(document.getElementById('s3-c1'), lt, 6.8, 0.45);
+    animIn(document.getElementById('s3-c2'), lt, 9.6, 0.45);
+    animIn(document.getElementById('s3-c3'), lt, 11.4, 0.45);
+    animIn(document.getElementById('s3-quote'), lt, 15.0, 0.5);
+  }
+
+  // Scene 4: Tip 2 Pricing (46.5 - 58.8s)
+  if (t >= 46.5 && t < 58.8) {
+    const lt = t - 46.5;
+    animIn(document.getElementById('s4-badge'), lt, 0.1, 0.4);
+    animIn(document.getElementById('s4-title'), lt, 0.4, 0.45);
+    animIn(document.getElementById('s4-chart'), lt, 1.2, 0.5);
+    const gp = easeOutCubic((lt - 4.3) / 3.0);
+    const bp = easeOutCubic((lt - 8.3) / 2.2);
+    document.getElementById('s4-good-path').style.strokeDashoffset = 900 * (1 - gp);
+    document.getElementById('s4-bad-path').style.strokeDashoffset = 950 * (1 - bp);
+  }
+
+  // Scene 5: Tip 3 Digital POS (58.8 - 76.2s)
+  if (t >= 58.8 && t < 76.2) {
+    const lt = t - 58.8;
+    animIn(document.getElementById('s5-badge'), lt, 0.1, 0.4);
+    animIn(document.getElementById('s5-title'), lt, 0.4, 0.45);
+    const paper = document.getElementById('s5-paper');
+    const phone = document.getElementById('s5-phone');
+    const switchAt = 9.0; // 67.8s
+
+    if (lt < switchAt) {
+      const pIn = easeOutCubic((lt - 3.6) / 0.5);
+      const pOut = clamp01((switchAt - lt) / 0.45);
+      paper.style.opacity = Math.min(pIn, pOut);
+      paper.style.transform = `translateY(${(1 - pIn) * 35}px) scale(${0.92 + 0.08 * pOut})`;
+      phone.style.opacity = 0;
+    } else {
+      paper.style.opacity = 0;
+      const phT = lt - switchAt;
+      const phIn = easeOutBack(phT / 0.55);
+      phone.style.opacity = clamp01(phT / 0.35);
+      phone.style.transform = `translateY(${(1 - clamp01(phT / 0.45)) * 45}px) scale(${0.86 + 0.14 * phIn})`;
+      animIn(document.getElementById('s5-m1'), phT, 0.4, 0.45);
+      animIn(document.getElementById('s5-m2'), phT, 1.5, 0.45);
+      animIn(document.getElementById('s5-m3'), phT, 2.8, 0.45);
+      const num = Math.round(920000 + easeOutCubic(phT / 5.5) * 365000);
+      document.getElementById('s5-sales-val').textContent = num.toLocaleString('en-US') + ' Ks';
+    }
+  }
+
+  // Scene 6: Tip 4 Pack Size (76.2 - 88.2s)
+  if (t >= 76.2 && t < 88.2) {
+    const lt = t - 76.2;
+    animIn(document.getElementById('s6-badge'), lt, 0.1, 0.4);
+    animIn(document.getElementById('s6-title'), lt, 0.4, 0.45);
+    animIn(document.getElementById('s6-big'), lt, 5.2, 0.45);
+    animIn(document.getElementById('s6-small'), lt, 6.2, 0.45);
+    animIn(document.getElementById('s6-banner'), lt, 8.2, 0.5);
+  }
+
+  // Scene 7: Free Demo CTA (88.2 - 99.6s)
+  if (t >= 88.2 && t < 99.6) {
+    const lt = t - 88.2;
+    const lp = easeOutBack(lt / 0.55);
+    const lEl = document.getElementById('s7-logo');
+    lEl.style.opacity = clamp01(lt / 0.3);
+    lEl.style.transform = `scale(${0.65 + 0.35 * lp})`;
+    animIn(document.getElementById('s7-title'), lt, 0.4, 0.45);
+    const btn = document.getElementById('s7-btn');
+    animIn(btn, lt, 4.6, 0.45);
+    if (lt > 5.2) {
+      const pulse = 1 + 0.032 * Math.sin((lt - 5.2) * 4.5);
+      btn.style.transform = `scale(${pulse})`;
+    }
+    animIn(document.getElementById('s7-pills'), lt, 6.2, 0.5);
+  }
+
+  // Scene 8: Summary & Closing (99.6 - 114.0s)
+  if (t >= 99.6) {
+    const lt = t - 99.6;
+    animIn(document.getElementById('s8-title'), lt, 0.15, 0.5);
+    animIn(document.getElementById('s8-c1'), lt, 5.2, 0.45);
+    animIn(document.getElementById('s8-c2'), lt, 6.4, 0.45);
+    animIn(document.getElementById('s8-c3'), lt, 8.0, 0.45);
+    animIn(document.getElementById('s8-c4'), lt, 9.6, 0.45);
+  }
+
+  // Captions
+  const capWrap = document.getElementById('caption-box');
+  const capText = document.getElementById('caption-text');
+  let activeCap = null;
+  for (const c of CAPTIONS) {
+    if (t >= c.start && t < c.end + 0.001) {
+      activeCap = c;
+      break;
+    }
+  }
+  if (activeCap) {
+    capText.textContent = activeCap.text;
+    const cIn = clamp01((t - activeCap.start) / 0.2);
+    const cOut = (activeCap.end >= TOTAL_DURATION) ? 1 : clamp01((activeCap.end - t) / 0.16);
+    capWrap.style.opacity = Math.min(cIn, cOut);
+    capWrap.style.transform = `translateY(${(1 - cIn) * 12}px)`;
+  } else {
+    capWrap.style.opacity = 0;
+  }
+};
+
+window.setTime(1.0);
+</script>
+</body>
+</html>

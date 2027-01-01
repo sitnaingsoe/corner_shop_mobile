@@ -176,6 +176,8 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      backgroundColor: PosColors.cardOf(context),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: BoxConstraints(
@@ -193,18 +195,18 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Center(
+                    Center(
                       child: CircleAvatar(
-                        radius: 26,
-                        backgroundColor: PosColors.primaryLight,
-                        child: Icon(
+                        radius: 24,
+                        backgroundColor: PosColors.primaryLightOf(context),
+                        child: const Icon(
                           Icons.check_circle_outline,
                           color: PosColors.primary,
-                          size: 30,
+                          size: 28,
                         ),
                       ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 10),
                     Text(
                       receipt.shopName,
                       textAlign: TextAlign.center,
@@ -368,9 +370,9 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: PosColors.surface,
+                        color: PosColors.surfaceOf(context),
                         borderRadius: BorderRadius.circular(10),
-                        border: Border.all(color: PosColors.border),
+                        border: Border.all(color: PosColors.borderOf(context)),
                       ),
                       child: Column(
                         children: [
@@ -405,11 +407,13 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                             ),
                           ),
                           _MetaLine('ငွေကိုင်', receipt.cashierName),
-                          _MetaLine(
-                            'ဈေးနှုန်းအမျိုးအစား',
-                            receipt.priceTier.label,
-                          ),
-                          if (receipt.customerName != null)
+                          if (receipt.priceTier != PriceTier.retail)
+                            _MetaLine(
+                              'ဈေးနှုန်းအမျိုးအစား',
+                              receipt.priceTier.label,
+                            ),
+                          if (receipt.customerName != null &&
+                              receipt.customerName!.trim().isNotEmpty)
                             _MetaLine('ဝယ်သူ', receipt.customerName!),
                         ],
                       ),
@@ -464,11 +468,15 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                         ),
                       ),
                     ),
-                    const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 10),
-                      child: Divider(height: 1, color: PosColors.border),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Divider(
+                        height: 1,
+                        color: PosColors.borderOf(context),
+                      ),
                     ),
-                    _MetaLine('စုစုပေါင်း', formatMmk(receipt.subtotal)),
+                    if (receipt.orderDiscount > 0 || receipt.taxAmount > 0)
+                      _MetaLine('စုစုပေါင်း', formatMmk(receipt.subtotal)),
                     if (receipt.orderDiscount > 0)
                       _MetaLine(
                         'ဘောင်ချာလျှော့ဈေး',
@@ -513,7 +521,8 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                         );
                       },
                     ),
-                    _MetaLine('ပြန်အမ်းငွေ', formatMmk(receipt.changeAmount)),
+                    if (receipt.changeAmount > 0)
+                      _MetaLine('ပြန်အမ်းငွေ', formatMmk(receipt.changeAmount)),
                     const SizedBox(height: 16),
                     TextButton.icon(
                       key: const Key('toggle_receipt_preview_button'),
@@ -537,9 +546,11 @@ class _ReceiptDialogState extends ConsumerState<ReceiptDialog> {
                       Container(
                         padding: const EdgeInsets.all(8),
                         decoration: BoxDecoration(
-                          color: PosColors.surface,
+                          color: PosColors.surfaceOf(context),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: PosColors.border),
+                          border: Border.all(
+                            color: PosColors.borderOf(context),
+                          ),
                         ),
                         child: FittedBox(
                           fit: BoxFit.scaleDown,

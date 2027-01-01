@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
 import '../widgets/language_toggle.dart';
+import '../widgets/theme_mode_toggle.dart';
 
 import '../../data/local/app_database.dart';
 import '../../domain/entities/pos_enums.dart';
@@ -25,6 +26,7 @@ import '../widgets/camera_scanner_sheet.dart';
 import '../widgets/cart_panel.dart';
 import '../widgets/checkout_dialog.dart';
 import '../widgets/credit_ledger_dialog.dart';
+import '../widgets/expiry_alert_dialog.dart';
 import '../widgets/hid_barcode_listener.dart';
 import '../widgets/low_stock_alert_dialog.dart';
 import '../widgets/pin_dialogs.dart';
@@ -202,6 +204,73 @@ class _PosScreenState extends ConsumerState<PosScreen>
     );
   }
 
+  Future<void> _confirmLogout(AuthNotifier authNotifier) async {
+    final english = ref.read(appLanguageProvider) == AppLanguage.en;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        key: const Key('confirm_logout_dialog'),
+        backgroundColor: PosColors.cardOf(ctx),
+        surfaceTintColor: Colors.transparent,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        title: Row(
+          children: [
+            Container(
+              width: 36,
+              height: 36,
+              decoration: BoxDecoration(
+                color: PosColors.danger.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(10),
+              ),
+              child: const Icon(
+                Icons.logout_rounded,
+                size: 19,
+                color: PosColors.danger,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                english ? 'Log out?' : 'အကောင့်မှ ထွက်မလား?',
+                style: const TextStyle(
+                  fontSize: 16.5,
+                  fontWeight: FontWeight.w800,
+                ),
+              ),
+            ),
+          ],
+        ),
+        content: Text(
+          english
+              ? 'You will return to the login screen. Local shop data will stay safe on this device.'
+              : 'အကောင့်မှ ထွက်ပြီး Login မျက်နှာပြင်သို့ ပြန်သွားပါမည်။ စက်ထဲရှိ ဆိုင်ဒေတာများ မပျက်စီးပါ။',
+          style: const TextStyle(
+            fontSize: 13.5,
+            color: PosColors.textSecondary,
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: Text(english ? 'Cancel' : 'မလုပ်တော့ပါ'),
+          ),
+          FilledButton(
+            key: const Key('confirm_logout_button'),
+            onPressed: () => Navigator.of(ctx).pop(true),
+            style: FilledButton.styleFrom(
+              backgroundColor: PosColors.danger,
+              foregroundColor: Colors.white,
+            ),
+            child: Text(english ? 'Log out' : 'ထွက်မည်'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed == true && mounted) {
+      await authNotifier.logout();
+    }
+  }
+
   Future<void> _checkForUpdateManually() async {
     final msg = await ref
         .read(appUpdateNotifierProvider.notifier)
@@ -339,7 +408,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
     await showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      backgroundColor: Colors.white,
+      backgroundColor: PosColors.cardOf(context),
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
@@ -458,7 +527,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
       child: ListTile(
         key: key,
         selected: selected,
-        selectedColor: PosColors.primaryDark,
+        selectedColor: PosColors.isDark(context)
+            ? PosColors.darkPrimary
+            : PosColors.primaryDark,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         visualDensity: VisualDensity.compact,
         horizontalTitleGap: 12,
@@ -468,7 +539,9 @@ class _PosScreenState extends ConsumerState<PosScreen>
           width: 36,
           height: 36,
           decoration: BoxDecoration(
-            color: selected ? PosColors.primary : PosColors.surfaceMuted,
+            color: selected
+                ? PosColors.primary
+                : PosColors.surfaceMutedOf(context),
             borderRadius: BorderRadius.circular(10),
             boxShadow: selected ? PosShadows.primaryGlow : null,
           ),
@@ -811,6 +884,16 @@ class _PosScreenState extends ConsumerState<PosScreen>
     final lowStockCount = ref.watch(
       inventoryNotifierProvider.select((s) => s.lowStockItems.length),
     );
+    final expiryAlertSummary = ref.watch(
+      inventoryNotifierProvider.select(
+        (s) => (
+          count: s.expiringItems.length,
+          hasExpired: s.expiringItems.any((i) => i.isExpired()),
+        ),
+      ),
+    );
+    final expiringCount = expiryAlertSummary.count;
+    final hasExpiredStock = expiryAlertSummary.hasExpired;
     final creditSummary = ref.watch(
       creditNotifierProvider.select(
         (s) =>
@@ -974,7 +1057,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                 creditSummary: creditSummary,
                                 showSync: showSync,
                                 salesSummary: salesSummary,
-                                onLogout: authNotifier.logout,
+                                onLogout: () => _confirmLogout(authNotifier),
                               ),
                             ),
                           ),
@@ -1006,35 +1089,56 @@ class _PosScreenState extends ConsumerState<PosScreen>
               title: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  const Text.rich(
-                    TextSpan(
-                      children: [
-                        TextSpan(
-                          text: 'Myshop',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
-                            color: PosColors.textPrimary,
+                  Flexible(
+                    child: const Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Myshop',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                              color: PosColors.textPrimary,
+                            ),
                           ),
-                        ),
-                        TextSpan(
-                          text: 'Pos',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.4,
-                            color: PosColors.primary,
+                          TextSpan(
+                            text: 'Pos',
+                            style: TextStyle(
+                              fontSize: 18,
+                              fontWeight: FontWeight.w800,
+                              letterSpacing: -0.4,
+                              color: PosColors.primary,
+                            ),
                           ),
-                        ),
-                      ],
+                        ],
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
                   ),
                 ],
               ),
               actions: [
+                if (isTabletLandscape && expiringCount > 0)
+                  IconButton(
+                    key: const Key('expiry_alert_button'),
+                    tooltip: isEnglish
+                        ? 'Expiring items ($expiringCount)'
+                        : 'သက်တမ်းကုန်ခါနီး ပစ္စည်းများ ($expiringCount)',
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => showExpiryAlertDialog(
+                      context,
+                      onGoToInventory: () => _selectTab(_PosTab.inventory),
+                    ),
+                    icon: Badge(
+                      backgroundColor: hasExpiredStock
+                          ? PosColors.danger
+                          : PosColors.warning,
+                      label: Text('$expiringCount'),
+                      child: const Icon(Icons.event_busy_outlined),
+                    ),
+                  ),
                 if (isTabletLandscape && lowStockCount > 0)
                   IconButton(
                     key: const Key('low_stock_alert_button'),
@@ -1092,6 +1196,10 @@ class _PosScreenState extends ConsumerState<PosScreen>
                   ),
                 const Padding(
                   padding: EdgeInsets.only(right: 2),
+                  child: ThemeModeToggleButton(),
+                ),
+                const Padding(
+                  padding: EdgeInsets.only(right: 2),
                   child: LanguageToggleButton(),
                 ),
                 PopupMenuButton<String>(
@@ -1109,12 +1217,17 @@ class _PosScreenState extends ConsumerState<PosScreen>
                         context,
                         onGoToInventory: () => _selectTab(_PosTab.inventory),
                       );
+                    } else if (value == 'expiry_alert') {
+                      showExpiryAlertDialog(
+                        context,
+                        onGoToInventory: () => _selectTab(_PosTab.inventory),
+                      );
                     } else if (value == 'switch_staff_pin') {
                       showStaffPinSwitchDialog(context);
                     } else if (value == 'check_update') {
                       _checkForUpdateManually();
                     } else if (value == 'logout') {
-                      authNotifier.logout();
+                      _confirmLogout(authNotifier);
                     }
                   },
                   itemBuilder: (_) => [
@@ -1168,6 +1281,26 @@ class _PosScreenState extends ConsumerState<PosScreen>
                       ),
                     ),
                     const PopupMenuDivider(height: 8),
+                    if (!isTabletLandscape && expiringCount > 0)
+                      PopupMenuItem(
+                        value: 'expiry_alert',
+                        child: ListTile(
+                          dense: true,
+                          contentPadding: EdgeInsets.zero,
+                          leading: Badge(
+                            backgroundColor: hasExpiredStock
+                                ? PosColors.danger
+                                : PosColors.warning,
+                            label: Text('$expiringCount'),
+                            child: const Icon(Icons.event_busy_outlined),
+                          ),
+                          title: Text(
+                            isEnglish
+                                ? 'Expiry Alerts ($expiringCount)'
+                                : 'သက်တမ်းကုန်ခါနီး သတိပေးချက် ($expiringCount)',
+                          ),
+                        ),
+                      ),
                     if (!isTabletLandscape && lowStockCount > 0)
                       PopupMenuItem(
                         value: 'low_stock',
@@ -1288,13 +1421,15 @@ class _PosScreenState extends ConsumerState<PosScreen>
                           duration: const Duration(milliseconds: 180),
                           curve: Curves.easeOutCubic,
                           width: _tabletRailExpanded ? 252 : 86,
-                          foregroundDecoration: const BoxDecoration(
+                          foregroundDecoration: BoxDecoration(
                             border: Border(
-                              right: BorderSide(color: PosColors.border),
+                              right: BorderSide(
+                                color: PosColors.borderOf(context),
+                              ),
                             ),
                           ),
                           child: Material(
-                            color: Colors.white,
+                            color: PosColors.cardOf(context),
                             child: SafeArea(
                               top: false,
                               right: false,
@@ -1311,7 +1446,7 @@ class _PosScreenState extends ConsumerState<PosScreen>
                                     creditSummary: creditSummary,
                                     showSync: showSync,
                                     salesSummary: salesSummary,
-                                    onLogout: authNotifier.logout,
+                                    onLogout: () => _confirmLogout(authNotifier),
                                   );
                                   if (!showExpanded &&
                                       railBox.maxHeight >= 660) {
@@ -1404,7 +1539,6 @@ class _PosScreenState extends ConsumerState<PosScreen>
                 ? _MobileCartBar(
                     key: const Key('mobile_cart_bar'),
                     onTapCart: _openMobileCartSheet,
-                    onChargePressed: () => _openCheckout(),
                   )
                 : null,
           ),

@@ -62,6 +62,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     int paidNow = 0,
     PaymentMethod paymentMethod = PaymentMethod.cash,
     String? referenceNo,
+    bool deductFromCashDrawer = true,
   }) async {
     return _local.createLocalPurchaseOrder(
       session: session,
@@ -72,6 +73,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       paidNow: paidNow,
       paymentMethod: paymentMethod,
       referenceNo: referenceNo,
+      deductFromCashDrawer: deductFromCashDrawer,
     );
   }
 
@@ -85,6 +87,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     required PaymentMethod paymentMethod,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   }) async {
     return _local.receiveLocalPurchaseOrder(
       session: session,
@@ -94,6 +97,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       paymentMethod: paymentMethod,
       referenceNo: referenceNo,
       note: note,
+      deductFromCashDrawer: deductFromCashDrawer,
     );
   }
 
@@ -119,6 +123,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
     String? purchaseOrderId,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   }) async {
     return _local.recordLocalSupplierPayment(
       session: session,
@@ -128,6 +133,7 @@ class PurchaseRepositoryImpl implements PurchaseRepository {
       purchaseOrderId: purchaseOrderId,
       referenceNo: referenceNo,
       note: note,
+      deductFromCashDrawer: deductFromCashDrawer,
     );
   }
 

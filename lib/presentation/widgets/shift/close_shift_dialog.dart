@@ -27,7 +27,7 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
     super.initState();
     final expected = ref.read(shiftNotifierProvider).activeReport?.expectedCash;
     if (expected != null) {
-      _actualCashController.text = '$expected';
+      _actualCashController.text = '${expected < 0 ? 0 : expected}';
     }
   }
 
@@ -86,6 +86,8 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      backgroundColor: PosColors.cardOf(context),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 500),
@@ -118,9 +120,9 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
               Container(
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
-                  color: PosColors.surface,
+                  color: PosColors.surfaceOf(context),
                   borderRadius: BorderRadius.circular(14),
-                  border: Border.all(color: PosColors.border),
+                  border: Border.all(color: PosColors.borderOf(context)),
                 ),
                 child: Column(
                   children: [
@@ -150,11 +152,47 @@ class _CloseShiftDialogState extends ConsumerState<CloseShiftDialog> {
                       label: 'စက်ထဲရှိသင့်သော ငွေသား (Expected)',
                       value: formatMmk(expected),
                       isBold: true,
-                      valueColor: PosColors.primary,
+                      valueColor: expected < 0
+                          ? PosColors.danger
+                          : PosColors.primary,
                     ),
                   ],
                 ),
               ),
+              if (expected < 0) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: PosColors.danger.withValues(alpha: 0.08),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: PosColors.danger.withValues(alpha: 0.35),
+                    ),
+                  ),
+                  child: const Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(
+                        Icons.warning_amber_rounded,
+                        size: 18,
+                        color: PosColors.danger,
+                      ),
+                      SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'Expected Cash သည် အနှုတ်ဖြစ်နေပါသည်။ Opening Cash မထည့်မိခြင်း (သို့) အပြင်ငွေဖြင့် Supplier/အသုံးစရိတ် ပေးချေထားခြင်း ဖြစ်နိုင်ပါသည်။ လိုအပ်ပါက Cash In အရင်ထည့်၍ ပြန်ညှိနိုင်ပါသည်။',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: PosColors.danger,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               TextField(
                 key: const Key('actual_cash_field'),

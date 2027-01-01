@@ -177,7 +177,7 @@ class CustomerCreditDetailDialog extends ConsumerWidget {
                       child: LinearProgressIndicator(
                         value: ratio,
                         minHeight: 7,
-                        backgroundColor: PosColors.border,
+                        backgroundColor: PosColors.borderOf(context),
                         valueColor: AlwaysStoppedAnimation<Color>(
                           ratio >= 1.0
                               ? PosColors.danger

@@ -103,6 +103,7 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
           'UPDATE products SET stock_on_hand = ? WHERE id = ?',
           [nextBalance, current.id],
         );
+        await _consumeStockBatchesFefoInTx(current.id, entry.value);
         await _db.customStatement(
           '''
           INSERT INTO stock_movements (
@@ -620,9 +621,18 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
       return !day.isBefore(rangeStart) && !day.isAfter(rangeEnd);
     }
 
+    final rangeDays = rangeEnd.difference(rangeStart).inDays + 1;
+    final prevStart = rangeStart.subtract(Duration(days: rangeDays));
+    final prevEnd = rangeStart.subtract(const Duration(days: 1));
+    bool isInPrevRange(DateTime dt) {
+      final d = dt.toLocal();
+      final day = DateTime(d.year, d.month, d.day);
+      return !day.isBefore(prevStart) && !day.isAfter(prevEnd);
+    }
+
     // Pad by +/-1 day in SQL so UTC and local ISO-8601 timestamps are both
     // safely captured via idx_sales_created_at without a full-table scan.
-    final sqlFrom = rangeStart
+    final sqlFrom = prevStart
         .subtract(const Duration(days: 1))
         .toUtc()
         .toIso8601String();
@@ -639,10 +649,18 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
           ],
         )
         .get();
-    final daySales = saleRows
-        .map(_rowToSaleReceipt)
+    final allCandidateSales = saleRows.map(_rowToSaleReceipt).toList();
+    final daySales = allCandidateSales
         .where((s) => isInRange(s.createdAt))
         .toList();
+    var prevTotal = 0;
+    var hasPrevSales = false;
+    for (final s in allCandidateSales) {
+      if (s.status == SaleStatus.completed && isInPrevRange(s.createdAt)) {
+        prevTotal += s.totalAmount;
+        hasPrevSales = true;
+      }
+    }
 
     int saleCount = 0;
     int subtotal = 0;
@@ -747,6 +765,89 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
       }
     }
 
+    final trendPoints = <SalesTrendPoint>[];
+    final completedSales = daySales
+        .where((s) => s.status == SaleStatus.completed)
+        .toList();
+    if (rangeDays == 1) {
+      // 8 three-hour blocks for single-day peak-hour analysis.
+      const slotLabels = [
+        '0-3',
+        '3-6',
+        '6-9',
+        '9-12',
+        '12-15',
+        '15-18',
+        '18-21',
+        '21-24',
+      ];
+      final slotAmount = List<int>.filled(8, 0);
+      final slotCount = List<int>.filled(8, 0);
+      for (final s in completedSales) {
+        final slot = (s.createdAt.toLocal().hour ~/ 3).clamp(0, 7);
+        slotAmount[slot] += s.totalAmount;
+        slotCount[slot]++;
+      }
+      for (var i = 0; i < 8; i++) {
+        trendPoints.add(
+          SalesTrendPoint(
+            label: slotLabels[i],
+            amount: slotAmount[i],
+            saleCount: slotCount[i],
+          ),
+        );
+      }
+    } else if (rangeDays <= 14) {
+      for (var d = 0; d < rangeDays; d++) {
+        final day = rangeStart.add(Duration(days: d));
+        var amt = 0;
+        var cnt = 0;
+        for (final s in completedSales) {
+          final local = s.createdAt.toLocal();
+          if (local.year == day.year &&
+              local.month == day.month &&
+              local.day == day.day) {
+            amt += s.totalAmount;
+            cnt++;
+          }
+        }
+        trendPoints.add(
+          SalesTrendPoint(
+            label:
+                '${day.day.toString().padLeft(2, '0')}/${day.month.toString().padLeft(2, '0')}',
+            amount: amt,
+            saleCount: cnt,
+          ),
+        );
+      }
+    } else {
+      // Group longer ranges (> 14 days) into up to 7 evenly spaced buckets.
+      final bucketSize = (rangeDays / 7).ceil().clamp(2, 31);
+      for (var offset = 0; offset < rangeDays; offset += bucketSize) {
+        final bStart = rangeStart.add(Duration(days: offset));
+        final bEndOffset = (offset + bucketSize - 1).clamp(0, rangeDays - 1);
+        final bEnd = rangeStart.add(Duration(days: bEndOffset));
+        var amt = 0;
+        var cnt = 0;
+        for (final s in completedSales) {
+          final local = s.createdAt.toLocal();
+          final d = DateTime(local.year, local.month, local.day);
+          if (!d.isBefore(bStart) && !d.isAfter(bEnd)) {
+            amt += s.totalAmount;
+            cnt++;
+          }
+        }
+        trendPoints.add(
+          SalesTrendPoint(
+            label:
+                '${bStart.day.toString().padLeft(2, '0')}/${bStart.month.toString().padLeft(2, '0')}',
+            amount: amt,
+            saleCount: cnt,
+          ),
+        );
+      }
+    }
+
     return DailySalesSummary(
       saleCount: saleCount,
       subtotalAmount: subtotal,
@@ -765,6 +866,8 @@ mixin _SalesLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin, _CreditLo
       refundedCount: refundedCount,
       refundedAmount: refundedAmount,
       cashOutExpenses: cashOutExpenses,
+      previousPeriodTotalAmount: hasPrevSales ? prevTotal : null,
+      trendPoints: trendPoints,
       topSellingProducts: topProducts.take(8).toList(),
     );
   }

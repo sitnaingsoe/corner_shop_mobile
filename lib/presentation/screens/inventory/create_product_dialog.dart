@@ -110,26 +110,47 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
     setState(() => _categoryId = result.category!.id);
   }
 
+  void _syncVariantRowPkgPrices(_VariantRowControllers row) {
+    for (var p = 0; p < _pkgRows.length; p++) {
+      final conv = double.tryParse(_pkgRows[p].conversion.text.trim());
+      row.syncAutoPkgPrice(p, conv);
+    }
+  }
+
+  void _syncAllVariantPkgPrices() {
+    for (final row in _variantRows) {
+      _syncVariantRowPkgPrices(row);
+    }
+  }
+
   void _toggleVariants(bool enabled) {
     setState(() {
       _hasVariants = enabled;
       _variantError = null;
       if (enabled && _variantRows.isEmpty) {
-        _variantRows.add(
-          _VariantRowControllers(initialRetail: _retailController.text.trim()),
+        final v1 = _VariantRowControllers(
+          initialRetail: _retailController.text.trim(),
         );
-        _variantRows.add(
-          _VariantRowControllers(initialRetail: _retailController.text.trim()),
+        final v2 = _VariantRowControllers(
+          initialRetail: _retailController.text.trim(),
         );
+        _syncVariantRowPkgPrices(v1);
+        _syncVariantRowPkgPrices(v2);
+        _variantRows.add(v1);
+        _variantRows.add(v2);
+      } else if (enabled) {
+        _syncAllVariantPkgPrices();
       }
     });
   }
 
   void _addVariantRow() {
     setState(() {
-      _variantRows.add(
-        _VariantRowControllers(initialRetail: _retailController.text.trim()),
+      final row = _VariantRowControllers(
+        initialRetail: _retailController.text.trim(),
       );
+      _syncVariantRowPkgPrices(row);
+      _variantRows.add(row);
     });
   }
 
@@ -186,6 +207,34 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
       final drafts = <ProductVariantDraft>[];
       for (var i = 0; i < _variantRows.length; i++) {
         final r = _variantRows[i];
+        List<PackagingUnitInput>? variantExtraUnits;
+        if (pkgUnits.isNotEmpty) {
+          variantExtraUnits = <PackagingUnitInput>[];
+          for (var p = 0; p < pkgUnits.length; p++) {
+            final basePkg = pkgUnits[p];
+            final priceText = r.pkgPriceControllerFor(p).text.trim();
+            int? variantPkgPrice;
+            if (priceText.isNotEmpty) {
+              variantPkgPrice = int.tryParse(priceText);
+              if (variantPkgPrice == null || variantPkgPrice < 0) {
+                setState(
+                  () => _variantError =
+                      'Variant #${i + 1} အတွက် ${basePkg.unitName} ဈေးနှုန်း မှန်ကန်စွာ ထည့်ပါ။',
+                );
+                return;
+              }
+            }
+            variantExtraUnits.add(
+              PackagingUnitInput(
+                id: basePkg.id,
+                unitName: basePkg.unitName,
+                conversionToBase: basePkg.conversionToBase,
+                retailPrice: variantPkgPrice,
+                wholesalePrice: variantPkgPrice,
+              ),
+            );
+          }
+        }
         final draft = ProductVariantDraft(
           sku: r.sku.text.trim(),
           barcode: r.barcode.text.trim(),
@@ -195,6 +244,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
           retailPrice: int.tryParse(r.retail.text.trim()) ?? -1,
           wholesalePrice: int.tryParse(r.wholesale.text.trim()),
           initialStock: double.tryParse(r.stock.text.trim()) ?? 0,
+          extraUnits: variantExtraUnits,
         );
         if (!draft.hasAttributes) {
           setState(
@@ -415,14 +465,24 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    IconButton.outlined(
+                    IconButton(
                       key: const Key('create_category_button'),
                       tooltip: english ? 'New category' : 'အမျိုးအစားအသစ်',
                       onPressed: _createCategory,
+                      style: IconButton.styleFrom(
+                        backgroundColor: PosColors.primaryLightOf(context),
+                        foregroundColor: PosColors.isDark(context)
+                            ? PosColors.darkPrimary
+                            : PosColors.primaryDark,
+                        minimumSize: const Size(42, 42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
                       icon: const Icon(Icons.add_rounded, size: 20),
                     ),
                     const SizedBox(width: 6),
-                    IconButton.outlined(
+                    IconButton(
                       key: const Key('manage_categories_button'),
                       tooltip: english
                           ? 'Manage categories'
@@ -430,6 +490,15 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       onPressed: () => showUnitsAndCategoriesDialog(
                         context,
                         initialTab: ManageCatalogTab.categories,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: PosColors.surfaceMutedOf(context),
+                        foregroundColor: PosColors.textPrimaryOf(context),
+                        side: BorderSide(color: PosColors.borderOf(context)),
+                        minimumSize: const Size(42, 42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
                       ),
                       icon: const Icon(Icons.tune_rounded, size: 18),
                     ),
@@ -444,6 +513,7 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                         key: ValueKey('unit_${validUnitName}_${unitOptions.length}'),
                         initialValue: validUnitName,
                         isExpanded: true,
+                        dropdownColor: PosColors.cardOf(context),
                         menuMaxHeight: 280,
                         borderRadius: BorderRadius.circular(12),
                         icon: const Icon(Icons.keyboard_arrow_down_rounded),
@@ -471,20 +541,39 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    IconButton.outlined(
+                    IconButton(
                       key: const Key('create_unit_button'),
                       tooltip: english ? 'New unit' : 'ယူနစ်အသစ်',
                       onPressed: _createUnit,
+                      style: IconButton.styleFrom(
+                        backgroundColor: PosColors.primaryLightOf(context),
+                        foregroundColor: PosColors.isDark(context)
+                            ? PosColors.darkPrimary
+                            : PosColors.primaryDark,
+                        minimumSize: const Size(42, 42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
+                      ),
                       icon: const Icon(Icons.add_rounded, size: 20),
                     ),
                     const SizedBox(width: 6),
-                    IconButton.outlined(
+                    IconButton(
                       key: const Key('manage_units_button'),
                       tooltip:
                           english ? 'Manage units' : 'ယူနစ်များ စီမံရန်',
                       onPressed: () => showUnitsAndCategoriesDialog(
                         context,
                         initialTab: ManageCatalogTab.units,
+                      ),
+                      style: IconButton.styleFrom(
+                        backgroundColor: PosColors.surfaceMutedOf(context),
+                        foregroundColor: PosColors.textPrimaryOf(context),
+                        side: BorderSide(color: PosColors.borderOf(context)),
+                        minimumSize: const Size(42, 42),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(11),
+                        ),
                       ),
                       icon: const Icon(Icons.tune_rounded, size: 18),
                     ),
@@ -500,6 +589,17 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                           key: const Key('create_product_retail_field'),
                           controller: _retailController,
                           keyboardType: TextInputType.number,
+                          onChanged: (_) {
+                            final baseRetail = int.tryParse(
+                              _retailController.text.trim(),
+                            );
+                            for (final row in _pkgRows) {
+                              row.syncAutoPrice(baseRetail);
+                            }
+                            if (_pkgRows.isNotEmpty) {
+                              setState(() {});
+                            }
+                          },
                           decoration: InputDecoration(
                             labelText: english ? 'Retail *' : 'လက်လီဈေး *',
                             isDense: true,
@@ -682,6 +782,12 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                                   key: Key('variant_retail_field_$i'),
                                   controller: r.retail,
                                   keyboardType: TextInputType.number,
+                                  onChanged: (_) {
+                                    _syncVariantRowPkgPrices(r);
+                                    if (_pkgRows.isNotEmpty) {
+                                      setState(() {});
+                                    }
+                                  },
                                   decoration: InputDecoration(
                                     labelText: english ? 'Retail *' : 'လက်လီ *',
                                     isDense: true,
@@ -714,6 +820,52 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                               ),
                             ],
                           ),
+                          if (_pkgRows.isNotEmpty) ...[
+                            const SizedBox(height: 8),
+                            for (var p = 0; p < _pkgRows.length; p++) ...[
+                              if (p > 0) const SizedBox(height: 8),
+                              Builder(
+                                builder: (_) {
+                                  final pkgRow = _pkgRows[p];
+                                  final pkgUnitLabel =
+                                      pkgRow.unitName.text.trim().isEmpty
+                                      ? businessType.defaultPackagingUnitName
+                                      : pkgRow.unitName.text.trim();
+                                  final conv = double.tryParse(
+                                    pkgRow.conversion.text.trim(),
+                                  );
+                                  final autoPkg = r.autoPkgPriceFor(conv);
+                                  final convText = conv != null && conv > 0
+                                      ? ' (${formatQty(conv)} $_unitName)'
+                                      : '';
+                                  return TextField(
+                                    key: Key('variant_${i}_pkg_price_$p'),
+                                    controller: r.pkgPriceControllerFor(p),
+                                    keyboardType: TextInputType.number,
+                                    onChanged: (v) {
+                                      if (v.trim().isEmpty) {
+                                        r.manualPkgPriceIndices.remove(p);
+                                      } else {
+                                        r.manualPkgPriceIndices.add(p);
+                                      }
+                                      setState(() => _variantError = null);
+                                    },
+                                    decoration: InputDecoration(
+                                      labelText: english
+                                          ? '1 $pkgUnitLabel price$convText (MMK)'
+                                          : '၁ $pkgUnitLabel ရောင်းဈေး$convText (ကျပ်)',
+                                      hintText: autoPkg != null
+                                          ? formatMmk(autoPkg)
+                                          : (english
+                                                ? 'Auto from retail'
+                                                : 'လက်လီဈေးမှ အလိုအလျောက်'),
+                                      isDense: true,
+                                    ),
+                                  );
+                                },
+                              ),
+                            ],
+                          ],
                         ],
                       ),
                     );
@@ -812,23 +964,40 @@ class _CreateProductDialogState extends ConsumerState<_CreateProductDialog> {
                   _PackagingUnitsEditor(
                     rows: _pkgRows,
                     baseUnitName: _unitName,
+                    baseRetailPrice: int.tryParse(
+                      _retailController.text.trim(),
+                    ),
                     english: english,
                     businessType: businessType,
+                    hidePriceField: _hasVariants,
                     addButtonKey: const Key('create_add_packaging_unit_button'),
                     onAdd: () => setState(() {
-                      _pkgRows.add(
-                        _PackagingUnitRowControllers(
-                          unitName: businessType.defaultPackagingUnitName,
-                          conversion: businessType.defaultPackagingConversion,
-                        ),
+                      final row = _PackagingUnitRowControllers(
+                        unitName: businessType.defaultPackagingUnitName,
+                        conversion: businessType.defaultPackagingConversion,
                       );
+                      row.syncAutoPrice(
+                        int.tryParse(_retailController.text.trim()),
+                      );
+                      _pkgRows.add(row);
+                      if (_hasVariants) {
+                        _syncAllVariantPkgPrices();
+                      }
                       _variantError = null;
                     }),
                     onRemove: (i) => setState(() {
                       _pkgRows.removeAt(i).dispose();
+                      for (final v in _variantRows) {
+                        v.removePkgIndex(i);
+                      }
                       _variantError = null;
                     }),
-                    onChanged: () => setState(() => _variantError = null),
+                    onChanged: () => setState(() {
+                      if (_hasVariants) {
+                        _syncAllVariantPkgPrices();
+                      }
+                      _variantError = null;
+                    }),
                   ),
                   if (features.warranty || features.dimensions) ...[
                     const SizedBox(height: 10),

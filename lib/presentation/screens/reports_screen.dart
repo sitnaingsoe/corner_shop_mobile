@@ -26,7 +26,12 @@ part 'reports/report_cards.dart';
 /// history, and audit trail logs do not clutter a single scroll view.
 enum ReportSection { salesEod, zReports, auditTrail }
 
-enum _AuditFilter { all, salesVoidRefund, shiftAndCash, stockAndCost, staffPin }
+enum _AuditFilter {
+  all,
+  salesAndCash,
+  stockAndPo,
+  staff,
+}
 
 class ReportsView extends ConsumerStatefulWidget {
   const ReportsView({super.key, this.initialSection = ReportSection.salesEod});
@@ -264,6 +269,11 @@ class _ReportsViewState extends ConsumerState<ReportsView> {
                 onSearchChanged: (q) => setState(() => _auditSearch = q),
                 onDateFilterChanged: (f) =>
                     setState(() => _auditDateFilter = f),
+                onResetFilters: () => setState(() {
+                  _auditFilter = _AuditFilter.all;
+                  _auditSearch = '';
+                  _auditDateFilter = const DateFilterSelection.all();
+                }),
                 onRefresh: _load,
                 isEnglish: isEnglish,
               ),

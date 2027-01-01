@@ -176,7 +176,7 @@ class _SupplierDetailDialogState extends ConsumerState<SupplierDetailDialog> {
                       _PoSummaryChip(
                         label: english ? 'Purchased' : 'စုစုပေါင်းအဝယ်',
                         value: formatMmk(totalPurchased),
-                        backgroundColor: PosColors.surfaceMuted,
+                        backgroundColor: PosColors.surfaceMutedOf(context),
                       ),
                       _PoSummaryChip(
                         label: english ? 'Paid' : 'ပေးပြီးငွေ',

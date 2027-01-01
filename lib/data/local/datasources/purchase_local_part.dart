@@ -269,6 +269,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
     int paidNow = 0,
     PaymentMethod paymentMethod = PaymentMethod.cash,
     String? referenceNo,
+    bool deductFromCashDrawer = true,
   }) async {
     if (!session.role.canManageSuppliersAndPurchases) {
       throw const PosException('အဝယ်အော်ဒါ (PO) ဖွင့်ခွင့် မရှိပါ။');
@@ -400,18 +401,19 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
       final receiveResult = await _receivePurchaseOrderInTx(
         session: session,
         purchaseOrderId: poId,
-        items: poItems
-            .map(
-              (item) => ReceivePurchaseItemInput(
-                purchaseOrderItemId: item.id,
-                receiveQty: item.orderedQty,
-              ),
-            )
-            .toList(),
+        items: [
+          for (var i = 0; i < poItems.length; i++)
+            ReceivePurchaseItemInput(
+              purchaseOrderItemId: poItems[i].id,
+              receiveQty: poItems[i].orderedQty,
+              expiryDate: i < items.length ? items[i].expiryDate : null,
+            ),
+        ],
         paidNow: paidNow,
         paymentMethod: paymentMethod,
         referenceNo: referenceNo,
         note: cleanNote,
+        deductFromCashDrawer: deductFromCashDrawer,
       );
       return receiveResult.order;
     });
@@ -426,6 +428,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
     required PaymentMethod paymentMethod,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   }) async {
     if (!session.role.canManageSuppliersAndPurchases) {
       throw const PosException('PO ကုန်အဝင်လက်ခံခွင့် မရှိပါ။');
@@ -439,6 +442,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
         paymentMethod: paymentMethod,
         referenceNo: referenceNo,
         note: note,
+        deductFromCashDrawer: deductFromCashDrawer,
       );
     });
   }
@@ -452,6 +456,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
     required PaymentMethod paymentMethod,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   }) async {
     if (paidNow < 0) {
       throw const PosException('ပေးချေငွေသည် 0 ထက် မနည်းရပါ။');
@@ -559,6 +564,24 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
         ),
       );
 
+      if (recvInput.expiryDate != null) {
+        await _insertStockBatchInTx(
+          productId: product.id,
+          sku: product.sku,
+          productName: product.name,
+          baseUnitName: product.baseUnitName,
+          expiryDate: recvInput.expiryDate!,
+          qtyBase: receivedBaseQty,
+          sourceType: 'PO_RECEIVE',
+          sourceRef: po.poNumber,
+          createdBy: session.fullName,
+          createdAt: now,
+        );
+      }
+
+      final expNoteSuffix = recvInput.expiryDate != null
+          ? ' • EXP: ${_formatExpiryDateIso(recvInput.expiryDate!)}'
+          : '';
       await _db.customStatement(
         '''
         INSERT INTO stock_movements (
@@ -575,7 +598,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
           StockAdjustmentType.purchaseReceive.apiValue,
           receivedBaseQty,
           nextStock,
-          '${po.poNumber} • ${po.supplierName} • အရင်း ${product.costPrice}→$newWeightedCost ကျပ်',
+          '${po.poNumber} • ${po.supplierName} • အရင်း ${product.costPrice}→$newWeightedCost ကျပ်$expNoteSuffix',
           session.fullName,
           SyncStatus.synced.apiValue,
           now.toIso8601String(),
@@ -710,6 +733,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
         reason: 'Supplier ပေးငွေ (${supplier.name} • ${po.poNumber})',
         note: cleanNote ?? cleanRef,
         createdAt: payAt,
+        deductFromCashDrawer: deductFromCashDrawer,
       );
     }
 
@@ -812,6 +836,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
     String? purchaseOrderId,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   }) async {
     if (!session.role.canRecordSupplierPayment) {
       throw const PosException(
@@ -959,6 +984,7 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
         reason: 'Supplier ပေးငွေ (${supplier.name})',
         note: cleanNote ?? cleanRef,
         createdAt: now,
+        deductFromCashDrawer: deductFromCashDrawer,
       );
 
       return SupplierLedgerEntry(
@@ -987,8 +1013,13 @@ mixin _PurchaseLocalMixin on _PosLocalDataSourceBase, _CatalogLocalMixin {
     required String reason,
     String? note,
     required DateTime createdAt,
+    bool deductFromCashDrawer = true,
   }) async {
-    if (paymentMethod != PaymentMethod.cash || amount <= 0) return;
+    if (!deductFromCashDrawer ||
+        paymentMethod != PaymentMethod.cash ||
+        amount <= 0) {
+      return;
+    }
     final openShiftRows = await _db
         .customSelect(
           "SELECT id FROM shifts WHERE counter_id = ? AND status = 'OPEN' LIMIT 1",

@@ -28,15 +28,17 @@ class PrintableBarcodeLabelWidget extends StatelessWidget {
     final barHeight = isSmall ? 52.0 : 88.0;
     final price = item.priceFor(config.priceMode);
 
-    return Container(
-      width: size.widthPx.toDouble(),
-      height: size.heightPx.toDouble(),
-      color: Colors.white,
-      padding: EdgeInsets.symmetric(
-        horizontal: padding,
-        vertical: padding * 0.75,
-      ),
-      child: DefaultTextStyle(
+    return Theme(
+      data: ThemeData.light(useMaterial3: true),
+      child: Container(
+        width: size.widthPx.toDouble(),
+        height: size.heightPx.toDouble(),
+        color: Colors.white,
+        padding: EdgeInsets.symmetric(
+          horizontal: padding,
+          vertical: padding * 0.75,
+        ),
+        child: DefaultTextStyle(
         style: const TextStyle(color: Colors.black, height: 1.15),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -103,6 +105,7 @@ class PrintableBarcodeLabelWidget extends StatelessWidget {
               ),
           ],
         ),
+      ),
       ),
     );
   }

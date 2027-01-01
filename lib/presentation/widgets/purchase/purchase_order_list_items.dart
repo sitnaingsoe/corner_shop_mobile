@@ -11,9 +11,9 @@ class _PoViewModeToggle extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(2),
       decoration: BoxDecoration(
-        color: PosColors.surfaceMuted,
+        color: PosColors.surfaceMutedOf(context),
         borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: PosColors.border),
+        border: Border.all(color: PosColors.borderOf(context)),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -81,9 +81,9 @@ class _PoTableHeader extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.fromLTRB(13, 8, 12, 8),
       decoration: BoxDecoration(
-        color: PosColors.surfaceMuted,
+        color: PosColors.surfaceMutedOf(context),
         borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-        border: Border.all(color: PosColors.border),
+        border: Border.all(color: PosColors.borderOf(context)),
       ),
       child: const Row(
         children: [
@@ -161,18 +161,19 @@ class _CompactPurchaseOrderRow extends StatelessWidget {
     final subtitleText =
         '${order.supplierName} · ${order.items.length} မျိုး · ${formatDateTime(order.createdAt)}';
 
+    final borderColor = PosColors.borderOf(context);
     return Container(
       key: Key('po_card_${order.poNumber}'),
       decoration: BoxDecoration(
-        color: expanded ? PosColors.surface : Colors.white,
+        color: expanded
+            ? PosColors.surfaceOf(context)
+            : PosColors.cardOf(context),
         borderRadius: radius,
         border: Border(
-          left: const BorderSide(color: PosColors.border),
-          right: const BorderSide(color: PosColors.border),
-          top: isFirst
-              ? const BorderSide(color: PosColors.border)
-              : BorderSide.none,
-          bottom: const BorderSide(color: PosColors.border),
+          left: BorderSide(color: borderColor),
+          right: BorderSide(color: borderColor),
+          top: isFirst ? BorderSide(color: borderColor) : BorderSide.none,
+          bottom: BorderSide(color: borderColor),
         ),
       ),
       clipBehavior: Clip.antiAlias,
@@ -409,9 +410,9 @@ class _CompactPurchaseOrderRow extends StatelessWidget {
               key: Key('compact_po_details_${order.poNumber}'),
               width: double.infinity,
               padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
-              decoration: const BoxDecoration(
-                color: PosColors.surface,
-                border: Border(top: BorderSide(color: PosColors.border)),
+              decoration: BoxDecoration(
+                color: PosColors.surfaceOf(context),
+                border: Border(top: BorderSide(color: borderColor)),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -424,9 +425,9 @@ class _CompactPurchaseOrderRow extends StatelessWidget {
                         vertical: 7,
                       ),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: PosColors.cardOf(context),
                         borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: PosColors.border),
+                        border: Border.all(color: borderColor),
                       ),
                       child: Row(
                         children: [
@@ -447,10 +448,12 @@ class _CompactPurchaseOrderRow extends StatelessWidget {
                             item.conversionToBase > 1
                                 ? '${formatQty(item.receivedQty)}/${formatQty(item.orderedQty)} ${item.unitName} (×${formatQty(item.conversionToBase)})'
                                 : '${formatQty(item.receivedQty)}/${formatQty(item.orderedQty)} ${item.unitName}',
-                            style: const TextStyle(
+                            style: TextStyle(
                               fontSize: 11.5,
                               fontWeight: FontWeight.w700,
-                              color: PosColors.primaryDark,
+                              color: PosColors.isDark(context)
+                                  ? PosColors.darkPrimary
+                                  : PosColors.primaryDark,
                             ),
                           ),
                           const SizedBox(width: 10),
@@ -471,14 +474,15 @@ class _CompactPurchaseOrderRow extends StatelessWidget {
                     runSpacing: 4,
                     children: [
                       Text(
-                        'အော်ဒါတန်ဖိုး: ${formatMmk(order.orderedTotalAmount)}',
+                        'စုစုပေါင်း: ${formatMmk(order.orderedTotalAmount)}',
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w700,
                           color: PosColors.textPrimary,
                         ),
                       ),
-                      if (order.receivedAmount > 0)
+                      if (order.receivedAmount > 0 &&
+                          order.receivedAmount != order.orderedTotalAmount)
                         Text(
                           'လက်ခံ: ${formatMmk(order.receivedAmount)}',
                           style: const TextStyle(
@@ -487,7 +491,7 @@ class _CompactPurchaseOrderRow extends StatelessWidget {
                             color: PosColors.textSecondary,
                           ),
                         ),
-                      if (order.receivedAmount > 0)
+                      if (order.paidAmount > 0)
                         Text(
                           'ပေးပြီး: ${formatMmk(order.paidAmount)}',
                           style: const TextStyle(

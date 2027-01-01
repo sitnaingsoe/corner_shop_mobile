@@ -124,7 +124,7 @@ class _StaffPinSwitchDialogState extends ConsumerState<StaffPinSwitchDialog>
     );
 
     return Dialog(
-      backgroundColor: PosColors.card,
+      backgroundColor: PosColors.cardOf(context),
       surfaceTintColor: Colors.transparent,
       elevation: 10,
       insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
@@ -145,10 +145,10 @@ class _StaffPinSwitchDialogState extends ConsumerState<StaffPinSwitchDialog>
                     width: 48,
                     height: 48,
                     decoration: BoxDecoration(
-                      color: PosColors.primarySoft,
+                      color: PosColors.primarySoftOf(context),
                       shape: BoxShape.circle,
                       border: Border.all(
-                        color: PosColors.primaryLight,
+                        color: PosColors.primaryLightOf(context),
                         width: 1.5,
                       ),
                     ),
@@ -169,7 +169,7 @@ class _StaffPinSwitchDialogState extends ConsumerState<StaffPinSwitchDialog>
                         color: PosColors.textMuted,
                       ),
                       style: IconButton.styleFrom(
-                        backgroundColor: PosColors.surface,
+                        backgroundColor: PosColors.surfaceMutedOf(context),
                         minimumSize: const Size(36, 36),
                         padding: EdgeInsets.zero,
                       ),
@@ -197,9 +197,9 @@ class _StaffPinSwitchDialogState extends ConsumerState<StaffPinSwitchDialog>
                       vertical: 5,
                     ),
                     decoration: BoxDecoration(
-                      color: PosColors.surface,
+                      color: PosColors.surfaceOf(context),
                       borderRadius: BorderRadius.circular(999),
-                      border: Border.all(color: PosColors.border),
+                      border: Border.all(color: PosColors.borderOf(context)),
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -248,15 +248,15 @@ class _StaffPinSwitchDialogState extends ConsumerState<StaffPinSwitchDialog>
                       height: 58,
                       decoration: BoxDecoration(
                         color: hasError
-                            ? PosColors.danger.withValues(alpha: 0.05)
-                            : PosColors.surface,
+                            ? PosColors.danger.withValues(alpha: 0.08)
+                            : PosColors.surfaceOf(context),
                         borderRadius: BorderRadius.circular(16),
                         border: Border.all(
                           color: hasError
                               ? PosColors.danger
                               : enteredLength > 0
                               ? PosColors.primary.withValues(alpha: 0.55)
-                              : PosColors.border,
+                              : PosColors.borderOf(context),
                           width: hasError || enteredLength > 0 ? 1.5 : 1,
                         ),
                       ),
@@ -332,7 +332,7 @@ class _StaffPinSwitchDialogState extends ConsumerState<StaffPinSwitchDialog>
                                           ? PosColors.primary.withValues(
                                               alpha: 0.65,
                                             )
-                                          : PosColors.borderStrong,
+                                          : PosColors.borderStrongOf(context),
                                       width: filled ? 0 : 1.8,
                                     ),
                                   ),
@@ -1021,7 +1021,7 @@ class _NumericPinPad extends StatelessWidget {
                     isUtility: true,
                     backgroundColor: circularStyle
                         ? Colors.transparent
-                        : PosColors.surfaceMuted,
+                        : PosColors.surfaceMutedOf(context),
                     child: Text(
                       'ရှင်း',
                       style: TextStyle(
@@ -1063,7 +1063,7 @@ class _NumericPinPad extends StatelessWidget {
                     isUtility: true,
                     backgroundColor: circularStyle
                         ? Colors.transparent
-                        : PosColors.surfaceMuted,
+                        : PosColors.surfaceMutedOf(context),
                     child: Icon(
                       Icons.backspace_outlined,
                       size: circularStyle ? 22 : 20,
@@ -1116,7 +1116,7 @@ class _PinPadKey extends StatelessWidget {
     required this.enabled,
     required this.onTap,
     required this.child,
-    this.backgroundColor = PosColors.surface,
+    this.backgroundColor,
     this.circularStyle = false,
     this.isUtility = false,
   });
@@ -1124,26 +1124,28 @@ class _PinPadKey extends StatelessWidget {
   final bool enabled;
   final VoidCallback onTap;
   final Widget child;
-  final Color backgroundColor;
+  final Color? backgroundColor;
   final bool circularStyle;
   final bool isUtility;
 
   @override
   Widget build(BuildContext context) {
+    final bg = backgroundColor ?? PosColors.surfaceMutedOf(context);
+    final borderColor = PosColors.borderOf(context);
     if (circularStyle) {
       return Center(
         child: Material(
-          color: backgroundColor,
+          color: bg,
           shape: CircleBorder(
-            side: isUtility
-                ? BorderSide.none
-                : const BorderSide(color: PosColors.border),
+            side: isUtility ? BorderSide.none : BorderSide(color: borderColor),
           ),
           child: InkWell(
             onTap: enabled ? onTap : null,
             customBorder: const CircleBorder(),
-            splashColor: PosColors.primaryLight.withValues(alpha: 0.7),
-            highlightColor: PosColors.primarySoft,
+            splashColor: PosColors.primaryLightOf(
+              context,
+            ).withValues(alpha: 0.6),
+            highlightColor: PosColors.primarySoftOf(context),
             child: SizedBox(
               width: 54,
               height: 54,
@@ -1155,10 +1157,10 @@ class _PinPadKey extends StatelessWidget {
     }
 
     return Material(
-      color: backgroundColor,
+      color: bg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(12),
-        side: const BorderSide(color: PosColors.border),
+        side: BorderSide(color: borderColor),
       ),
       child: InkWell(
         onTap: enabled ? onTap : null,

@@ -63,7 +63,7 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
     super.dispose();
   }
 
-  void _submit() {
+  void _submit(bool english) {
     final draft = ProductVariantDraft(
       sku: _skuController.text.trim(),
       barcode: _barcodeController.text.trim(),
@@ -76,13 +76,18 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
     );
     if (!draft.hasAttributes) {
       setState(
-        () =>
-            _error = 'အရောင်၊ ဆိုဒ် သို့မဟုတ် အရသာ အနည်းဆုံး ၁ ခု ထည့်သွင်းပါ။',
+        () => _error = english
+            ? 'Please enter at least one attribute (color, size, or flavor).'
+            : 'အရောင်၊ ဆိုဒ် သို့မဟုတ် အရသာ အနည်းဆုံး ၁ ခု ထည့်သွင်းပါ။',
       );
       return;
     }
     if (draft.retailPrice < 0) {
-      setState(() => _error = 'မှန်ကန်သော လက်လီဈေး ထည့်သွင်းပါ။');
+      setState(
+        () => _error = english
+            ? 'Please enter a valid retail price.'
+            : 'မှန်ကန်သော လက်လီဈေး ထည့်သွင်းပါ။',
+      );
       return;
     }
     Navigator.of(context).pop(
@@ -99,7 +104,12 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
   Widget build(BuildContext context) {
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
     final businessType = ref.watch(shopBusinessConfigProvider).businessType;
+    final colorLabel = businessType.colorAttributeLabel(english: english);
+    final sizeLabel = businessType.sizeAttributeLabel(english: english);
+    final thirdLabel = businessType.thirdAttributeLabel(english: english);
     final needsBaseMeta = widget.baseProduct.variant == null;
+    final baseUnit = widget.baseProduct.baseUnitName;
+
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
@@ -111,19 +121,50 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(
-                '${widget.baseProduct.displayGroupName} - Variant အသစ်ထည့်ရန်',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          english ? 'Add New Variant' : 'Variant အသစ်ထည့်ရန်',
+                          style: const TextStyle(
+                            fontSize: 17,
+                            fontWeight: FontWeight.w800,
+                            color: PosColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.baseProduct.displayGroupName,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: PosColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    visualDensity: VisualDensity.compact,
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const Icon(Icons.close, size: 20),
+                  ),
+                ],
               ),
               if (needsBaseMeta) ...[
-                const SizedBox(height: 10),
-                const Text(
-                  'မူရင်းပစ္စည်းအတွက် Variant အချက်အလက် (ထည့်လိုပါက)',
-                  style: TextStyle(
+                const SizedBox(height: 12),
+                Text(
+                  english
+                      ? 'Existing product attribute (optional)'
+                      : 'မူရင်းပစ္စည်း၏ Variant အချက်အလက် (ထည့်လိုပါက)',
+                  style: const TextStyle(
                     fontSize: 12,
+                    fontWeight: FontWeight.w600,
                     color: PosColors.textSecondary,
                   ),
                 ),
@@ -134,7 +175,7 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                       child: TextField(
                         controller: _baseColorController,
                         decoration: InputDecoration(
-                          labelText: tr('မူရင်း Color'),
+                          labelText: colorLabel,
                           isDense: true,
                         ),
                       ),
@@ -144,7 +185,7 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                       child: TextField(
                         controller: _baseSizeController,
                         decoration: InputDecoration(
-                          labelText: tr('မူရင်း Size'),
+                          labelText: sizeLabel,
                           isDense: true,
                         ),
                       ),
@@ -154,7 +195,7 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                       child: TextField(
                         controller: _baseFlavorController,
                         decoration: InputDecoration(
-                          labelText: tr('မူရင်း Flavor'),
+                          labelText: thirdLabel,
                           isDense: true,
                         ),
                       ),
@@ -162,12 +203,16 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                   ],
                 ),
               ],
-              const SizedBox(height: 12),
-              const Text(
-                'Variant အသစ် အချက်အလက်',
-                style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700),
+              const SizedBox(height: 14),
+              Text(
+                english ? 'New Variant Details' : 'Variant အသစ် အချက်အလက်',
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.w700,
+                  color: PosColors.textPrimary,
+                ),
               ),
-              const SizedBox(height: 6),
+              const SizedBox(height: 8),
               Row(
                 children: [
                   Expanded(
@@ -175,9 +220,8 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                       key: const Key('add_variant_color_field'),
                       controller: _colorController,
                       decoration: InputDecoration(
-                        labelText: businessType.colorAttributeLabel(
-                          english: english,
-                        ),
+                        labelText: colorLabel,
+                        isDense: true,
                       ),
                     ),
                   ),
@@ -187,9 +231,8 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                       key: const Key('add_variant_size_field'),
                       controller: _sizeController,
                       decoration: InputDecoration(
-                        labelText: businessType.sizeAttributeLabel(
-                          english: english,
-                        ),
+                        labelText: sizeLabel,
+                        isDense: true,
                       ),
                     ),
                   ),
@@ -199,9 +242,8 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                       key: const Key('add_variant_flavor_field'),
                       controller: _flavorController,
                       decoration: InputDecoration(
-                        labelText: businessType.thirdAttributeLabel(
-                          english: english,
-                        ),
+                        labelText: thirdLabel,
+                        isDense: true,
                       ),
                     ),
                   ),
@@ -214,7 +256,12 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                     child: TextField(
                       key: const Key('add_variant_barcode_field'),
                       controller: _barcodeController,
-                      decoration: const InputDecoration(labelText: 'Barcode *'),
+                      decoration: InputDecoration(
+                        labelText: english
+                            ? 'Barcode (optional)'
+                            : 'ဘားကုဒ် (ထည့်လိုပါက)',
+                        isDense: true,
+                      ),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -222,8 +269,9 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                     child: TextField(
                       key: const Key('add_variant_sku_field'),
                       controller: _skuController,
-                      decoration: const InputDecoration(
-                        labelText: 'SKU (Auto)',
+                      decoration: InputDecoration(
+                        labelText: english ? 'SKU (auto)' : 'SKU (အလိုအလျောက်)',
+                        isDense: true,
                       ),
                     ),
                   ),
@@ -238,7 +286,8 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                       controller: _retailController,
                       keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: tr('လက်လီဈေး *'),
+                        labelText: english ? 'Retail price *' : 'လက်လီဈေး *',
+                        isDense: true,
                       ),
                     ),
                   ),
@@ -248,21 +297,25 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                       key: const Key('add_variant_wholesale_field'),
                       controller: _wholesaleController,
                       keyboardType: TextInputType.number,
-                      decoration: InputDecoration(labelText: tr('လက်ကားဈေး')),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      key: const Key('add_variant_stock_field'),
-                      controller: _stockController,
-                      keyboardType: TextInputType.number,
                       decoration: InputDecoration(
-                        labelText: tr('ကနဦး Stock'),
+                        labelText: english ? 'Wholesale price' : 'လက်ကားဈေး',
+                        isDense: true,
                       ),
                     ),
                   ),
                 ],
+              ),
+              const SizedBox(height: 10),
+              TextField(
+                key: const Key('add_variant_stock_field'),
+                controller: _stockController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: english
+                      ? 'Initial stock ($baseUnit)'
+                      : 'ကနဦး Stock ($baseUnit)',
+                  isDense: true,
+                ),
               ),
               if (_error != null) ...[
                 const SizedBox(height: 8),
@@ -271,6 +324,7 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                   style: const TextStyle(
                     color: PosColors.danger,
                     fontSize: 12.5,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
               ],
@@ -285,7 +339,11 @@ class _AddVariantDialogState extends ConsumerState<_AddVariantDialog> {
                   const SizedBox(width: 8),
                   FilledButton(
                     key: const Key('confirm_add_variant_button'),
-                    onPressed: _submit,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    onPressed: () => _submit(english),
                     child: const Text('သိမ်းဆည်းမည်'),
                   ),
                 ],

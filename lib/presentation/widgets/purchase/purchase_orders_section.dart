@@ -30,7 +30,11 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
     });
   }
 
-  void _showToast(String msg, {bool isError = false}) {
+  void _showToast(
+    String msg, {
+    bool isError = false,
+    SnackBarAction? action,
+  }) {
     final messenger = ScaffoldMessenger.of(context);
     messenger.hideCurrentSnackBar();
     messenger.showSnackBar(
@@ -38,6 +42,7 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
         content: Text(msg),
         backgroundColor: isError ? PosColors.danger : PosColors.primary,
         behavior: SnackBarBehavior.floating,
+        action: action,
       ),
     );
   }
@@ -48,10 +53,23 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
       builder: (_) => const CreatePurchaseOrderDialog(),
     );
     if (!mounted || created == null) return;
+    final hasPriceReview = ref
+        .read(catalogNotifierProvider)
+        .priceReviewList
+        .any((e) => e.review.poNumber == created.poNumber);
     _showToast(
       created.status == PurchaseOrderStatus.received
           ? '${created.poNumber} ဖွင့်ပြီး Stock & ပျမ်းမျှအရင်း Update လုပ်ပြီးပါပြီ'
           : '${created.poNumber} အဝယ်အော်ဒါ ဖွင့်ပြီးပါပြီ',
+      action: hasPriceReview
+          ? SnackBarAction(
+              label: 'ရောင်းဈေးပြင်မည်',
+              textColor: Colors.white,
+              onPressed: () {
+                if (mounted) showPriceReviewDialog(context);
+              },
+            )
+          : null,
     );
   }
 
@@ -68,8 +86,20 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
         .map((c) => '${c.productName}: ${formatMmk(c.newWeightedCostPrice)}')
         .take(2)
         .join(', ');
+    final costChanged = res.costUpdates.any(
+      (c) => c.newWeightedCostPrice != c.previousCostPrice,
+    );
     _showToast(
       '${res.order.poNumber} ကုန်အဝင်လက်ခံပြီး • COGS Update: $cogsText',
+      action: costChanged
+          ? SnackBarAction(
+              label: 'ရောင်းဈေးပြင်မည်',
+              textColor: Colors.white,
+              onPressed: () {
+                if (mounted) showPriceReviewDialog(context);
+              },
+            )
+          : null,
     );
   }
 
@@ -159,72 +189,70 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
           po.items.any((i) => i.productName.toLowerCase().contains(q));
     }).toList();
 
+    final hasPriceReviews = ref.watch(
+      catalogNotifierProvider.select((s) => s.priceReviewList.isNotEmpty),
+    );
+    final bannerOffset = hasPriceReviews ? 1 : 0;
+    final scrollableSummary = hasPriceReviews
+        ? const Padding(
+            padding: EdgeInsets.only(bottom: 10),
+            child: PriceReviewReminderBanner(),
+          )
+        : null;
+
     return Column(
       children: [
         Container(
-          color: Colors.white,
-          padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+          color: PosColors.cardOf(context),
+          padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              PosPageHeader(
-                icon: Icons.shopping_cart_checkout_rounded,
-                title: 'အဝယ်အော်ဒါ',
-                trailing: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _PoViewModeToggle(
-                      mode: _viewMode,
-                      onChanged: (next) => setState(() => _viewMode = next),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      english ? 'Purchase Orders' : 'အဝယ်အော်ဒါ',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w800,
+                        color: PosColors.textPrimary,
+                      ),
                     ),
-                    if (canManage) ...[
-                      const SizedBox(width: 8),
-                      FilledButton.icon(
-                        key: const Key('create_po_button'),
-                        onPressed: _openCreatePoDialog,
-                        icon: const Icon(Icons.add_shopping_cart, size: 17),
-                        label: const Text('PO အသစ်'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: PosColors.primary,
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 9,
-                          ),
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
+                  ),
+                  _PoViewModeToggle(
+                    mode: _viewMode,
+                    onChanged: (next) => setState(() => _viewMode = next),
+                  ),
+                  if (canManage) ...[
+                    const SizedBox(width: 6),
+                    FilledButton.icon(
+                      key: const Key('create_po_button'),
+                      onPressed: _openCreatePoDialog,
+                      icon: const Icon(Icons.add_shopping_cart, size: 16),
+                      label: Text(
+                        english ? 'New PO' : 'PO အသစ်',
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
                         ),
                       ),
-                    ],
+                      style: FilledButton.styleFrom(
+                        backgroundColor: PosColors.primary,
+                        foregroundColor: Colors.white,
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 8,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                      ),
+                    ),
                   ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              PosKpiStrip(
-                tiles: [
-                  PosKpiTile(
-                    icon: Icons.list_alt_rounded,
-                    label: english ? 'Total POs' : 'PO စုစုပေါင်း',
-                    value: '${purchaseState.purchaseOrders.length}',
-                    onTap: () => setState(() => _filter = _PoFilter.all),
-                  ),
-                  PosKpiTile(
-                    icon: Icons.pending_actions_outlined,
-                    label: english ? 'Pending Receive' : 'လက်ခံရန်ကျန်',
-                    value: '${purchaseState.openPoCount}',
-                    accentColor: purchaseState.openPoCount > 0
-                        ? PosColors.warning
-                        : PosColors.success,
-                    onTap: () => setState(() => _filter = _PoFilter.open),
-                  ),
-                  PosKpiTile(
-                    icon: Icons.request_quote_outlined,
-                    label: english ? 'AP Payable' : 'ပေးရန်ကျန် (AP)',
-                    value: formatMmk(purchaseState.totalPayable),
-                    accentColor: purchaseState.totalPayable > 0
-                        ? PosColors.danger
-                        : PosColors.success,
-                  ),
                 ],
               ),
               const SizedBox(height: 8),
@@ -239,7 +267,11 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
                         hintText: english
                             ? 'Search PO #, supplier, or product...'
                             : 'PO နံပါတ်၊ Supplier သို့မဟုတ် ပစ္စည်းရှာရန်...',
-                        prefixIcon: const Icon(Icons.search),
+                        prefixIcon: const Icon(Icons.search, size: 19),
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 8,
+                        ),
                         suffixIcon: _search.isNotEmpty
                             ? IconButton(
                                 tooltip: english ? 'Clear' : 'ရှင်းမည်',
@@ -262,7 +294,7 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
                   ),
                 ],
               ),
-              const SizedBox(height: 8),
+              const SizedBox(height: 6),
               DateFilterBar(
                 keyPrefix: 'po_date',
                 value: _dateFilter,
@@ -271,7 +303,7 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
             ],
           ),
         ),
-        const Divider(height: 1, color: PosColors.border),
+        Divider(height: 1, color: PosColors.borderOf(context)),
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
@@ -284,9 +316,11 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
                 child: orders.isEmpty
                     ? ListView(
                         physics: const AlwaysScrollableScrollPhysics(),
-                        children: const [
-                          SizedBox(height: 60),
-                          _PurchaseEmptyState(
+                        padding: const EdgeInsets.all(12),
+                        children: [
+                          ?scrollableSummary,
+                          const SizedBox(height: 40),
+                          const _PurchaseEmptyState(
                             icon: Icons.shopping_cart_checkout,
                             text: 'အဝယ်အော်ဒါ (PO) မှတ်တမ်း မရှိသေးပါ။\n"PO အသစ်" မှ စတင်ဖွင့်နိုင်ပါသည်။',
                           ),
@@ -299,12 +333,17 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
                           horizontal: 12,
                           vertical: 10,
                         ),
-                        itemCount: orders.length + (wide ? 1 : 0),
+                        itemCount:
+                            orders.length + bannerOffset + (wide ? 1 : 0),
                         itemBuilder: (context, index) {
-                          if (wide && index == 0) {
+                          if (hasPriceReviews && index == 0) {
+                            return scrollableSummary!;
+                          }
+                          final listIndex = index - bannerOffset;
+                          if (wide && listIndex == 0) {
                             return const _PoTableHeader();
                           }
-                          final itemIndex = index - (wide ? 1 : 0);
+                          final itemIndex = listIndex - (wide ? 1 : 0);
                           final po = orders[itemIndex];
                           return _CompactPurchaseOrderRow(
                             order: po,
@@ -325,10 +364,15 @@ class _PurchaseOrdersSectionState extends ConsumerState<PurchaseOrdersSection> {
                     : ListView.separated(
                         physics: const AlwaysScrollableScrollPhysics(),
                         padding: const EdgeInsets.all(14),
-                        itemCount: orders.length,
-                        separatorBuilder: (_, _) => const SizedBox(height: 10),
+                        itemCount: orders.length + bannerOffset,
+                        separatorBuilder: (_, i) => SizedBox(
+                          height: (hasPriceReviews && i == 0) ? 0 : 10,
+                        ),
                         itemBuilder: (context, index) {
-                          final po = orders[index];
+                          if (hasPriceReviews && index == 0) {
+                            return scrollableSummary!;
+                          }
+                          final po = orders[index - bannerOffset];
                           return _PurchaseOrderCard(
                             order: po,
                             canManage: canManage,

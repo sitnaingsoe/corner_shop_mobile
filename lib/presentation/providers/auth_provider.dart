@@ -625,45 +625,50 @@ class AuthNotifier extends Notifier<AuthState> {
     // Shop name alone is not enough because two owners can share a shop name.
     LegacyDatabaseReport? legacyPending;
     if (ref.read(enablePersistenceProvider)) {
-      final allowedUserIds = <String>{session.userId};
-      try {
-        final staff = await _authRepo.getStaffDirectory();
-        for (final member in staff) {
-          if (member.userId.trim().isNotEmpty) {
-            allowedUserIds.add(member.userId.trim());
+      final existingLegacy = await LegacyDatabaseMigrator.inspect();
+      if (existingLegacy != null) {
+        final allowedUserIds = <String>{session.userId};
+        try {
+          final staff = await _authRepo.getStaffDirectory();
+          for (final member in staff) {
+            if (member.userId.trim().isNotEmpty) {
+              allowedUserIds.add(member.userId.trim());
+            }
+          }
+        } catch (_) {
+          // Offline or server error: only the signed-in user id is known.
+        }
+        var outcome = await LegacyDatabaseMigrator.migrateForSession(
+          tenantId: session.shop.id,
+          shopName: session.shop.name,
+          allowedUserIds: allowedUserIds,
+        );
+        if (outcome == LegacyMigrationOutcome.needsOwnerConfirmation) {
+          final report = await LegacyDatabaseMigrator.inspect();
+          if (report != null && report.belongsToShop(session.shop.name)) {
+            final confirmed = await _askLegacyOwnerConfirm(report);
+            if (confirmed) {
+              outcome = await LegacyDatabaseMigrator.migrateForSession(
+                tenantId: session.shop.id,
+                shopName: session.shop.name,
+                allowedUserIds: allowedUserIds,
+                confirmOwner: true,
+              );
+            } else {
+              legacyPending = report;
+            }
           }
         }
-      } catch (_) {
-        // Offline or server error: only the signed-in user id is known.
-      }
-      var outcome = await LegacyDatabaseMigrator.migrateForSession(
-        tenantId: session.shop.id,
-        shopName: session.shop.name,
-        allowedUserIds: allowedUserIds,
-      );
-      if (outcome == LegacyMigrationOutcome.needsOwnerConfirmation) {
-        final report = await LegacyDatabaseMigrator.inspect();
-        if (report != null && report.belongsToShop(session.shop.name)) {
-          final confirmed = await _askLegacyOwnerConfirm(report);
-          if (confirmed) {
-            outcome = await LegacyDatabaseMigrator.migrateForSession(
-              tenantId: session.shop.id,
-              shopName: session.shop.name,
-              allowedUserIds: allowedUserIds,
-              confirmOwner: true,
-            );
-          } else {
-            legacyPending = report;
-          }
+        if (outcome == LegacyMigrationOutcome.unverified) {
+          legacyPending = await LegacyDatabaseMigrator.inspect();
         }
-      }
-      if (outcome == LegacyMigrationOutcome.unverified) {
-        legacyPending = await LegacyDatabaseMigrator.inspect();
       }
     }
     // Switch to this shop's own local database before loading any POS data.
     ref.read(activeTenantIdProvider.notifier).setTenant(session.shop.id);
     ref.read(activeShopNameProvider.notifier).setShopName(session.shop.name);
+    ref.read(cartNotifierProvider.notifier).reset();
+    ref.read(inventoryNotifierProvider.notifier).reset();
     await Future.wait([
       ref.read(catalogNotifierProvider.notifier).loadInitial(session),
       ref
@@ -678,15 +683,13 @@ class AuthNotifier extends Notifier<AuthState> {
       ref
           .read(purchaseNotifierProvider.notifier)
           .refreshPurchases(session: session),
+      ref.read(cartNotifierProvider.notifier).loadHeldBills(),
+      ref
+          .read(inventoryNotifierProvider.notifier)
+          .refreshLowStockAlerts(session: session),
+      ref.read(receiptProfileProvider.notifier).load(session),
+      ref.read(mmqrProfileProvider.notifier).load(session),
     ]);
-    ref.read(cartNotifierProvider.notifier).reset();
-    await ref.read(cartNotifierProvider.notifier).loadHeldBills();
-    ref.read(inventoryNotifierProvider.notifier).reset();
-    await ref
-        .read(inventoryNotifierProvider.notifier)
-        .refreshLowStockAlerts(session: session);
-    await ref.read(receiptProfileProvider.notifier).load(session);
-    await ref.read(mmqrProfileProvider.notifier).load(session);
 
     _loadedPosTenantId = session.shop.id;
     state = state.copyWith(
@@ -787,14 +790,18 @@ class AuthNotifier extends Notifier<AuthState> {
     // 1. Online check with the server. Both the account and the license must
     // come from the server before the last verified time is updated.
     try {
-      final account = await repo.fetchAccount(
-        token: session.token,
-        tenantId: session.shop.id,
-      );
-      final license = await repo.fetchLicense(
-        token: session.token,
-        tenantId: session.shop.id,
-      );
+      final fetched = await Future.wait([
+        repo.fetchAccount(
+          token: session.token,
+          tenantId: session.shop.id,
+        ),
+        repo.fetchLicense(
+          token: session.token,
+          tenantId: session.shop.id,
+        ),
+      ]);
+      final account = fetched[0] as PlatformAccount;
+      final license = fetched[1] as ShopLicense;
       if (!sameSession()) return state.accountStatus;
       final now = DateTime.now();
       if (!account.isActive || !license.isUsableAt(now)) {

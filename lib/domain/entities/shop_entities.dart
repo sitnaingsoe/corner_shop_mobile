@@ -221,6 +221,7 @@ class ProductVariantDraft {
     this.wholesalePrice,
     this.costPrice = 0,
     this.initialStock = 0,
+    this.extraUnits,
   });
 
   final String sku;
@@ -232,6 +233,7 @@ class ProductVariantDraft {
   final int? wholesalePrice;
   final int costPrice;
   final double initialStock;
+  final List<PackagingUnitInput>? extraUnits;
 
   bool get hasAttributes =>
       (color?.trim().isNotEmpty ?? false) ||
@@ -258,6 +260,7 @@ class ProductVariantDraft {
       wholesalePrice: wholesalePrice,
       costPrice: costPrice,
       initialStock: initialStock,
+      extraUnits: extraUnits,
     );
   }
 }

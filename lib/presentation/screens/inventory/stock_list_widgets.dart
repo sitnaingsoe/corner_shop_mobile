@@ -422,7 +422,7 @@ class _StockLevelBar extends StatelessWidget {
       child: LinearProgressIndicator(
         value: ratio,
         minHeight: 3,
-        backgroundColor: PosColors.border,
+        backgroundColor: PosColors.borderOf(context),
         valueColor: AlwaysStoppedAnimation<Color>(color),
       ),
     );
@@ -946,6 +946,7 @@ class _CompactActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = PosColors.isDark(context);
     return OutlinedButton.icon(
       onPressed: onPressed,
       icon: Icon(icon, size: 15),
@@ -953,12 +954,14 @@ class _CompactActionButton extends StatelessWidget {
       style: OutlinedButton.styleFrom(
         visualDensity: VisualDensity.compact,
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        backgroundColor: highlighted ? PosColors.primaryLight : Colors.white,
+        backgroundColor: highlighted
+            ? PosColors.primaryLightOf(context)
+            : PosColors.cardOf(context),
         foregroundColor: highlighted
-            ? PosColors.primaryDark
-            : PosColors.textPrimary,
+            ? (isDark ? PosColors.darkPrimary : PosColors.primaryDark)
+            : PosColors.textPrimaryOf(context),
         side: BorderSide(
-          color: highlighted ? PosColors.primary : PosColors.border,
+          color: highlighted ? PosColors.primary : PosColors.borderOf(context),
         ),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       ),

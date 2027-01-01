@@ -30,6 +30,8 @@ class CatalogState {
     this.products = const [],
     this.customers = const [],
     this.unitsByType = const {},
+    this.favoriteProductIds = const [],
+    this.priceReviewItems = const {},
     this.selectedCategoryId,
     this.searchQuery = '',
   });
@@ -39,8 +41,39 @@ class CatalogState {
   final List<Product> products;
   final List<Customer> customers;
   final Map<StoreBusinessType, List<String>> unitsByType;
+  final List<String> favoriteProductIds;
+  final Map<String, PriceReviewItem> priceReviewItems;
   final String? selectedCategoryId;
   final String searchQuery;
+
+  bool isFavoriteProduct(String productId) =>
+      favoriteProductIds.contains(productId);
+
+  bool needsPriceReview(String productId) =>
+      priceReviewItems.containsKey(productId);
+
+  List<({Product product, PriceReviewItem review})> get priceReviewList {
+    if (priceReviewItems.isEmpty || products.isEmpty) return const [];
+    final byId = {for (final p in products) p.id: p};
+    final list = <({Product product, PriceReviewItem review})>[];
+    for (final entry in priceReviewItems.values) {
+      final prod = byId[entry.productId];
+      if (prod != null) {
+        list.add((product: prod, review: entry));
+      }
+    }
+    list.sort((a, b) => b.review.changedAt.compareTo(a.review.changedAt));
+    return list;
+  }
+
+  List<Product> get favoriteProducts {
+    if (favoriteProductIds.isEmpty || products.isEmpty) return const [];
+    final byId = {for (final p in products) p.id: p};
+    return [
+      for (final id in favoriteProductIds)
+        if (byId[id] != null) byId[id]!,
+    ];
+  }
 
   List<String> unitsFor(StoreBusinessType businessType) =>
       unitsByType[businessType] ?? businessType.unitPresets;
@@ -85,6 +118,8 @@ class CatalogState {
     List<Product>? products,
     List<Customer>? customers,
     Map<StoreBusinessType, List<String>>? unitsByType,
+    List<String>? favoriteProductIds,
+    Map<String, PriceReviewItem>? priceReviewItems,
     Object? selectedCategoryId = _sentinel,
     String? searchQuery,
   }) {
@@ -94,6 +129,8 @@ class CatalogState {
       products: products ?? this.products,
       customers: customers ?? this.customers,
       unitsByType: unitsByType ?? this.unitsByType,
+      favoriteProductIds: favoriteProductIds ?? this.favoriteProductIds,
+      priceReviewItems: priceReviewItems ?? this.priceReviewItems,
       selectedCategoryId: identical(selectedCategoryId, _sentinel)
           ? this.selectedCategoryId
           : selectedCategoryId as String?,
@@ -133,6 +170,12 @@ class CatalogNotifier extends Notifier<CatalogState> {
       _catalogRepo.fetchProducts(session: session),
       _catalogRepo.fetchCustomers(session: session),
       _loadAllUnitsByType(),
+      ref
+          .read(sessionPreferencesProvider)
+          .loadFavoriteProductIds(session.shop.id),
+      ref
+          .read(sessionPreferencesProvider)
+          .loadPriceReviewItems(session.shop.id),
     ]);
 
     state = CatalogState(
@@ -141,7 +184,65 @@ class CatalogNotifier extends Notifier<CatalogState> {
       products: results[2] as List<Product>,
       customers: results[3] as List<Customer>,
       unitsByType: results[4] as Map<StoreBusinessType, List<String>>,
+      favoriteProductIds: results[5] as List<String>,
+      priceReviewItems: results[6] as Map<String, PriceReviewItem>,
     );
+  }
+
+  Future<void> markProductsForPriceReview(List<PriceReviewItem> items) async {
+    if (items.isEmpty) return;
+    final next = Map<String, PriceReviewItem>.from(state.priceReviewItems);
+    for (final item in items) {
+      if (item.previousCostPrice == item.newCostPrice) continue;
+      next[item.productId] = item;
+    }
+    state = state.copyWith(priceReviewItems: next);
+    final session = ref.read(authNotifierProvider).session;
+    if (session != null) {
+      await ref
+          .read(sessionPreferencesProvider)
+          .savePriceReviewItems(session.shop.id, next);
+    }
+  }
+
+  Future<void> clearPriceReview(String productId) async {
+    if (!state.priceReviewItems.containsKey(productId)) return;
+    final next = Map<String, PriceReviewItem>.from(state.priceReviewItems)
+      ..remove(productId);
+    state = state.copyWith(priceReviewItems: next);
+    final session = ref.read(authNotifierProvider).session;
+    if (session != null) {
+      await ref
+          .read(sessionPreferencesProvider)
+          .savePriceReviewItems(session.shop.id, next);
+    }
+  }
+
+  Future<void> clearAllPriceReviews() async {
+    if (state.priceReviewItems.isEmpty) return;
+    state = state.copyWith(priceReviewItems: const {});
+    final session = ref.read(authNotifierProvider).session;
+    if (session != null) {
+      await ref
+          .read(sessionPreferencesProvider)
+          .savePriceReviewItems(session.shop.id, const {});
+    }
+  }
+
+  Future<void> toggleFavoriteProduct(String productId) async {
+    final current = List<String>.from(state.favoriteProductIds);
+    if (current.contains(productId)) {
+      current.remove(productId);
+    } else {
+      current.add(productId);
+    }
+    state = state.copyWith(favoriteProductIds: current);
+    final session = ref.read(authNotifierProvider).session;
+    if (session != null) {
+      await ref
+          .read(sessionPreferencesProvider)
+          .saveFavoriteProductIds(session.shop.id, current);
+    }
   }
 
   Future<void> refreshCatalog({UserSession? session}) async {

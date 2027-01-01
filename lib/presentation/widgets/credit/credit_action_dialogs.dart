@@ -86,6 +86,8 @@ class _RecordRepaymentDialogState extends ConsumerState<RecordRepaymentDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      backgroundColor: PosColors.cardOf(context),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -174,11 +176,19 @@ class _RecordRepaymentDialogState extends ConsumerState<RecordRepaymentDialog> {
                 spacing: 6,
                 runSpacing: 6,
                 children: _repaymentMethods.map((m) {
+                  final selected = _method == m;
                   return ChoiceChip(
                     key: Key('repay_method_${m.apiValue}'),
                     avatar: Icon(iconForPaymentMethod(m), size: 16),
                     label: Text(m.label),
-                    selected: _method == m,
+                    selected: selected,
+                    backgroundColor: PosColors.surfaceMutedOf(context),
+                    selectedColor: PosColors.primaryLightOf(context),
+                    side: BorderSide(
+                      color: selected
+                          ? PosColors.primary.withValues(alpha: 0.4)
+                          : PosColors.borderOf(context),
+                    ),
                     onSelected: (_) => setState(() => _method = m),
                   );
                 }).toList(),
@@ -205,9 +215,9 @@ class _RecordRepaymentDialogState extends ConsumerState<RecordRepaymentDialog> {
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: PosColors.surface,
+                  color: PosColors.surfaceOf(context),
                   borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: PosColors.border),
+                  border: Border.all(color: PosColors.borderOf(context)),
                 ),
                 child: Row(
                   children: [
@@ -336,9 +346,11 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
     );
     const limitPresets = [0, 50000, 100000, 300000];
 
+    final isDark = PosColors.isDark(context);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
-      backgroundColor: PosColors.surface,
+      backgroundColor: PosColors.surfaceOf(context),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460, maxHeight: 640),
@@ -349,9 +361,11 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
             // Header
             Container(
               padding: const EdgeInsets.fromLTRB(18, 14, 10, 14),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+              decoration: BoxDecoration(
+                color: PosColors.cardOf(context),
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(20),
+                ),
               ),
               child: Row(
                 children: [
@@ -359,12 +373,14 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: PosColors.primaryLight,
+                      color: PosColors.primaryLightOf(context),
                       borderRadius: BorderRadius.circular(12),
                     ),
-                    child: const Icon(
+                    child: Icon(
                       Icons.person_add_alt_1_outlined,
-                      color: PosColors.primaryDark,
+                      color: isDark
+                          ? PosColors.darkPrimary
+                          : PosColors.primaryDark,
                       size: 22,
                     ),
                   ),
@@ -410,7 +426,7 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(14),
@@ -421,9 +437,9 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: PosColors.cardOf(context),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: PosColors.border),
+                        border: Border.all(color: PosColors.borderOf(context)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -496,6 +512,17 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
                                       : formatMmk(preset),
                                 ),
                                 selected: selected,
+                                backgroundColor: PosColors.surfaceMutedOf(
+                                  context,
+                                ),
+                                selectedColor: PosColors.primaryLightOf(
+                                  context,
+                                ),
+                                side: BorderSide(
+                                  color: selected
+                                      ? PosColors.primary.withValues(alpha: 0.4)
+                                      : PosColors.borderOf(context),
+                                ),
                                 onSelected: (_) {
                                   _limitController.text = preset.toString();
                                   setState(() => _error = null);
@@ -546,12 +573,12 @@ class _CreateCustomerDialogState extends ConsumerState<CreateCustomerDialog> {
                 ),
               ),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(
+              decoration: BoxDecoration(
+                color: PosColors.cardOf(context),
+                borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(20),
                 ),
               ),

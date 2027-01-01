@@ -20,6 +20,7 @@ class _RecordSupplierPaymentDialogState
   late final TextEditingController _amountController;
   String? _selectedOrderId;
   PaymentMethod _paymentMethod = PaymentMethod.cash;
+  bool _deductFromCashDrawer = true;
   final _refController = TextEditingController();
   final _noteController = TextEditingController();
   bool _submitting = false;
@@ -80,6 +81,7 @@ class _RecordSupplierPaymentDialogState
           purchaseOrderId: _selectedOrderId,
           referenceNo: _refController.text.trim(),
           note: _noteController.text.trim(),
+          deductFromCashDrawer: _deductFromCashDrawer,
         );
     if (!mounted) return;
     if (res.error != null || res.entry == null) {
@@ -96,13 +98,22 @@ class _RecordSupplierPaymentDialogState
   Widget build(BuildContext context) {
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
     final purchaseState = ref.watch(purchaseNotifierProvider);
-    final hasOpenShift = ref.watch(
-      shiftNotifierProvider.select((s) => s.openShift != null),
-    );
     final unpaidOrders = purchaseState.unpaidOrdersForSupplier(
       widget.supplier.id,
     );
     final selectedOrder = _resolveSelectedOrder(unpaidOrders);
+    final seenOrderIds = <String>{};
+    final dropdownOrders = <PurchaseOrder>[
+      for (final po in unpaidOrders)
+        if (seenOrderIds.add(po.id)) po,
+      if (selectedOrder != null && seenOrderIds.add(selectedOrder.id))
+        selectedOrder,
+    ];
+    final dropdownValue =
+        selectedOrder != null &&
+            dropdownOrders.any((po) => po.id == selectedOrder.id)
+        ? selectedOrder.id
+        : null;
 
     final currentDue = widget.supplier.payableBalance;
     final poDue = selectedOrder?.balanceDue;
@@ -115,7 +126,8 @@ class _RecordSupplierPaymentDialogState
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 20),
-      backgroundColor: PosColors.surface,
+      backgroundColor: PosColors.surfaceOf(context),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 490, maxHeight: 740),
@@ -125,13 +137,13 @@ class _RecordSupplierPaymentDialogState
           children: [
             _PoModalHeader(
               icon: Icons.payments_outlined,
-              title: 'Supplier ပေးရန်ကျန် (AP) ပေးချေမှု',
+              title: english ? 'Pay Supplier' : 'Supplier ငွေပေးချေရန်',
               subtitle: selectedOrder != null
                   ? '${widget.supplier.name} · ${selectedOrder.poNumber}'
                   : widget.supplier.name,
               onClose: () => Navigator.of(context).pop(),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Flexible(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.all(14),
@@ -143,16 +155,16 @@ class _RecordSupplierPaymentDialogState
                     Container(
                       padding: const EdgeInsets.all(12),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: PosColors.cardOf(context),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: PosColors.border),
+                        border: Border.all(color: PosColors.borderOf(context)),
                       ),
                       child: Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
                           _PoSummaryChip(
-                            label: english ? 'Current AP Due' : 'လက်ရှိ ပေးရန်ကျန်',
+                            label: english ? 'Due' : 'ပေးရန်ကျန်',
                             value: formatMmk(currentDue),
                             valueColor: currentDue > 0
                                 ? PosColors.danger
@@ -161,11 +173,11 @@ class _RecordSupplierPaymentDialogState
                                 ? PosColors.danger.withValues(alpha: 0.08)
                                 : PosColors.success.withValues(alpha: 0.08),
                           ),
-                          if (poDue != null && selectedOrder != null)
+                          if (poDue != null &&
+                              selectedOrder != null &&
+                              poDue != currentDue)
                             _PoSummaryChip(
-                              label: english
-                                  ? '${selectedOrder.poNumber} Due'
-                                  : '${selectedOrder.poNumber} ကျန်',
+                              label: selectedOrder.poNumber,
                               value: formatMmk(poDue),
                               valueColor: PosColors.warning,
                               backgroundColor: PosColors.warning.withValues(
@@ -173,14 +185,14 @@ class _RecordSupplierPaymentDialogState
                               ),
                             ),
                           _PoSummaryChip(
-                            label: english ? 'After Payment' : 'ပေးပြီးကျန်မည်',
+                            label: english ? 'After' : 'ကျန်မည်',
                             value: formatMmk(remainingAfter),
                             valueColor: remainingAfter > 0
                                 ? PosColors.textPrimary
                                 : PosColors.success,
                             backgroundColor: remainingAfter == 0
                                 ? PosColors.success.withValues(alpha: 0.08)
-                                : PosColors.surfaceMuted,
+                                : null,
                           ),
                         ],
                       ),
@@ -191,19 +203,21 @@ class _RecordSupplierPaymentDialogState
                     Container(
                       padding: const EdgeInsets.all(14),
                       decoration: BoxDecoration(
-                        color: Colors.white,
+                        color: PosColors.cardOf(context),
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: PosColors.border),
+                        border: Border.all(color: PosColors.borderOf(context)),
                       ),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          if (unpaidOrders.isNotEmpty) ...[
+                          if (dropdownOrders.isNotEmpty) ...[
                             DropdownButtonFormField<String?>(
                               key: const Key('supplier_payment_po_dropdown'),
-                              initialValue: selectedOrder?.id,
+                              initialValue: dropdownValue,
                               isExpanded: true,
+                              dropdownColor: PosColors.cardOf(context),
                               decoration: _poDropdownDecoration(
+                                context: context,
                                 labelText: english
                                     ? 'Allocate to PO'
                                     : 'ဘယ် PO အတွက် ပေးမလဲ?',
@@ -222,7 +236,7 @@ class _RecordSupplierPaymentDialogState
                                     overflow: TextOverflow.ellipsis,
                                   ),
                                 ),
-                                for (final po in unpaidOrders)
+                                for (final po in dropdownOrders)
                                   DropdownMenuItem<String?>(
                                     value: po.id,
                                     child: Text(
@@ -237,7 +251,7 @@ class _RecordSupplierPaymentDialogState
                                   _error = null;
                                   final nextOrder = nextId == null
                                       ? null
-                                      : unpaidOrders
+                                      : dropdownOrders
                                             .where((o) => o.id == nextId)
                                             .firstOrNull;
                                   final targetAmount =
@@ -354,65 +368,34 @@ class _RecordSupplierPaymentDialogState
                           ),
                           if (_paymentMethod == PaymentMethod.cash) ...[
                             const SizedBox(height: 8),
-                            Container(
-                              key: const Key('supplier_payment_cash_drawer_info'),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 8,
+                            _CashDrawerDeductToggle(
+                              key: const Key(
+                                'supplier_payment_cash_drawer_info',
                               ),
-                              decoration: BoxDecoration(
-                                color: (hasOpenShift
-                                        ? PosColors.primary
-                                        : PosColors.textSecondary)
-                                    .withValues(alpha: 0.08),
-                                borderRadius: BorderRadius.circular(10),
+                              switchKey: const Key(
+                                'supplier_payment_deduct_from_drawer_switch',
                               ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    hasOpenShift
-                                        ? Icons.point_of_sale_outlined
-                                        : Icons.info_outline,
-                                    size: 15,
-                                    color: hasOpenShift
-                                        ? PosColors.primaryDark
-                                        : PosColors.textSecondary,
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Expanded(
-                                    child: Text(
-                                      hasOpenShift
-                                          ? (english
-                                                ? 'Cash payment will be recorded as Cash Out in the open Shift drawer.'
-                                                : 'ငွေသားပေးချေမှုသည် လက်ရှိ Shift Cash Drawer မှ Cash Out အဖြစ် Auto နှုတ်သွားပါမည်။')
-                                          : (english
-                                                ? 'No open Shift: Cash drawer will not be deducted.'
-                                                : 'လက်ရှိ Shift မဖွင့်ထားသဖြင့် Cash Drawer မှ မနှုတ်ပါ။'),
-                                      style: TextStyle(
-                                        fontSize: 11.5,
-                                        fontWeight: FontWeight.w600,
-                                        color: hasOpenShift
-                                            ? PosColors.primaryDark
-                                            : PosColors.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                ],
+                              value: _deductFromCashDrawer,
+                              amount: payNow,
+                              onChanged: (v) => setState(
+                                () => _deductFromCashDrawer = v,
                               ),
                             ),
                           ],
-                          const SizedBox(height: 12),
-                          TextField(
-                            controller: _refController,
-                            decoration: InputDecoration(
-                              labelText: tr('ပြေစာအမှတ်'),
-                              prefixIcon: const Icon(
-                                Icons.receipt_long_outlined,
-                                size: 20,
+                          if (_paymentMethod != PaymentMethod.cash) ...[
+                            const SizedBox(height: 12),
+                            TextField(
+                              controller: _refController,
+                              decoration: InputDecoration(
+                                labelText: tr('ပြေစာအမှတ်'),
+                                prefixIcon: const Icon(
+                                  Icons.receipt_long_outlined,
+                                  size: 20,
+                                ),
+                                isDense: true,
                               ),
-                              isDense: true,
                             ),
-                          ),
+                          ],
                           const SizedBox(height: 12),
                           TextField(
                             controller: _noteController,
@@ -436,12 +419,12 @@ class _RecordSupplierPaymentDialogState
                 ),
               ),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(
+              decoration: BoxDecoration(
+                color: PosColors.cardOf(context),
+                borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(20),
                 ),
               ),

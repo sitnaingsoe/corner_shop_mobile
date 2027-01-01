@@ -119,11 +119,6 @@ class _SalesEodReportTab extends StatelessWidget {
                     icon: const Icon(Icons.calendar_today_outlined, size: 15),
                     label: Text(dateText),
                   ),
-                  OutlinedButton.icon(
-                    onPressed: loading ? null : onRefresh,
-                    icon: const Icon(Icons.refresh, size: 17),
-                    label: const Text('ပြန်စစ်မည်'),
-                  ),
                   FilledButton.icon(
                     key: const Key('eod_export_button'),
                     onPressed: loading ? null : onExport,
@@ -177,10 +172,11 @@ class _SalesEodReportTab extends StatelessWidget {
                     color: PosColors.primary,
                   ),
                   _MetricCard(
+                    key: const Key('eod_avg_basket_card'),
                     width: cardWidth,
-                    icon: Icons.payments_outlined,
-                    label: 'စုစုပေါင်း ရောင်းရငွေ',
-                    value: formatMmk(summary?.totalAmount ?? 0),
+                    icon: Icons.shopping_bag_outlined,
+                    label: isEnglish ? 'Avg. Basket' : 'ပျမ်းမျှ ၁ ဘောင်ချာ',
+                    value: formatMmk(summary?.avgBasketAmount ?? 0),
                     color: PosColors.primary,
                   ),
                   _MetricCard(
@@ -218,7 +214,15 @@ class _SalesEodReportTab extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           if (summary != null) ...[
-            const SizedBox(height: 8),
+            if (summary!.trendPoints.any((p) => p.amount > 0)) ...[
+              _SalesTrendChartCard(
+                points: summary!.trendPoints,
+                isSingleDay: isSingleDay,
+                english: isEnglish,
+              ),
+              const SizedBox(height: 12),
+            ],
+            const SizedBox(height: 4),
             _SectionTitle(
               isCashier
                   ? 'End-of-Day အသေးစိတ် (ငွေပေးချေမှု)'

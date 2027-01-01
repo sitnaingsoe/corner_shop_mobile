@@ -19,6 +19,51 @@ class _VariantRowControllers {
   final TextEditingController retail;
   final TextEditingController wholesale;
   final TextEditingController stock;
+  final Map<int, TextEditingController> pkgPrices = {};
+  final Set<int> manualPkgPriceIndices = {};
+
+  TextEditingController pkgPriceControllerFor(int pkgIndex) {
+    return pkgPrices.putIfAbsent(pkgIndex, TextEditingController.new);
+  }
+
+  int? autoPkgPriceFor(double? conversion) {
+    final r = int.tryParse(retail.text.trim());
+    if (r == null || r <= 0 || conversion == null || conversion <= 0) {
+      return null;
+    }
+    return (r * conversion).round();
+  }
+
+  void syncAutoPkgPrice(int pkgIndex, double? conversion) {
+    if (manualPkgPriceIndices.contains(pkgIndex)) return;
+    final computed = autoPkgPriceFor(conversion);
+    if (computed != null) {
+      final ctrl = pkgPriceControllerFor(pkgIndex);
+      final next = computed.toString();
+      if (ctrl.text != next) {
+        ctrl.text = next;
+      }
+    }
+  }
+
+  void removePkgIndex(int removedIndex) {
+    pkgPrices.remove(removedIndex)?.dispose();
+    manualPkgPriceIndices.remove(removedIndex);
+    final shiftedPrices = <int, TextEditingController>{};
+    for (final entry in pkgPrices.entries) {
+      final nextKey = entry.key > removedIndex ? entry.key - 1 : entry.key;
+      shiftedPrices[nextKey] = entry.value;
+    }
+    pkgPrices
+      ..clear()
+      ..addAll(shiftedPrices);
+    final shiftedManual = manualPkgPriceIndices
+        .map((k) => k > removedIndex ? k - 1 : k)
+        .toSet();
+    manualPkgPriceIndices
+      ..clear()
+      ..addAll(shiftedManual);
+  }
 
   void dispose() {
     color.dispose();
@@ -29,6 +74,9 @@ class _VariantRowControllers {
     retail.dispose();
     wholesale.dispose();
     stock.dispose();
+    for (final c in pkgPrices.values) {
+      c.dispose();
+    }
   }
 }
 
@@ -38,14 +86,35 @@ class _PackagingUnitRowControllers {
     String unitName = 'ဖာ',
     String conversion = '24',
     String price = '',
+    bool? priceManuallyEdited,
   }) : unitName = TextEditingController(text: unitName),
        conversion = TextEditingController(text: conversion),
-       price = TextEditingController(text: price);
+       price = TextEditingController(text: price),
+       priceManuallyEdited = priceManuallyEdited ?? price.trim().isNotEmpty;
 
   final String? id;
   final TextEditingController unitName;
   final TextEditingController conversion;
   final TextEditingController price;
+  bool priceManuallyEdited;
+
+  int? autoPriceFor(int? baseRetailPrice) {
+    if (baseRetailPrice == null || baseRetailPrice <= 0) return null;
+    final conv = double.tryParse(conversion.text.trim());
+    if (conv == null || conv <= 0) return null;
+    return (baseRetailPrice * conv).round();
+  }
+
+  void syncAutoPrice(int? baseRetailPrice) {
+    if (priceManuallyEdited) return;
+    final computed = autoPriceFor(baseRetailPrice);
+    if (computed != null) {
+      final next = computed.toString();
+      if (price.text != next) {
+        price.text = next;
+      }
+    }
+  }
 
   void dispose() {
     unitName.dispose();
@@ -63,8 +132,10 @@ class _PackagingUnitsEditor extends StatelessWidget {
     required this.onAdd,
     required this.onRemove,
     required this.onChanged,
+    this.baseRetailPrice,
     this.businessType = StoreBusinessType.general,
     this.dense = false,
+    this.hidePriceField = false,
   });
 
   final List<_PackagingUnitRowControllers> rows;
@@ -74,13 +145,19 @@ class _PackagingUnitsEditor extends StatelessWidget {
   final VoidCallback onAdd;
   final ValueChanged<int> onRemove;
   final VoidCallback onChanged;
+  final int? baseRetailPrice;
   final StoreBusinessType businessType;
 
   /// Compact one-line rows with short labels (used by the edit dialog).
   final bool dense;
 
+  /// When true (e.g. product has variants with per-variant carton prices),
+  /// omits the shared carton price input here.
+  final bool hidePriceField;
+
   Widget _denseRow(int i) {
     final r = rows[i];
+    final autoPrice = r.autoPriceFor(baseRetailPrice);
     return Padding(
       padding: EdgeInsets.only(bottom: i == rows.length - 1 ? 0 : 8),
       child: Row(
@@ -101,7 +178,10 @@ class _PackagingUnitsEditor extends StatelessWidget {
             flex: 4,
             child: TextField(
               controller: r.conversion,
-              onChanged: (_) => onChanged(),
+              onChanged: (_) {
+                r.syncAutoPrice(baseRetailPrice);
+                onChanged();
+              },
               keyboardType: const TextInputType.numberWithOptions(
                 decimal: true,
               ),
@@ -117,11 +197,16 @@ class _PackagingUnitsEditor extends StatelessWidget {
             flex: 5,
             child: TextField(
               controller: r.price,
-              onChanged: (_) => onChanged(),
+              onChanged: (v) {
+                r.priceManuallyEdited = v.trim().isNotEmpty;
+                onChanged();
+              },
               keyboardType: TextInputType.number,
               decoration: InputDecoration(
                 labelText: english ? 'Price' : 'ဈေး',
-                hintText: english ? 'Auto' : 'အလို',
+                hintText: autoPrice != null
+                    ? autoPrice.toString()
+                    : (english ? 'Auto' : 'အလို'),
                 isDense: true,
               ),
             ),
@@ -195,10 +280,12 @@ class _PackagingUnitsEditor extends StatelessWidget {
                 ),
                 style: TextButton.styleFrom(
                   visualDensity: VisualDensity.compact,
-                  foregroundColor: PosColors.primaryDark,
-                  backgroundColor: PosColors.primaryLight.withValues(
-                    alpha: 0.65,
-                  ),
+                  foregroundColor: PosColors.isDark(context)
+                      ? PosColors.darkPrimary
+                      : PosColors.primaryDark,
+                  backgroundColor: PosColors.primaryLightOf(
+                    context,
+                  ).withValues(alpha: 0.65),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 10,
                     vertical: 6,
@@ -266,7 +353,10 @@ class _PackagingUnitsEditor extends StatelessWidget {
                     const SizedBox(height: 10),
                     TextField(
                       controller: r.conversion,
-                      onChanged: (_) => onChanged(),
+                      onChanged: (_) {
+                        r.syncAutoPrice(baseRetailPrice);
+                        onChanged();
+                      },
                       keyboardType: const TextInputType.numberWithOptions(
                         decimal: true,
                       ),
@@ -278,21 +368,45 @@ class _PackagingUnitsEditor extends StatelessWidget {
                         isDense: true,
                       ),
                     ),
-                    const SizedBox(height: 10),
-                    TextField(
-                      controller: r.price,
-                      onChanged: (_) => onChanged(),
-                      keyboardType: TextInputType.number,
-                      decoration: InputDecoration(
-                        labelText: english
-                            ? 'Selling price for 1 $unitLabel (MMK)'
-                            : '၁ $unitLabel ရောင်းဈေး (ကျပ်)',
-                        hintText: english
-                            ? 'Auto-calculated if blank'
-                            : 'မထည့်ပါက အလိုအလျောက် တွက်မည်',
-                        isDense: true,
+                    if (hidePriceField) ...[
+                      const SizedBox(height: 6),
+                      Text(
+                        english
+                            ? 'Set $unitLabel selling price per variant above.'
+                            : '$unitLabel ရောင်းဈေးကို အပေါ်ရှိ Variant တစ်ခုချင်းစီတွင် သတ်မှတ်နိုင်ပါသည်။',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          color: PosColors.textSecondary,
+                        ),
                       ),
-                    ),
+                    ] else ...[
+                      const SizedBox(height: 10),
+                      Builder(
+                        builder: (_) {
+                          final autoPrice = r.autoPriceFor(baseRetailPrice);
+                          return TextField(
+                            key: Key('pkg_unit_price_field_$i'),
+                            controller: r.price,
+                            onChanged: (v) {
+                              r.priceManuallyEdited = v.trim().isNotEmpty;
+                              onChanged();
+                            },
+                            keyboardType: TextInputType.number,
+                            decoration: InputDecoration(
+                              labelText: english
+                                  ? 'Selling price for 1 $unitLabel (MMK)'
+                                  : '၁ $unitLabel ရောင်းဈေး (ကျပ်)',
+                              hintText: autoPrice != null
+                                  ? formatMmk(autoPrice)
+                                  : (english
+                                        ? 'Auto-calculated from retail price'
+                                        : 'လက်လီဈေးမှ အလိုအလျောက် တွက်မည်'),
+                              isDense: true,
+                            ),
+                          );
+                        },
+                      ),
+                    ],
                   ],
                 ),
               );

@@ -423,6 +423,34 @@ class _HeroRevenueCard extends StatelessWidget {
                 ),
               ),
               const Spacer(),
+              if (summary.revenueChangePercent != null) ...[
+                Builder(
+                  builder: (_) {
+                    final pct = summary.revenueChangePercent!;
+                    final up = pct >= 0;
+                    return Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: (up ? PosColors.success : PosColors.danger)
+                            .withValues(alpha: 0.28),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        '${up ? '+' : ''}${pct.toStringAsFixed(0)}% ${up ? '↑' : '↓'}',
+                        style: const TextStyle(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w800,
+                          color: Colors.white,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const SizedBox(width: 6),
+              ],
               if (showProfit && canViewProfit)
                 Container(
                   padding: const EdgeInsets.symmetric(
@@ -739,6 +767,152 @@ class _CardHeader extends StatelessWidget {
   }
 }
 
+class _SalesTrendChartCard extends StatelessWidget {
+  const _SalesTrendChartCard({
+    required this.points,
+    required this.isSingleDay,
+    required this.english,
+  });
+
+  final List<SalesTrendPoint> points;
+  final bool isSingleDay;
+  final bool english;
+
+  String _compactMmk(int amount) {
+    if (amount >= 1000000) {
+      return '${(amount / 1000000).toStringAsFixed(1)}M';
+    }
+    if (amount >= 1000) {
+      return '${(amount / 1000).round()}k';
+    }
+    return amount == 0 ? '' : '$amount';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final maxAmount = points.fold<int>(
+      0,
+      (m, p) => p.amount > m ? p.amount : m,
+    );
+    if (maxAmount <= 0) return const SizedBox.shrink();
+
+    final peak = points.reduce((a, b) => a.amount >= b.amount ? a : b);
+
+    return Container(
+      key: const Key('eod_sales_trend_card'),
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: PosColors.border),
+        boxShadow: PosShadows.card,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: _CardHeader(
+                  icon: Icons.bar_chart_rounded,
+                  title: isSingleDay
+                      ? (english
+                            ? 'Sales Trend by Hour'
+                            : 'နာရီအလိုက် အရောင်းတက်ကျမှု')
+                      : (english
+                            ? 'Sales Trend by Day'
+                            : 'နေ့ရက်အလိုက် အရောင်းတက်ကျမှု'),
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(
+                  color: PosColors.primarySoft,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+                child: Text(
+                  english
+                      ? 'Peak ${peak.label}: ${formatMmk(peak.amount)}'
+                      : 'အများဆုံး ${peak.label}: ${formatMmk(peak.amount)}',
+                  style: const TextStyle(
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    color: PosColors.primaryDark,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 14),
+          SizedBox(
+            height: 136,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                for (final p in points)
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 3),
+                      child: Tooltip(
+                        message:
+                            '${p.label}: ${formatMmk(p.amount)} (${p.saleCount})',
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          children: [
+                            Text(
+                              _compactMmk(p.amount),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: p.amount == maxAmount
+                                    ? FontWeight.w800
+                                    : FontWeight.w600,
+                                color: p.amount == maxAmount
+                                    ? PosColors.primary
+                                    : PosColors.textMuted,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Container(
+                              height: p.amount <= 0
+                                  ? 4
+                                  : ((p.amount / maxAmount) * 84)
+                                        .clamp(8.0, 84.0),
+                              decoration: BoxDecoration(
+                                color: p.amount <= 0
+                                    ? PosColors.surfaceMuted
+                                    : p.amount == maxAmount
+                                    ? PosColors.primary
+                                    : PosColors.primary.withValues(alpha: 0.48),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              p.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: PosColors.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ProfitSummaryCard extends StatelessWidget {
   const _ProfitSummaryCard({
     required this.summary,
@@ -758,6 +932,30 @@ class _ProfitSummaryCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final english = appLanguageListenable.value == AppLanguage.en;
+    final netRev = summary.netRevenueExclTax;
+    final cogs = summary.totalCostAmount;
+    final grossProfit = summary.grossProfitAmount;
+    final expenses = summary.cashOutExpenses;
+    final trueNetProfit = summary.netProfitAfterExpenses;
+    final cogsRatio = summary.costRatioPercent;
+    final expRatio = summary.expenseRatioPercent;
+    final netMargin = summary.netProfitMarginPercent;
+    final avgCostPerSale = summary.saleCount > 0
+        ? (cogs / summary.saleCount).round()
+        : 0;
+    final avgNetProfitPerSale = summary.saleCount > 0
+        ? (trueNetProfit / summary.saleCount).round()
+        : 0;
+
+    final cogsFlex = netRev > 0
+        ? ((cogs * 100) / netRev).round().clamp(0, 100)
+        : 0;
+    final expFlex = netRev > 0
+        ? ((expenses * 100) / netRev).round().clamp(0, 100 - cogsFlex)
+        : 0;
+    final profitFlex = (100 - cogsFlex - expFlex).clamp(0, 100);
+
     return Container(
       key: const Key('eod_profit_card'),
       padding: const EdgeInsets.all(16),
@@ -773,14 +971,9 @@ class _ProfitSummaryCard extends StatelessWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const _CardHeader(
-                      icon: Icons.lock_outline,
-                      title: 'အရင်းဈေး နှင့် အသားတင်အမြတ် (Profit)',
-                    ),
-                  ],
+                const _CardHeader(
+                  icon: Icons.lock_outline,
+                  title: 'အရင်းဈေး နှင့် အသားတင်အမြတ် (Profit)',
                 ),
                 const SizedBox(height: 6),
                 const Text(
@@ -806,10 +999,12 @@ class _ProfitSummaryCard extends StatelessWidget {
                 Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: _CardHeader(
                         icon: Icons.trending_up_rounded,
-                        title: 'အရင်းဈေး နှင့် အသားတင်အမြတ် (Profit)',
+                        title: english
+                            ? 'Cost & Net Profit (P&L)'
+                            : 'အရင်းဈေး နှင့် အသားတင်အမြတ် (P&L)',
                       ),
                     ),
                     if (!roleCanViewProfit && unlockedByManagerName != null)
@@ -821,56 +1016,211 @@ class _ProfitSummaryCard extends StatelessWidget {
                       ),
                   ],
                 ),
-                const SizedBox(height: 8),
+                if (netRev > 0) ...[
+                  const SizedBox(height: 10),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(999),
+                    child: SizedBox(
+                      height: 10,
+                      child: Row(
+                        children: [
+                          if (cogsFlex > 0)
+                            Expanded(
+                              flex: cogsFlex,
+                              child: Container(color: PosColors.warning),
+                            ),
+                          if (expFlex > 0)
+                            Expanded(
+                              flex: expFlex,
+                              child: Container(color: PosColors.danger),
+                            ),
+                          if (profitFlex > 0)
+                            Expanded(
+                              flex: profitFlex,
+                              child: Container(
+                                color: trueNetProfit >= 0
+                                    ? PosColors.success
+                                    : PosColors.danger,
+                              ),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      _PnlLegendDot(
+                        color: PosColors.warning,
+                        label:
+                            '${english ? 'COGS' : 'အရင်း'} ${cogsRatio.toStringAsFixed(1)}%',
+                      ),
+                      if (expenses > 0)
+                        _PnlLegendDot(
+                          color: PosColors.danger,
+                          label:
+                              '${english ? 'Expenses' : 'အသုံးစရိတ်'} ${expRatio.toStringAsFixed(1)}%',
+                        ),
+                      _PnlLegendDot(
+                        color: trueNetProfit >= 0
+                            ? PosColors.success
+                            : PosColors.danger,
+                        label:
+                            '${english ? 'Net Profit' : 'အသားတင်အမြတ်'} ${netMargin.toStringAsFixed(1)}%',
+                      ),
+                    ],
+                  ),
+                ],
+                const SizedBox(height: 10),
                 _BreakdownRow(
-                  label: 'အသားတင် ရောင်းရငွေ (အခွန်မပါ)',
-                  value: formatMmk(summary.netRevenueExclTax),
+                  label: english ? 'Gross Sales' : 'စုစုပေါင်း ရောင်းရငွေ (Gross)',
+                  value: formatMmk(summary.subtotalAmount),
                   color: PosColors.textPrimary,
                 ),
+                if (summary.discountAmount > 0)
+                  _BreakdownRow(
+                    label: english ? '(-) Discounts' : '(-) လျှော့ဈေး',
+                    value: '-${formatMmk(summary.discountAmount)}',
+                    color: PosColors.warning,
+                  ),
+                if (summary.taxAmount > 0)
+                  _BreakdownRow(
+                    label: english ? '(-) Tax' : '(-) အခွန်',
+                    value: '-${formatMmk(summary.taxAmount)}',
+                    color: PosColors.textSecondary,
+                  ),
                 _BreakdownRow(
-                  label: '(-) စုစုပေါင်း အရင်းငွေ (Cost)',
-                  value: formatMmk(summary.totalCostAmount),
+                  label: english
+                      ? '= Net Revenue (excl. tax)'
+                      : '= အသားတင် ရောင်းရငွေ (အခွန်မပါ)',
+                  value: formatMmk(netRev),
+                  color: PosColors.textPrimary,
+                  isBold: true,
+                ),
+                _BreakdownRow(
+                  label: english
+                      ? '(-) Cost of Goods / COGS (${cogsRatio.toStringAsFixed(1)}%)'
+                      : '(-) ကုန်ပစ္စည်း အရင်း (COGS • ${cogsRatio.toStringAsFixed(1)}%)',
+                  value: '-${formatMmk(cogs)}',
                   color: PosColors.warning,
                 ),
                 const Divider(height: 14),
+                _BreakdownRow(
+                  label: english
+                      ? '= Gross Profit (${summary.profitMarginPercent.toStringAsFixed(1)}%)'
+                      : '= အကြမ်းအမြတ် (Gross • ${summary.profitMarginPercent.toStringAsFixed(1)}%)',
+                  value: formatMmk(grossProfit),
+                  color: grossProfit >= 0
+                      ? PosColors.primary
+                      : PosColors.danger,
+                  isBold: true,
+                ),
+                _BreakdownRow(
+                  label: english
+                      ? '(-) Operating Expenses / Cash Out'
+                      : '(-) ဆိုင်အသုံးစရိတ် (Cash Out)',
+                  value: expenses > 0 ? '-${formatMmk(expenses)}' : formatMmk(0),
+                  color: expenses > 0
+                      ? PosColors.danger
+                      : PosColors.textSecondary,
+                ),
+                const SizedBox(height: 8),
                 Container(
+                  key: const Key('eod_true_net_profit_box'),
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
                     vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color:
-                        (summary.grossProfitAmount >= 0
+                        (trueNetProfit >= 0
                                 ? PosColors.success
                                 : PosColors.danger)
-                            .withValues(alpha: 0.08),
+                            .withValues(alpha: 0.1),
                     borderRadius: BorderRadius.circular(11),
                     border: Border.all(
                       color:
-                          (summary.grossProfitAmount >= 0
+                          (trueNetProfit >= 0
                                   ? PosColors.success
                                   : PosColors.danger)
-                              .withValues(alpha: 0.25),
+                              .withValues(alpha: 0.3),
                     ),
                   ),
                   child: _BreakdownRow(
-                    label:
-                        'အသားတင်အမြတ် (Profit • ${summary.profitMarginPercent.toStringAsFixed(1)}%)',
-                    value: formatMmk(summary.grossProfitAmount),
-                    color: summary.grossProfitAmount >= 0
+                    label: english
+                        ? 'Net Profit (${netMargin.toStringAsFixed(1)}%)'
+                        : 'အသားတင်အမြတ် (Net • ${netMargin.toStringAsFixed(1)}%)',
+                    value: formatMmk(trueNetProfit),
+                    color: trueNetProfit >= 0
                         ? PosColors.success
                         : PosColors.danger,
                     isBold: true,
                   ),
                 ),
-                if (summary.cashOutExpenses > 0)
-                  _BreakdownRow(
-                    label: 'ဆိုင်အသေးသုံး (Cash Out)',
-                    value: '-${formatMmk(summary.cashOutExpenses)}',
-                    color: PosColors.danger,
+                if (summary.saleCount > 0) ...[
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      Text(
+                        english
+                            ? 'Avg cost/sale: ${formatMmk(avgCostPerSale)}'
+                            : 'ပျမ်းမျှ ၁ ဘောင်ချာ အရင်း: ${formatMmk(avgCostPerSale)}',
+                        style: const TextStyle(
+                          fontSize: 11.5,
+                          color: PosColors.textSecondary,
+                        ),
+                      ),
+                      Text(
+                        english
+                            ? 'Avg net profit/sale: ${formatMmk(avgNetProfitPerSale)}'
+                            : 'ပျမ်းမျှ ၁ ဘောင်ချာ အမြတ်: ${formatMmk(avgNetProfitPerSale)}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: avgNetProfitPerSale >= 0
+                              ? PosColors.success
+                              : PosColors.danger,
+                        ),
+                      ),
+                    ],
                   ),
+                ],
               ],
             ),
+    );
+  }
+}
+
+class _PnlLegendDot extends StatelessWidget {
+  const _PnlLegendDot({required this.color, required this.label});
+
+  final Color color;
+  final String label;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        const SizedBox(width: 5),
+        Text(
+          label,
+          style: const TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: PosColors.textSecondary,
+          ),
+        ),
+      ],
     );
   }
 }
@@ -1004,7 +1354,7 @@ class _TopSellingCard extends StatelessWidget {
                       child: LinearProgressIndicator(
                         value: ratio,
                         minHeight: 6,
-                        backgroundColor: PosColors.surfaceMuted,
+                        backgroundColor: PosColors.surfaceMutedOf(context),
                         valueColor: AlwaysStoppedAnimation<Color>(
                           i == 0 ? const Color(0xFFF59E0B) : PosColors.primary,
                         ),

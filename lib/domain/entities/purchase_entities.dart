@@ -221,12 +221,14 @@ class CreatePurchaseOrderItemInput {
     required this.unitId,
     required this.qty,
     required this.unitCost,
+    this.expiryDate,
   });
 
   final String productId;
   final String unitId;
   final double qty;
   final int unitCost;
+  final DateTime? expiryDate;
 }
 
 class ReceivePurchaseItemInput {
@@ -234,11 +236,13 @@ class ReceivePurchaseItemInput {
     required this.purchaseOrderItemId,
     required this.receiveQty,
     this.unitCostOverride,
+    this.expiryDate,
   });
 
   final String purchaseOrderItemId;
   final double receiveQty;
   final int? unitCostOverride;
+  final DateTime? expiryDate;
 }
 
 class CostUpdateSummary {

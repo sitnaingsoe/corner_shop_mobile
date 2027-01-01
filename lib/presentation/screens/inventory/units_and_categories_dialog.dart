@@ -298,6 +298,8 @@ class _UnitsAndCategoriesDialogState
     return Dialog(
       key: const Key('units_and_categories_dialog'),
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
+      backgroundColor: PosColors.surfaceOf(context),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 560, maxHeight: 640),
@@ -311,7 +313,7 @@ class _UnitsAndCategoriesDialogState
                   Container(
                     padding: const EdgeInsets.all(8),
                     decoration: BoxDecoration(
-                      color: PosColors.primaryLight,
+                      color: PosColors.primaryLightOf(context),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(
@@ -372,7 +374,7 @@ class _UnitsAndCategoriesDialogState
             Container(
               margin: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
-                color: PosColors.surfaceMuted,
+                color: PosColors.surfaceMutedOf(context),
                 borderRadius: BorderRadius.circular(12),
               ),
               child: TabBar(
@@ -437,28 +439,45 @@ class _UnitsAndCategoriesDialogState
                                 onPressed: () =>
                                     _restoreDefaults(businessType, english),
                                 icon: const Icon(Icons.restore_rounded, size: 16),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                  ),
+                                ),
                                 label: Text(
-                                  english ? 'Restore' : 'မူလပြန်ထည့်',
+                                  english ? 'Restore' : 'မူလ',
                                   style: const TextStyle(fontSize: 12),
                                 ),
                               ),
-                            if (canManage)
+                            if (canManage) ...[
+                              const SizedBox(width: 4),
                               FilledButton.icon(
                                 key: const Key('manage_add_unit_button'),
                                 onPressed: () =>
                                     _addUnit(businessType, english),
-                                icon: const Icon(Icons.add_rounded, size: 16),
+                                icon: const Icon(Icons.add_rounded, size: 17),
                                 label: Text(
                                   english ? 'Add Unit' : 'ယူနစ်အသစ်',
-                                  style: const TextStyle(fontSize: 12.5),
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                                 style: FilledButton.styleFrom(
+                                  backgroundColor: PosColors.primary,
+                                  foregroundColor: Colors.white,
+                                  visualDensity: VisualDensity.compact,
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
+                                    horizontal: 14,
+                                    vertical: 9,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
                               ),
+                            ],
                           ],
                         ),
                       ),
@@ -664,15 +683,24 @@ class _UnitsAndCategoriesDialogState
                               FilledButton.icon(
                                 key: const Key('manage_add_category_button'),
                                 onPressed: () => _addCategory(english),
-                                icon: const Icon(Icons.add_rounded, size: 16),
+                                icon: const Icon(Icons.add_rounded, size: 17),
                                 label: Text(
                                   english ? 'Add Category' : 'အမျိုးအစားအသစ်',
-                                  style: const TextStyle(fontSize: 12.5),
+                                  style: const TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                  ),
                                 ),
                                 style: FilledButton.styleFrom(
+                                  backgroundColor: PosColors.primary,
+                                  foregroundColor: Colors.white,
+                                  visualDensity: VisualDensity.compact,
                                   padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
+                                    horizontal: 14,
+                                    vertical: 9,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(10),
                                   ),
                                 ),
                               ),
@@ -709,17 +737,20 @@ class _UnitsAndCategoriesDialogState
                                       vertical: 10,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: Colors.white,
+                                      color: PosColors.cardOf(context),
                                       borderRadius: BorderRadius.circular(12),
-                                      border:
-                                          Border.all(color: PosColors.border),
+                                      border: Border.all(
+                                        color: PosColors.borderOf(context),
+                                      ),
                                     ),
                                     child: Row(
                                       children: [
                                         Container(
                                           padding: const EdgeInsets.all(7),
                                           decoration: BoxDecoration(
-                                            color: PosColors.surfaceMuted,
+                                            color: PosColors.surfaceMutedOf(
+                                              context,
+                                            ),
                                             borderRadius:
                                                 BorderRadius.circular(8),
                                           ),

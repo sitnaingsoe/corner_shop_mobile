@@ -12,7 +12,6 @@ import '../providers/credit_provider.dart';
 import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
 import 'date_filter_bar.dart';
-import 'pos_ui_kit.dart';
 
 part 'credit/credit_cards_and_tiles.dart';
 part 'credit/credit_action_dialogs.dart';
@@ -185,6 +184,20 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                       ),
                     ],
                   );
+                  final ledgerToggleButton = IconButton.outlined(
+                    key: const Key('credit_tab_ledger'),
+                    tooltip: _tabIndex == 1
+                        ? s.customersTab
+                        : s.ledgerTab(state.ledger.length),
+                    onPressed: () =>
+                        setState(() => _tabIndex = _tabIndex == 1 ? 0 : 1),
+                    icon: Icon(
+                      _tabIndex == 1
+                          ? Icons.people_outline_rounded
+                          : Icons.receipt_long_outlined,
+                      size: 20,
+                    ),
+                  );
                   final addButton = IconButton.filledTonal(
                     key: const Key('add_customer_button'),
                     tooltip: s.addCustomer,
@@ -194,7 +207,9 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                   return Row(
                     children: [
                       Expanded(child: titleRow),
-                      const SizedBox(width: 8),
+                      const SizedBox(width: 6),
+                      ledgerToggleButton,
+                      const SizedBox(width: 6),
                       addButton,
                     ],
                   );
@@ -232,28 +247,6 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Align(
-                  alignment: Alignment.centerLeft,
-                  child: PosPillTabBar(
-                    tabs: [
-                      PosPillTab(
-                        key: const Key('credit_tab_customers'),
-                        icon: Icons.people_outline_rounded,
-                        label: s.customersTab,
-                        selected: _tabIndex == 0,
-                        onTap: () => setState(() => _tabIndex = 0),
-                      ),
-                      PosPillTab(
-                        key: const Key('credit_tab_ledger'),
-                        icon: Icons.receipt_long_outlined,
-                        label: s.ledgerTab(state.ledger.length),
-                        selected: _tabIndex == 1,
-                        onTap: () => setState(() => _tabIndex = 1),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
                 if (_tabIndex == 0) ...[
                   TextField(
                     onChanged: (v) => setState(() => _search = v),
@@ -271,17 +264,56 @@ class _CreditLedgerPageState extends ConsumerState<CreditLedgerPage> {
                     children: [
                       FilterChip(
                         key: const Key('credit_filter_indebted'),
-                        label: Text(s.filterIndebted),
+                        showCheckmark: false,
+                        avatar: Icon(
+                          _indebtedOnly
+                              ? Icons.check_circle_rounded
+                              : Icons.filter_alt_outlined,
+                          size: 16,
+                          color: _indebtedOnly
+                              ? PosColors.warning
+                              : PosColors.textSecondary,
+                        ),
+                        label: Text(
+                          s.filterIndebted,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: _indebtedOnly
+                                ? FontWeight.w700
+                                : FontWeight.w600,
+                            color: _indebtedOnly
+                                ? PosColors.warning
+                                : PosColors.textPrimary,
+                          ),
+                        ),
                         selected: _indebtedOnly,
+                        selectedColor: PosColors.warning.withValues(alpha: 0.16),
+                        backgroundColor: PosColors.cardOf(context),
+                        side: BorderSide(
+                          color: _indebtedOnly
+                              ? PosColors.warning.withValues(alpha: 0.55)
+                              : PosColors.borderOf(context),
+                        ),
                         onSelected: (v) => setState(() => _indebtedOnly = v),
                       ),
                       ActionChip(
                         key: const Key('credit_sort_toggle'),
-                        avatar: const Icon(Icons.sort, size: 15),
+                        avatar: const Icon(
+                          Icons.sort,
+                          size: 15,
+                          color: PosColors.primary,
+                        ),
+                        backgroundColor: PosColors.cardOf(context),
+                        side: BorderSide(color: PosColors.borderOf(context)),
                         label: Text(
                           _sortByName
-                              ? (english ? 'A–Z' : 'အမည်')
-                              : (english ? 'Top Debt' : 'အကြွေးများ'),
+                              ? (english ? 'Sort: A–Z' : 'စီရန်: အမည်')
+                              : (english ? 'Sort: Top Debt' : 'စီရန်: အကြွေးများ'),
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: PosColors.textPrimary,
+                          ),
                         ),
                         onPressed: () =>
                             setState(() => _sortByName = !_sortByName),

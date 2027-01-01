@@ -41,6 +41,7 @@ class _CreatePurchaseOrderDialogState
   bool _receiveImmediately = true;
   final _paidNowController = TextEditingController(text: '0');
   PaymentMethod _paymentMethod = PaymentMethod.cash;
+  bool _deductFromCashDrawer = true;
   final _refController = TextEditingController();
   final _noteController = TextEditingController();
   bool _submitting = false;
@@ -134,15 +135,19 @@ class _CreatePurchaseOrderDialogState
 
   Future<void> _openProductPicker(List<Product> products) async {
     final addedIds = _lines.map((l) => l.product.id).toSet();
-    final picked = await showDialog<Product>(
+    final picked = await showDialog<List<Product>>(
       context: context,
       builder: (_) => _SearchableProductPickerDialog(
         products: products,
         addedProductIds: addedIds,
       ),
     );
-    if (picked != null && mounted) {
-      setState(() => _addProduct(picked));
+    if (picked != null && picked.isNotEmpty && mounted) {
+      setState(() {
+        for (final p in picked) {
+          _addProduct(p);
+        }
+      });
     }
   }
 
@@ -186,6 +191,32 @@ class _CreatePurchaseOrderDialogState
       return;
     }
 
+    final costChanges = <_PoCostChangeInfo>[];
+    for (final l in _lines) {
+      final originalUnitCost = (l.product.costPrice * l.unit.conversionToBase)
+          .round();
+      if (l.unitCost != originalUnitCost) {
+        costChanges.add(
+          _PoCostChangeInfo(
+            productName: l.product.name,
+            unitName: l.unit.unitName,
+            originalUnitCost: originalUnitCost,
+            newUnitCost: l.unitCost,
+            retailUnitPrice: l.unit.retailPrice,
+          ),
+        );
+      }
+    }
+    if (costChanges.isNotEmpty) {
+      final english = ref.read(appLanguageProvider) == AppLanguage.en;
+      final confirmed = await _showPoCostChangeAlertDialog(
+        context,
+        changes: costChanges,
+        english: english,
+      );
+      if (!confirmed || !mounted) return;
+    }
+
     setState(() {
       _submitting = true;
       _error = null;
@@ -201,6 +232,7 @@ class _CreatePurchaseOrderDialogState
           paidNow: paidNow,
           paymentMethod: _paymentMethod,
           referenceNo: _refController.text.trim(),
+          deductFromCashDrawer: _deductFromCashDrawer,
         );
 
     if (!mounted) return;
@@ -225,15 +257,33 @@ class _CreatePurchaseOrderDialogState
     final perBaseIncomingCost = isBulk && line.unit.conversionToBase > 0
         ? (line.unitCost / line.unit.conversionToBase).round()
         : line.unitCost;
+    final originalUnitCost = (line.product.costPrice * line.unit.conversionToBase)
+        .round();
+    final costChangeInfo = _PoCostChangeInfo(
+      productName: line.product.name,
+      unitName: line.unit.unitName,
+      originalUnitCost: originalUnitCost,
+      newUnitCost: line.unitCost,
+      retailUnitPrice: line.unit.retailPrice,
+    );
+
+    final seenUnitIds = <String>{};
+    final uniqueUnits = <ProductUnit>[
+      for (final u in line.product.units)
+        if (seenUnitIds.add(u.id)) u,
+    ];
+    final selectedUnitId = uniqueUnits.any((u) => u.id == line.unit.id)
+        ? line.unit.id
+        : (uniqueUnits.isNotEmpty ? uniqueUnits.first.id : null);
 
     final unitField = DropdownButtonFormField<String>(
       key: ValueKey(
-        '${line.product.id}_${line.unit.id}_${line.product.units.length}',
+        '${line.product.id}_${selectedUnitId}_${uniqueUnits.length}',
       ),
-      initialValue: line.unit.id,
+      initialValue: selectedUnitId,
       isExpanded: true,
       isDense: true,
-      dropdownColor: Colors.white,
+      dropdownColor: PosColors.cardOf(context),
       borderRadius: BorderRadius.circular(14),
       menuMaxHeight: 300,
       icon: const Icon(
@@ -241,10 +291,11 @@ class _CreatePurchaseOrderDialogState
         color: PosColors.textSecondary,
       ),
       decoration: _poDropdownDecoration(
+        context: context,
         labelText: tr('အဝယ်ယူနစ်'),
         isDense: true,
       ),
-      selectedItemBuilder: (context) => line.product.units
+      selectedItemBuilder: (context) => uniqueUnits
           .map(
             (u) => Align(
               alignment: Alignment.centerLeft,
@@ -263,7 +314,7 @@ class _CreatePurchaseOrderDialogState
             ),
           )
           .toList(),
-      items: line.product.units
+      items: uniqueUnits
           .map(
             (u) => DropdownMenuItem(
               value: u.id,
@@ -276,7 +327,7 @@ class _CreatePurchaseOrderDialogState
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 13.5,
-                        fontWeight: u.id == line.unit.id
+                        fontWeight: u.id == selectedUnitId
                             ? FontWeight.w700
                             : FontWeight.w500,
                         color: PosColors.textPrimary,
@@ -308,7 +359,7 @@ class _CreatePurchaseOrderDialogState
                       ),
                     ),
                   ),
-                  if (u.id == line.unit.id) ...[
+                  if (u.id == selectedUnitId) ...[
                     const SizedBox(width: 6),
                     const Icon(
                       Icons.check_rounded,
@@ -323,7 +374,7 @@ class _CreatePurchaseOrderDialogState
           .toList(),
       onChanged: (unitId) {
         if (unitId == null) return;
-        final nextUnit = line.product.units.firstWhere((u) => u.id == unitId);
+        final nextUnit = uniqueUnits.firstWhere((u) => u.id == unitId);
         setState(() {
           line.unit = nextUnit;
           line.costController.text =
@@ -364,9 +415,9 @@ class _CreatePurchaseOrderDialogState
       margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        color: PosColors.surface,
+        color: PosColors.surfaceOf(context),
         borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: PosColors.border),
+        border: Border.all(color: PosColors.borderOf(context)),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -379,9 +430,9 @@ class _CreatePurchaseOrderDialogState
                 height: 24,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: PosColors.cardOf(context),
                   borderRadius: BorderRadius.circular(7),
-                  border: Border.all(color: PosColors.border),
+                  border: Border.all(color: PosColors.borderOf(context)),
                 ),
                 child: Text(
                   '${idx + 1}',
@@ -445,8 +496,12 @@ class _CreatePurchaseOrderDialogState
               label: Text(english ? 'Units' : 'ယူနစ်များ'),
               style: TextButton.styleFrom(
                 visualDensity: VisualDensity.compact,
-                foregroundColor: PosColors.primaryDark,
-                backgroundColor: PosColors.primaryLight.withValues(alpha: 0.65),
+                foregroundColor: PosColors.isDark(context)
+                    ? PosColors.darkPrimary
+                    : PosColors.primaryDark,
+                backgroundColor: PosColors.primaryLightOf(
+                  context,
+                ).withValues(alpha: 0.65),
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 textStyle: const TextStyle(
                   fontSize: 11.5,
@@ -479,6 +534,10 @@ class _CreatePurchaseOrderDialogState
                 Expanded(flex: 3, child: costField),
               ],
             ),
+          if (costChangeInfo.hasChange) ...[
+            const SizedBox(height: 8),
+            _PoCostChangeBadge(info: costChangeInfo, english: english),
+          ],
           const SizedBox(height: 10),
           Row(
             children: [
@@ -498,16 +557,18 @@ class _CreatePurchaseOrderDialogState
                   vertical: 4,
                 ),
                 decoration: BoxDecoration(
-                  color: Colors.white,
+                  color: PosColors.cardOf(context),
                   borderRadius: BorderRadius.circular(8),
-                  border: Border.all(color: PosColors.border),
+                  border: Border.all(color: PosColors.borderOf(context)),
                 ),
                 child: Text(
                   formatMmk(line.lineTotal),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 12.5,
                     fontWeight: FontWeight.w800,
-                    color: PosColors.primaryDark,
+                    color: PosColors.isDark(context)
+                        ? PosColors.darkPrimary
+                        : PosColors.primaryDark,
                   ),
                 ),
               ),
@@ -537,7 +598,7 @@ class _CreatePurchaseOrderDialogState
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
       insetAnimationDuration: Duration.zero,
-      backgroundColor: PosColors.surface,
+      backgroundColor: PosColors.surfaceOf(context),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 680, maxHeight: 760),
@@ -549,7 +610,7 @@ class _CreatePurchaseOrderDialogState
               title: english ? 'New Purchase Order' : 'အဝယ်အော်ဒါ အသစ်',
               onClose: () => Navigator.of(context).pop(),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Expanded(
               child: RepaintBoundary(
                 child: SingleChildScrollView(
@@ -570,7 +631,7 @@ class _CreatePurchaseOrderDialogState
                                   key: const Key('po_supplier_dropdown'),
                                   initialValue: _supplierId,
                                   isExpanded: true,
-                                  dropdownColor: Colors.white,
+                                  dropdownColor: PosColors.cardOf(context),
                                   borderRadius: BorderRadius.circular(14),
                                   menuMaxHeight: 340,
                                   itemHeight: 54,
@@ -579,6 +640,7 @@ class _CreatePurchaseOrderDialogState
                                     color: PosColors.textSecondary,
                                   ),
                                   decoration: _poDropdownDecoration(
+                                    context: context,
                                     labelText: 'Supplier',
                                     prefixIcon: const Icon(
                                       Icons.storefront_outlined,
@@ -735,11 +797,11 @@ class _CreatePurchaseOrderDialogState
                             children: [
                               if (products.isNotEmpty) ...[
                                 Material(
-                                  color: Colors.white,
+                                  color: PosColors.surfaceMutedOf(context),
                                   shape: RoundedRectangleBorder(
                                     borderRadius: BorderRadius.circular(12),
-                                    side: const BorderSide(
-                                      color: PosColors.border,
+                                    side: BorderSide(
+                                      color: PosColors.borderOf(context),
                                     ),
                                   ),
                                   clipBehavior: Clip.antiAlias,
@@ -762,8 +824,8 @@ class _CreatePurchaseOrderDialogState
                                           Expanded(
                                             child: Text(
                                               english
-                                                  ? 'Search & add product (name, SKU, barcode)...'
-                                                  : 'ပစ္စည်းရှာပြီး ထပ်ထည့်ရန် (အမည်၊ SKU၊ ဘားကုဒ်)...',
+                                                  ? 'Search & select products (name, SKU, barcode)...'
+                                                  : 'ပစ္စည်းများ ရှာဖွေရွေးချယ်ရန် (အမည်၊ SKU၊ ဘားကုဒ်)...',
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
                                               style: const TextStyle(
@@ -780,26 +842,35 @@ class _CreatePurchaseOrderDialogState
                                               vertical: 3,
                                             ),
                                             decoration: BoxDecoration(
-                                              color: PosColors.primaryLight,
+                                              color: PosColors.primaryLightOf(
+                                                context,
+                                              ),
                                               borderRadius:
                                                   BorderRadius.circular(8),
                                             ),
                                             child: Row(
                                               mainAxisSize: MainAxisSize.min,
                                               children: [
-                                                const Icon(
+                                                Icon(
                                                   Icons.add,
                                                   size: 14,
-                                                  color: PosColors.primaryDark,
+                                                  color:
+                                                      PosColors.isDark(context)
+                                                      ? PosColors.darkPrimary
+                                                      : PosColors.primaryDark,
                                                 ),
                                                 const SizedBox(width: 2),
                                                 Text(
                                                   english ? 'Add' : 'ထည့်',
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontSize: 11.5,
                                                     fontWeight: FontWeight.w700,
                                                     color:
-                                                        PosColors.primaryDark,
+                                                        PosColors.isDark(
+                                                          context,
+                                                        )
+                                                        ? PosColors.darkPrimary
+                                                        : PosColors.primaryDark,
                                                   ),
                                                 ),
                                               ],
@@ -846,18 +917,18 @@ class _CreatePurchaseOrderDialogState
                             children: [
                               Material(
                                 color: _receiveImmediately
-                                    ? PosColors.primaryLight.withValues(
-                                        alpha: 0.4,
-                                      )
-                                    : PosColors.surfaceMuted,
+                                    ? PosColors.primaryLightOf(
+                                        context,
+                                      ).withValues(alpha: 0.45)
+                                    : PosColors.surfaceMutedOf(context),
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                   side: BorderSide(
                                     color: _receiveImmediately
                                         ? PosColors.primary.withValues(
-                                            alpha: 0.35,
+                                            alpha: 0.45,
                                           )
-                                        : PosColors.border,
+                                        : PosColors.borderOf(context),
                                   ),
                                 ),
                                 clipBehavior: Clip.antiAlias,
@@ -979,6 +1050,20 @@ class _CreatePurchaseOrderDialogState
                                       ),
                                     ],
                                   ),
+                                if (_paymentMethod == PaymentMethod.cash &&
+                                    paidNow > 0) ...[
+                                  const SizedBox(height: 10),
+                                  _CashDrawerDeductToggle(
+                                    switchKey: const Key(
+                                      'po_deduct_from_drawer_switch',
+                                    ),
+                                    value: _deductFromCashDrawer,
+                                    amount: paidNow,
+                                    onChanged: (v) => setState(
+                                      () => _deductFromCashDrawer = v,
+                                    ),
+                                  ),
+                                ],
                               ],
                               const SizedBox(height: 12),
                               TextField(
@@ -1004,12 +1089,12 @@ class _CreatePurchaseOrderDialogState
                 ),
               ),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(
+              decoration: BoxDecoration(
+                color: PosColors.cardOf(context),
+                borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(20),
                 ),
               ),
@@ -1029,10 +1114,12 @@ class _CreatePurchaseOrderDialogState
                         _PoSummaryChip(
                           label: english ? 'Paid' : 'ပေးငွေ',
                           value: formatMmk(paidNow),
-                          valueColor: PosColors.primaryDark,
-                          backgroundColor: PosColors.primaryLight.withValues(
-                            alpha: 0.45,
-                          ),
+                          valueColor: PosColors.isDark(context)
+                              ? PosColors.darkPrimary
+                              : PosColors.primaryDark,
+                          backgroundColor: PosColors.primaryLightOf(
+                            context,
+                          ).withValues(alpha: 0.45),
                         ),
                         _PoSummaryChip(
                           label: apIncrease > 0
@@ -1081,6 +1168,7 @@ class _CreatePurchaseOrderDialogState
                               ),
                         style: FilledButton.styleFrom(
                           backgroundColor: PosColors.primary,
+                          foregroundColor: Colors.white,
                         ),
                         label: Text(
                           _submitting

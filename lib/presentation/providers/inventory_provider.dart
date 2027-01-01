@@ -18,6 +18,8 @@ class InventoryState {
     this.inventorySnapshot,
     this.dailySummary,
     this.lowStockItems = const [],
+    this.expiringItems = const [],
+    this.expiryAlertDays = 30,
     this.auditLogs = const [],
     this.reportDate,
     this.reportEndDate,
@@ -27,6 +29,8 @@ class InventoryState {
   final InventorySnapshot? inventorySnapshot;
   final DailySalesSummary? dailySummary;
   final List<LowStockItem> lowStockItems;
+  final List<ExpiringStockItem> expiringItems;
+  final int expiryAlertDays;
   final List<AuditLogEntry> auditLogs;
   final DateTime? reportDate;
   final DateTime? reportEndDate;
@@ -36,6 +40,8 @@ class InventoryState {
     Object? inventorySnapshot = _sentinel,
     Object? dailySummary = _sentinel,
     List<LowStockItem>? lowStockItems,
+    List<ExpiringStockItem>? expiringItems,
+    int? expiryAlertDays,
     List<AuditLogEntry>? auditLogs,
     Object? reportDate = _sentinel,
     Object? reportEndDate = _sentinel,
@@ -49,6 +55,8 @@ class InventoryState {
           ? this.dailySummary
           : dailySummary as DailySalesSummary?,
       lowStockItems: lowStockItems ?? this.lowStockItems,
+      expiringItems: expiringItems ?? this.expiringItems,
+      expiryAlertDays: expiryAlertDays ?? this.expiryAlertDays,
       auditLogs: auditLogs ?? this.auditLogs,
       reportDate: identical(reportDate, _sentinel)
           ? this.reportDate
@@ -80,10 +88,29 @@ class InventoryNotifier extends Notifier<InventoryState> {
   Future<void> refreshLowStockAlerts({UserSession? session}) async {
     final activeSession = session ?? ref.read(authNotifierProvider).session;
     if (activeSession == null) return;
-    final lowStocks = await _inventoryRepo.fetchLowStockItems(
-      session: activeSession,
+    final results = await Future.wait([
+      _inventoryRepo.fetchLowStockItems(session: activeSession),
+      _inventoryRepo.fetchExpiringStockItems(
+        session: activeSession,
+        withinDays: state.expiryAlertDays,
+      ),
+    ]);
+    state = state.copyWith(
+      lowStockItems: results[0] as List<LowStockItem>,
+      expiringItems: results[1] as List<ExpiringStockItem>,
     );
-    state = state.copyWith(lowStockItems: lowStocks);
+  }
+
+  Future<void> setExpiryAlertDays(int withinDays) async {
+    final normalized = withinDays < 0 ? 0 : withinDays;
+    state = state.copyWith(expiryAlertDays: normalized);
+    final activeSession = ref.read(authNotifierProvider).session;
+    if (activeSession == null) return;
+    final expiring = await _inventoryRepo.fetchExpiringStockItems(
+      session: activeSession,
+      withinDays: normalized,
+    );
+    state = state.copyWith(expiringItems: expiring);
   }
 
   Future<void> refreshInventory() async {
@@ -92,6 +119,10 @@ class InventoryNotifier extends Notifier<InventoryState> {
     final results = await Future.wait([
       _inventoryRepo.fetchInventory(session: session),
       _inventoryRepo.fetchLowStockItems(session: session),
+      _inventoryRepo.fetchExpiringStockItems(
+        session: session,
+        withinDays: state.expiryAlertDays,
+      ),
     ]);
     await ref
         .read(catalogNotifierProvider.notifier)
@@ -99,6 +130,7 @@ class InventoryNotifier extends Notifier<InventoryState> {
     state = state.copyWith(
       inventorySnapshot: results[0] as InventorySnapshot,
       lowStockItems: results[1] as List<LowStockItem>,
+      expiringItems: results[2] as List<ExpiringStockItem>,
     );
   }
 
@@ -121,11 +153,16 @@ class InventoryNotifier extends Notifier<InventoryState> {
       ),
       _inventoryRepo.fetchLowStockItems(session: session),
       ref.read(auditRepositoryProvider).fetchAuditLogs(),
+      _inventoryRepo.fetchExpiringStockItems(
+        session: session,
+        withinDays: state.expiryAlertDays,
+      ),
     ]);
     state = state.copyWith(
       dailySummary: results[0] as DailySalesSummary,
       lowStockItems: results[1] as List<LowStockItem>,
       auditLogs: results[2] as List<AuditLogEntry>,
+      expiringItems: results[3] as List<ExpiringStockItem>,
       reportDate: targetDate,
       reportEndDate: targetEndDate,
     );
@@ -180,6 +217,7 @@ class InventoryNotifier extends Notifier<InventoryState> {
     required StockAdjustmentType movementType,
     required double qtyChange,
     String? note,
+    DateTime? expiryDate,
   }) async {
     final session = ref.read(authNotifierProvider).session;
     if (session == null) return null;
@@ -192,6 +230,7 @@ class InventoryNotifier extends Notifier<InventoryState> {
             movementType: movementType,
             qtyChange: qtyChange,
             note: note,
+            expiryDate: expiryDate,
           );
       await refreshInventory();
       return null;
@@ -407,12 +446,30 @@ class InventoryNotifier extends Notifier<InventoryState> {
       return 'အရင်းဈေး ပြင်ဆင်ရန် Manager/Owner ခွင့်ပြုချက် လိုအပ်ပါသည်။';
     }
     try {
+      final previousCost = ref
+          .read(catalogNotifierProvider)
+          .products
+          .cast<Product?>()
+          .firstWhere((p) => p?.id == productId, orElse: () => null)
+          ?.costPrice;
       await _inventoryRepo.updateCostPrice(
         session: session,
         productId: productId,
         costPrice: costPrice,
       );
       await refreshInventory();
+      if (previousCost != null && previousCost != costPrice) {
+        await ref
+            .read(catalogNotifierProvider.notifier)
+            .markProductsForPriceReview([
+              PriceReviewItem(
+                productId: productId,
+                previousCostPrice: previousCost,
+                newCostPrice: costPrice,
+                changedAt: DateTime.now(),
+              ),
+            ]);
+      }
       return null;
     } on PosException catch (e) {
       return e.message;
@@ -535,6 +592,9 @@ class InventoryNotifier extends Notifier<InventoryState> {
             ),
           );
       await refreshInventory();
+      await ref
+          .read(catalogNotifierProvider.notifier)
+          .clearPriceReview(input.productId);
       return null;
     } on PosException catch (e) {
       return e.message;

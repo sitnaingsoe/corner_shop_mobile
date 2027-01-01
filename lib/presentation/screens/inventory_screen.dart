@@ -18,8 +18,9 @@ import '../theme/pos_theme.dart';
 import '../utils/formatters.dart';
 import '../widgets/barcode_label_print_dialog.dart';
 import '../widgets/date_filter_bar.dart';
-import '../widgets/pos_ui_kit.dart';
+import '../widgets/expiry_alert_dialog.dart';
 import '../widgets/pin_dialogs.dart';
+import '../widgets/price_review_dialog.dart';
 import '../widgets/product_import_dialog.dart';
 import '../widgets/purchase_management_view.dart';
 import '../widgets/product_photo.dart';
@@ -297,6 +298,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         movementType: result.type,
         qtyChange: result.signedQty,
         note: result.note,
+        expiryDate: result.expiryDate,
       );
     }
     if (err == null &&
@@ -627,6 +629,11 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
     final profitUnlockedBy = ref.watch(
       inventoryNotifierProvider.select((s) => s.profitUnlockedByManagerName),
     );
+    final expiringItems = ref.watch(
+      inventoryNotifierProvider.select((s) => s.expiringItems),
+    );
+    final expiringCount = expiringItems.length;
+    final hasExpired = expiringItems.any((i) => i.isExpired());
     final canViewCost = roleCanViewCost || profitUnlockedBy != null;
     final canEditCost = roleCanViewCost;
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
@@ -724,6 +731,103 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
           (m.note?.toLowerCase().contains(q) ?? false);
     }).toList();
 
+    final hasPriceReviews =
+        canManage &&
+        ref.watch(
+          catalogNotifierProvider.select((s) => s.priceReviewList.isNotEmpty),
+        );
+    final alertBanners = <Widget>[
+      if (hasPriceReviews) const PriceReviewReminderBanner(),
+      if (lowCount > 0 && _filter == _InventoryFilter.all)
+        Container(
+          key: const Key('inventory_low_stock_banner'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: PosColors.warning.withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: PosColors.warning.withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            children: [
+              const Icon(
+                Icons.warning_amber_rounded,
+                color: PosColors.warning,
+                size: 17,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  english
+                      ? '$lowCount item(s) low / out of stock'
+                      : 'ပစ္စည်း $lowCount မျိုး Stock နည်း/ကုန်နေပါသည်',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: PosColors.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () =>
+                    setState(() => _filter = _InventoryFilter.lowStock),
+                child: Text(english ? 'View' : 'ကြည့်မည်'),
+              ),
+            ],
+          ),
+        ),
+      if (expiringCount > 0 && _filter == _InventoryFilter.all)
+        Container(
+          key: const Key('inventory_expiry_banner'),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: (hasExpired ? PosColors.danger : PosColors.warning)
+                .withValues(alpha: 0.12),
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: (hasExpired ? PosColors.danger : PosColors.warning)
+                  .withValues(alpha: 0.35),
+            ),
+          ),
+          child: Row(
+            children: [
+              Icon(
+                Icons.event_busy_outlined,
+                color: hasExpired ? PosColors.danger : PosColors.warning,
+                size: 17,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  english
+                      ? '$expiringCount batch(es) expired / expiring soon'
+                      : 'အသုတ် $expiringCount ခု သက်တမ်းကုန်/ကုန်ခါနီး',
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: PosColors.textPrimary,
+                  ),
+                ),
+              ),
+              TextButton(
+                key: const Key('inventory_view_expiry_button'),
+                style: TextButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                ),
+                onPressed: () => showExpiryAlertDialog(context),
+                child: Text(english ? 'View' : 'ကြည့်မည်'),
+              ),
+            ],
+          ),
+        ),
+    ];
+
     return Column(
       children: [
         if (widget.showSections) ...[
@@ -780,136 +884,133 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
         ],
         ...[
           Container(
-            color: Colors.white,
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+            color: PosColors.cardOf(context),
+            padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PosPageHeader(
-                  icon: Icons.inventory_2_outlined,
-                  title: english ? 'Products & Stock' : 'ကုန်ပစ္စည်းစာရင်း',
-                  trailing: _filter != _InventoryFilter.movements
-                      ? _StockViewModeToggle(
-                          mode: _viewMode,
-                          english: english,
-                          onChanged: (next) => setState(() => _viewMode = next),
-                        )
-                      : null,
-                ),
-                if (canManage) ...[
-                  const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('manage_units_categories_button'),
-                          onPressed: () => showUnitsAndCategoriesDialog(context),
-                          icon: const Icon(
-                            Icons.category_outlined,
-                            size: 18,
-                          ),
-                          label: Text(
-                            english ? 'Units & Categories' : 'ယူနစ် / အမျိုးအစား',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: PosColors.textPrimary,
-                            side: const BorderSide(color: PosColors.border),
-                            backgroundColor: PosColors.surface,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 11,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        english ? 'Products & Stock' : 'ကုန်ပစ္စည်းစာရင်း',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.w800,
+                          color: PosColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                    if (canManage) ...[
+                      IconButton(
+                        key: const Key('manage_units_categories_button'),
+                        tooltip: english
+                            ? 'Units & Categories'
+                            : 'ယူနစ် / အမျိုးအစား',
+                        onPressed: () => showUnitsAndCategoriesDialog(context),
+                        icon: Icon(
+                          Icons.category_outlined,
+                          size: 19,
+                          color: PosColors.textPrimaryOf(context),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        style: IconButton.styleFrom(
+                          backgroundColor: PosColors.surfaceMutedOf(context),
+                          side: BorderSide(color: PosColors.borderOf(context)),
+                          minimumSize: const Size(36, 36),
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: OutlinedButton.icon(
-                          key: const Key('import_products_button'),
-                          onPressed: () => showProductImportDialog(context),
-                          icon: const Icon(
-                            Icons.upload_file_outlined,
-                            size: 18,
-                          ),
-                          label: const Text(
-                            'CSV / Excel Import',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          style: OutlinedButton.styleFrom(
-                            foregroundColor: PosColors.textPrimary,
-                            side: const BorderSide(color: PosColors.border),
-                            backgroundColor: PosColors.surface,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 11,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                      const SizedBox(width: 5),
+                      IconButton(
+                        key: const Key('import_products_button'),
+                        tooltip: 'CSV / Excel Import',
+                        onPressed: () => showProductImportDialog(context),
+                        icon: Icon(
+                          Icons.upload_file_outlined,
+                          size: 19,
+                          color: PosColors.textPrimaryOf(context),
+                        ),
+                        visualDensity: VisualDensity.compact,
+                        style: IconButton.styleFrom(
+                          backgroundColor: PosColors.surfaceMutedOf(context),
+                          side: BorderSide(color: PosColors.borderOf(context)),
+                          minimumSize: const Size(36, 36),
+                          padding: EdgeInsets.zero,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: FilledButton.icon(
-                          key: const Key('add_product_button'),
-                          onPressed: () => _openCreateProductDialog(
-                            canEditCost: canEditCost,
+                      const SizedBox(width: 6),
+                      FilledButton.icon(
+                        key: const Key('add_product_button'),
+                        onPressed: () =>
+                            _openCreateProductDialog(canEditCost: canEditCost),
+                        icon: const Icon(Icons.add_rounded, size: 17),
+                        label: Text(
+                          english ? 'New' : 'အသစ်',
+                          style: const TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w700,
                           ),
-                          icon: const Icon(Icons.add_rounded, size: 19),
-                          label: Text(
-                            english ? 'New Product' : 'ပစ္စည်းအသစ်',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
+                        ),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: PosColors.primary,
+                          foregroundColor: Colors.white,
+                          visualDensity: VisualDensity.compact,
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 8,
                           ),
-                          style: FilledButton.styleFrom(
-                            backgroundColor: PosColors.primary,
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 11,
-                            ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
                           ),
                         ),
                       ),
                     ],
-                  ),
-                ],
-                const SizedBox(height: 10),
+                    if (_filter != _InventoryFilter.movements) ...[
+                      const SizedBox(width: 6),
+                      _StockViewModeToggle(
+                        mode: _viewMode,
+                        english: english,
+                        onChanged: (next) => setState(() => _viewMode = next),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
                 TextField(
                   onChanged: (v) => setState(() => _search = v),
                   decoration: InputDecoration(
                     isDense: true,
                     filled: true,
-                    fillColor: PosColors.surfaceMuted,
+                    fillColor: PosColors.surfaceMutedOf(context),
                     hintText: english ? 'Search...' : 'ရှာဖွေရန်...',
                     prefixIcon: const Icon(
                       Icons.search_rounded,
-                      size: 20,
+                      size: 19,
                       color: PosColors.textSecondary,
                     ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
-                      vertical: 11,
+                      vertical: 8,
                     ),
                     border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: PosColors.border),
+                      borderRadius: BorderRadius.circular(11),
+                      borderSide: BorderSide(color: PosColors.borderOf(context)),
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(color: PosColors.border),
+                      borderRadius: BorderRadius.circular(11),
+                      borderSide: BorderSide(color: PosColors.borderOf(context)),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
+                      borderRadius: BorderRadius.circular(11),
                       borderSide: const BorderSide(
                         color: PosColors.primary,
                         width: 1.4,
@@ -917,7 +1018,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                     ),
                   ),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 6),
                 SingleChildScrollView(
                   scrollDirection: Axis.horizontal,
                   child: Row(
@@ -945,12 +1046,12 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           ),
                         ),
                         selected: _filter == _InventoryFilter.all,
-                        selectedColor: PosColors.primaryLight,
-                        backgroundColor: Colors.white,
+                        selectedColor: PosColors.primaryLightOf(context),
+                        backgroundColor: PosColors.cardOf(context),
                         side: BorderSide(
                           color: _filter == _InventoryFilter.all
                               ? PosColors.primary.withValues(alpha: 0.45)
-                              : PosColors.border,
+                              : PosColors.borderOf(context),
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(999),
@@ -986,11 +1087,11 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                         selectedColor: PosColors.warning.withValues(
                           alpha: 0.14,
                         ),
-                        backgroundColor: Colors.white,
+                        backgroundColor: PosColors.cardOf(context),
                         side: BorderSide(
                           color: _filter == _InventoryFilter.lowStock
                               ? PosColors.warning.withValues(alpha: 0.5)
-                              : PosColors.border,
+                              : PosColors.borderOf(context),
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(999),
@@ -1022,12 +1123,12 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                           ),
                         ),
                         selected: _filter == _InventoryFilter.movements,
-                        selectedColor: PosColors.primaryLight,
-                        backgroundColor: Colors.white,
+                        selectedColor: PosColors.primaryLightOf(context),
+                        backgroundColor: PosColors.cardOf(context),
                         side: BorderSide(
                           color: _filter == _InventoryFilter.movements
                               ? PosColors.primary.withValues(alpha: 0.45)
-                              : PosColors.border,
+                              : PosColors.borderOf(context),
                         ),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(999),
@@ -1061,12 +1162,12 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                             ),
                           ),
                           selected: _filter == _InventoryFilter.archived,
-                          selectedColor: PosColors.primaryLight,
-                          backgroundColor: Colors.white,
+                          selectedColor: PosColors.primaryLightOf(context),
+                          backgroundColor: PosColors.cardOf(context),
                           side: BorderSide(
                             color: _filter == _InventoryFilter.archived
                                 ? PosColors.primary.withValues(alpha: 0.45)
-                                : PosColors.border,
+                                : PosColors.borderOf(context),
                           ),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(999),
@@ -1105,55 +1206,6 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                     ],
                   ),
                 ),
-                if (lowCount > 0 && _filter == _InventoryFilter.all) ...[
-                  const SizedBox(height: 8),
-                  Container(
-                    key: const Key('inventory_low_stock_banner'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: BoxDecoration(
-                      color: PosColors.warning.withValues(alpha: 0.12),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: PosColors.warning.withValues(alpha: 0.35),
-                      ),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.warning_amber_rounded,
-                          color: PosColors.warning,
-                          size: 18,
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            english
-                                ? 'Warning: $lowCount item(s) are low or out of stock.'
-                                : 'သတိပေးချက်: ပစ္စည်း $lowCount မျိုး Stock နည်းနေပါသည် (သို့မဟုတ်) ကုန်နေပါသည်။',
-                            style: const TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              color: PosColors.textPrimary,
-                            ),
-                          ),
-                        ),
-                        TextButton(
-                          style: TextButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            padding: const EdgeInsets.symmetric(horizontal: 8),
-                          ),
-                          onPressed: () => setState(
-                            () => _filter = _InventoryFilter.lowStock,
-                          ),
-                          child: Text(english ? 'View' : 'ကြည့်မည်'),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
                 if (_filter == _InventoryFilter.movements) ...[
                   const SizedBox(height: 10),
                   DateFilterBar(
@@ -1201,13 +1253,24 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                 builder: (context, constraints) {
                   final wide = constraints.maxWidth >= 760;
                   final compact = _viewMode == _StockViewMode.compact;
+                  final hasBanners = alertBanners.isNotEmpty;
+                  final bannerOffset = hasBanners ? 1 : 0;
+                  final headerOffset = wide ? 1 : 0;
                   return RefreshIndicator(
                     onRefresh: _load,
                     child: items.isEmpty
                         ? ListView(
                             physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.all(12),
                             children: [
-                              const SizedBox(height: 60),
+                              if (hasBanners) ...[
+                                for (var i = 0; i < alertBanners.length; i++) ...[
+                                  if (i > 0) const SizedBox(height: 8),
+                                  alertBanners[i],
+                                ],
+                                const SizedBox(height: 16),
+                              ],
+                              const SizedBox(height: 40),
                               _InventoryEmptyState(
                                 icon: Icons.inventory_2_outlined,
                                 text: _search.trim().isNotEmpty
@@ -1236,11 +1299,33 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                     vertical: 10,
                                   )
                                 : const EdgeInsets.all(14),
-                            itemCount: items.length +
-                                (wide ? 1 : 0) +
+                            itemCount:
+                                items.length +
+                                bannerOffset +
+                                headerOffset +
                                 (wide && compact ? 1 : 0),
                             itemBuilder: (context, index) {
-                              if (wide && index == 0) {
+                              if (hasBanners && index == 0) {
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 10),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (
+                                        var i = 0;
+                                        i < alertBanners.length;
+                                        i++
+                                      ) ...[
+                                        if (i > 0) const SizedBox(height: 8),
+                                        alertBanners[i],
+                                      ],
+                                    ],
+                                  ),
+                                );
+                              }
+                              final listIndex = index - bannerOffset;
+                              if (wide && listIndex == 0) {
                                 return _StockTableHeader(
                                   english: english,
                                   canViewCost: canViewCost,
@@ -1250,7 +1335,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                               }
                               if (wide &&
                                   compact &&
-                                  index == items.length + 1) {
+                                  listIndex == items.length + 1) {
                                 final totalValue = items.fold<int>(
                                   0,
                                   (sum, i) =>
@@ -1263,7 +1348,7 @@ class _InventoryViewState extends ConsumerState<InventoryView> {
                                   english: english,
                                 );
                               }
-                              final itemIndex = index - (wide ? 1 : 0);
+                              final itemIndex = listIndex - headerOffset;
                               final item = items[itemIndex];
                               final product = productsById[item.productId];
                               final catId = product?.categoryId;

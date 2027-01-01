@@ -84,6 +84,7 @@ class AppDatabase extends GeneratedDatabase {
       await _ensureCreditSchema();
       await _ensurePurchaseSchema();
       await _ensureShopUnitsSchema();
+      await _ensureStockBatchesSchema();
       await _ensurePerformanceIndexes();
     },
     onCreate: (m) async {
@@ -231,6 +232,7 @@ class AppDatabase extends GeneratedDatabase {
             );
           ''');
       await _ensurePurchaseSchema();
+      await _ensureStockBatchesSchema();
     },
   );
 
@@ -494,6 +496,26 @@ class AppDatabase extends GeneratedDatabase {
     ''');
   }
 
+  Future<void> _ensureStockBatchesSchema() async {
+    await customStatement('''
+      CREATE TABLE IF NOT EXISTS stock_batches (
+        id TEXT PRIMARY KEY,
+        product_id TEXT NOT NULL,
+        sku TEXT NOT NULL,
+        product_name TEXT NOT NULL,
+        base_unit_name TEXT NOT NULL,
+        batch_no TEXT,
+        expiry_date TEXT NOT NULL,
+        qty_received REAL NOT NULL,
+        qty_remaining REAL NOT NULL,
+        source_type TEXT NOT NULL,
+        source_ref TEXT,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL
+      );
+    ''');
+  }
+
   /// Creates secondary indexes on frequently filtered and sorted columns so
   /// history, reporting, sync, shift, and ledger queries avoid full-table scans.
   Future<void> _ensurePerformanceIndexes() async {
@@ -507,6 +529,8 @@ class AppDatabase extends GeneratedDatabase {
       'CREATE INDEX IF NOT EXISTS idx_sales_customer_id ON sales (customer_id)',
       'CREATE INDEX IF NOT EXISTS idx_stock_movements_product_created ON stock_movements (product_id, created_at)',
       'CREATE INDEX IF NOT EXISTS idx_stock_movements_created_at ON stock_movements (created_at)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_batches_product_expiry ON stock_batches (product_id, expiry_date)',
+      'CREATE INDEX IF NOT EXISTS idx_stock_batches_expiry_remaining ON stock_batches (expiry_date, qty_remaining)',
       'CREATE INDEX IF NOT EXISTS idx_audit_logs_created_at ON audit_logs (created_at)',
       'CREATE INDEX IF NOT EXISTS idx_shifts_counter_status_opened ON shifts (counter_id, status, opened_at)',
       'CREATE INDEX IF NOT EXISTS idx_cash_drawer_shift_created ON cash_drawer_movements (shift_id, created_at)',

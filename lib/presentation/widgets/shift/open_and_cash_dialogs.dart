@@ -210,6 +210,18 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
       setState(() => _error = 'ငွေပမာဏ 0 ထက် ကြီးရပါမည်။');
       return;
     }
+    if (_type == CashMovementType.cashOut) {
+      final available =
+          ref.read(shiftNotifierProvider).activeReport?.expectedCash;
+      if (available != null && amount > available) {
+        setState(
+          () => _error = available <= 0
+              ? 'အံဆွဲထဲတွင် ထုတ်ယူနိုင်သော ငွေသား မရှိပါ။ အရင်ဆုံး ငွေသွင်း (Cash In) ထည့်ပါ။'
+              : 'အံဆွဲထဲရှိ ငွေသား (${formatMmk(available)}) ထက် ပို၍ ငွေထုတ်၍ မရပါ။',
+        );
+        return;
+      }
+    }
     if (reason.isEmpty) {
       setState(() => _error = 'အကြောင်းအရင်း ထည့်သွင်းပါ။');
       return;
@@ -237,9 +249,9 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final submitting = ref.watch(
-      shiftNotifierProvider.select((s) => s.isSubmitting),
-    );
+    final shiftState = ref.watch(shiftNotifierProvider);
+    final submitting = shiftState.isSubmitting;
+    final availableCash = shiftState.activeReport?.expectedCash;
     final presets = _type == CashMovementType.cashOut
         ? _cashOutPresets
         : _cashInPresets;
@@ -247,6 +259,8 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+      backgroundColor: PosColors.cardOf(context),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 460),
@@ -284,9 +298,11 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                       selected: isOut,
                       label: const Text('ငွေထုတ်'),
                       avatar: const Icon(Icons.outbox_outlined, size: 17),
+                      backgroundColor: PosColors.surfaceMutedOf(context),
                       selectedColor: PosColors.danger.withValues(alpha: 0.14),
                       onSelected: (_) => setState(() {
                         _type = CashMovementType.cashOut;
+                        _error = null;
                       }),
                     ),
                   ),
@@ -300,14 +316,60 @@ class _CashMovementDialogState extends ConsumerState<CashMovementDialog> {
                         Icons.move_to_inbox_outlined,
                         size: 17,
                       ),
+                      backgroundColor: PosColors.surfaceMutedOf(context),
                       selectedColor: PosColors.success.withValues(alpha: 0.14),
                       onSelected: (_) => setState(() {
                         _type = CashMovementType.cashIn;
+                        _error = null;
                       }),
                     ),
                   ),
                 ],
               ),
+              if (isOut && availableCash != null) ...[
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: availableCash <= 0
+                        ? PosColors.danger.withValues(alpha: 0.08)
+                        : PosColors.surfaceOf(context),
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(
+                      color: availableCash <= 0
+                          ? PosColors.danger.withValues(alpha: 0.35)
+                          : PosColors.borderOf(context),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Icon(
+                        Icons.point_of_sale_outlined,
+                        size: 16,
+                        color: availableCash <= 0
+                            ? PosColors.danger
+                            : PosColors.primary,
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          'လက်ရှိအံဆွဲထဲရှိငွေ (Expected): ${formatMmk(availableCash)}',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: availableCash <= 0
+                                ? PosColors.danger
+                                : PosColors.textSecondary,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
               const SizedBox(height: 14),
               TextField(
                 key: const Key('cash_movement_amount_field'),

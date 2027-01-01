@@ -166,11 +166,11 @@ class CartPanel extends ConsumerWidget {
 
     return Container(
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: PosColors.cardOf(context),
         border: Border(
           left: showHeaderClose
               ? BorderSide.none
-              : const BorderSide(color: PosColors.border),
+              : BorderSide(color: PosColors.borderOf(context)),
         ),
       ),
       child: Column(
@@ -194,10 +194,10 @@ class CartPanel extends ConsumerWidget {
                             ? 'Current Sale (${totals.totalUnitCount})'
                             : 'လက်ရှိအရောင်း (${totals.totalUnitCount})',
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 16,
                           fontWeight: FontWeight.w700,
-                          color: PosColors.textPrimary,
+                          color: PosColors.textPrimaryOf(context),
                         ),
                       ),
                     ),

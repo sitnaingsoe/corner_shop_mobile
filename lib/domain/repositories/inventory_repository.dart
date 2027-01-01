@@ -11,6 +11,7 @@ abstract class InventoryRepository {
     required StockAdjustmentType movementType,
     required double qtyChange,
     String? note,
+    DateTime? expiryDate,
   });
 
   Future<void> updateLowStockThreshold({
@@ -32,4 +33,9 @@ abstract class InventoryRepository {
   });
 
   Future<List<LowStockItem>> fetchLowStockItems({required UserSession session});
+
+  Future<List<ExpiringStockItem>> fetchExpiringStockItems({
+    required UserSession session,
+    int withinDays = 30,
+  });
 }

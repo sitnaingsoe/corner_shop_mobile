@@ -31,6 +31,7 @@ abstract class PurchaseRepository {
     int paidNow = 0,
     PaymentMethod paymentMethod = PaymentMethod.cash,
     String? referenceNo,
+    bool deductFromCashDrawer = true,
   });
 
   Future<({PurchaseOrder order, List<CostUpdateSummary> costUpdates})>
@@ -42,6 +43,7 @@ abstract class PurchaseRepository {
     required PaymentMethod paymentMethod,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   });
 
   Future<PurchaseOrder> cancelPurchaseOrder({
@@ -58,6 +60,7 @@ abstract class PurchaseRepository {
     String? purchaseOrderId,
     String? referenceNo,
     String? note,
+    bool deductFromCashDrawer = true,
   });
 
   Future<List<SupplierLedgerEntry>> fetchSupplierLedger({

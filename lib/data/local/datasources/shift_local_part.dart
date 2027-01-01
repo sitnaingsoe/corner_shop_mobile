@@ -205,6 +205,21 @@ mixin _ShiftLocalMixin on _PosLocalDataSourceBase, _SalesLocalMixin {
         );
       }
 
+      if (type == CashMovementType.cashOut) {
+        final liveReport = await _buildShiftReportInTx(shift);
+        final availableCash = liveReport.expectedCash;
+        if (amount > availableCash) {
+          if (availableCash <= 0) {
+            throw const PosException(
+              'အံဆွဲထဲတွင် ထုတ်ယူနိုင်သော ငွေသား မရှိပါ။ အရင်ဆုံး ငွေသွင်း (Cash In) မှတ်တမ်းတင်ပါ။',
+            );
+          }
+          throw PosException(
+            'အံဆွဲထဲရှိ ငွေသား ($availableCash ကျပ်) ထက် ပို၍ ငွေထုတ်၍ မရပါ။',
+          );
+        }
+      }
+
       final now = DateTime.now();
       final movementId = UuidGenerator.v7();
       final cleanNote = note?.trim().isNotEmpty == true ? note!.trim() : null;

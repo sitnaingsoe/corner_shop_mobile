@@ -21,6 +21,7 @@ import '../utils/formatters.dart';
 import 'barcode_label_print_dialog.dart';
 import 'date_filter_bar.dart';
 import 'pos_ui_kit.dart';
+import 'price_review_dialog.dart';
 
 part 'purchase/purchase_shared_widgets.dart';
 part 'purchase/purchase_orders_section.dart';

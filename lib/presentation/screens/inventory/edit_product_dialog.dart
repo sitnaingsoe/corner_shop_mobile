@@ -740,6 +740,9 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                         _PackagingUnitsEditor(
                           rows: _pkgRows,
                           baseUnitName: _unitName,
+                          baseRetailPrice: int.tryParse(
+                            _retailController.text.trim(),
+                          ),
                           english: english,
                           businessType: businessType,
                           dense: true,
@@ -747,13 +750,15 @@ class _EditProductDialogState extends ConsumerState<_EditProductDialog>
                             'edit_add_packaging_unit_button',
                           ),
                           onAdd: () => setState(() {
-                            _pkgRows.add(
-                              _PackagingUnitRowControllers(
-                                unitName: businessType.defaultPackagingUnitName,
-                                conversion:
-                                    businessType.defaultPackagingConversion,
-                              ),
+                            final row = _PackagingUnitRowControllers(
+                              unitName: businessType.defaultPackagingUnitName,
+                              conversion:
+                                  businessType.defaultPackagingConversion,
                             );
+                            row.syncAutoPrice(
+                              int.tryParse(_retailController.text.trim()),
+                            );
+                            _pkgRows.add(row);
                             _errorText = null;
                           }),
                           onRemove: (i) => setState(() {

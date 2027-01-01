@@ -31,7 +31,6 @@ class SalesHistoryView extends ConsumerStatefulWidget {
 }
 
 class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
-  bool _refreshing = false;
   _ReceiptQuickFilter _quickFilter = _ReceiptQuickFilter.all;
   final _searchCtrl = TextEditingController();
   String _search = '';
@@ -50,14 +49,7 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
   }
 
   Future<void> _refresh() async {
-    setState(() => _refreshing = true);
-    try {
-      await ref.read(salesNotifierProvider.notifier).refreshSalesHistory();
-    } finally {
-      if (mounted) {
-        setState(() => _refreshing = false);
-      }
-    }
+    await ref.read(salesNotifierProvider.notifier).refreshSalesHistory();
   }
 
   Future<void> _syncNow(SalesState salesState) async {
@@ -131,12 +123,6 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
           r.cashierName.toLowerCase().contains(q) ||
           r.items.any((i) => i.productName.toLowerCase().contains(q));
     }).toList();
-    final completedTotal = receipts
-        .where((r) => r.status == SaleStatus.completed)
-        .fold<int>(0, (sum, r) => sum + r.totalAmount);
-    final voidRefundCount = receipts
-        .where((r) => r.status != SaleStatus.completed)
-        .length;
     final overallColor = syncHealthColor(salesState.overallStatus);
 
     return RefreshIndicator(
@@ -144,48 +130,14 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
       child: Column(
         children: [
           Container(
-            color: Colors.white,
+            color: PosColors.cardOf(context),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 10),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                PosPageHeader(
+                const PosPageHeader(
                   icon: Icons.receipt_long_outlined,
                   title: 'အရောင်းပြေစာ မှတ်တမ်းများ',
-                  trailing: OutlinedButton.icon(
-                    onPressed: _refreshing ? null : _refresh,
-                    icon: _refreshing
-                        ? const SizedBox(
-                            width: 14,
-                            height: 14,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.refresh, size: 17),
-                    label: const Text('ပြန်ဖတ်မည်'),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                PosKpiStrip(
-                  tiles: [
-                    PosKpiTile(
-                      icon: Icons.receipt_outlined,
-                      label: english ? 'Receipts' : 'ပြေစာအရေအတွက်',
-                      value: '${receipts.length}',
-                    ),
-                    PosKpiTile(
-                      icon: Icons.payments_outlined,
-                      label: english ? 'Completed Sales' : 'ပြီးစီးအရောင်း',
-                      value: formatMmk(completedTotal),
-                      accentColor: PosColors.success,
-                    ),
-                    if (voidRefundCount > 0)
-                      PosKpiTile(
-                        icon: Icons.undo_rounded,
-                        label: english ? 'Void / Refund' : 'Void / Refund',
-                        value: '$voidRefundCount',
-                        accentColor: PosColors.danger,
-                      ),
-                  ],
                 ),
                 if (showSync) ...[
                   const SizedBox(height: 10),
@@ -305,7 +257,7 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
               ],
             ),
           ),
-          const Divider(height: 1, color: PosColors.border),
+          Divider(height: 1, color: PosColors.borderOf(context)),
           Expanded(
             child: receipts.isEmpty
                 ? ListView(
@@ -346,11 +298,14 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                           ? PosColors.warning
                           : PosColors.primary;
 
+                      final isDark = PosColors.isDark(context);
                       return Container(
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: PosColors.cardOf(context),
                           borderRadius: BorderRadius.circular(12),
-                          border: Border.all(color: PosColors.border),
+                          border: Border.all(
+                            color: PosColors.borderOf(context),
+                          ),
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: Material(
@@ -370,9 +325,11 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                                             height: 40,
                                             decoration: BoxDecoration(
                                               color: accent == PosColors.primary
-                                                  ? PosColors.primaryLight
+                                                  ? PosColors.primaryLightOf(
+                                                      context,
+                                                    )
                                                   : accent.withValues(
-                                                      alpha: 0.12,
+                                                      alpha: 0.14,
                                                     ),
                                               borderRadius:
                                                   BorderRadius.circular(11),
@@ -382,7 +339,9 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                                                   ? Icons.receipt_outlined
                                                   : Icons.receipt_long_outlined,
                                               color: accent == PosColors.primary
-                                                  ? PosColors.primaryDark
+                                                  ? (isDark
+                                                        ? PosColors.darkPrimary
+                                                        : PosColors.primaryDark)
                                                   : accent,
                                               size: 20,
                                             ),
@@ -500,33 +459,45 @@ class _SalesHistoryViewState extends ConsumerState<SalesHistoryView> {
                                                       receipt.status !=
                                                           SaleStatus.completed
                                                       ? PosColors.danger
-                                                      : PosColors.primaryDark,
+                                                      : (isDark
+                                                            ? PosColors
+                                                                  .darkPrimary
+                                                            : PosColors
+                                                                  .primaryDark),
                                                 ),
                                               ),
-                                              Container(
-                                                margin: const EdgeInsets.only(
-                                                  top: 3,
-                                                ),
-                                                padding:
-                                                    const EdgeInsets.symmetric(
-                                                      horizontal: 6,
-                                                      vertical: 2,
-                                                    ),
-                                                decoration: BoxDecoration(
-                                                  color: PosColors.surfaceMuted,
-                                                  borderRadius:
-                                                      BorderRadius.circular(5),
-                                                ),
-                                                child: Text(
-                                                  receipt.priceTier.label,
-                                                  style: const TextStyle(
-                                                    fontSize: 10.5,
-                                                    fontWeight: FontWeight.w600,
+                                              if (receipt.priceTier !=
+                                                  PriceTier.retail)
+                                                Container(
+                                                  margin: const EdgeInsets.only(
+                                                    top: 3,
+                                                  ),
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 6,
+                                                        vertical: 2,
+                                                      ),
+                                                  decoration: BoxDecoration(
                                                     color:
-                                                        PosColors.textSecondary,
+                                                        PosColors.surfaceMutedOf(
+                                                          context,
+                                                        ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          5,
+                                                        ),
+                                                  ),
+                                                  child: Text(
+                                                    receipt.priceTier.label,
+                                                    style: const TextStyle(
+                                                      fontSize: 10.5,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                      color: PosColors
+                                                          .textSecondary,
+                                                    ),
                                                   ),
                                                 ),
-                                              ),
                                             ],
                                           ),
                                           const SizedBox(width: 4),
@@ -639,10 +610,10 @@ class _ReceiptFilterDropdown extends StatelessWidget {
           tooltip: english ? 'Filter receipts' : 'ပြေစာ စစ်ထုတ်ရန်',
           offset: const Offset(0, 44),
           elevation: 4,
-          color: Colors.white,
+          color: PosColors.cardOf(context),
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(14),
-            side: const BorderSide(color: PosColors.border),
+            side: BorderSide(color: PosColors.borderOf(context)),
           ),
           onSelected: onChanged,
           itemBuilder: (_) => [

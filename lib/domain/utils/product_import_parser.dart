@@ -1,5 +1,3 @@
-// ignore_for_file: valid_regexps
-
 import 'csv_parser.dart';
 
 /// One validated product row ready to import.
@@ -325,8 +323,8 @@ class ProductImportParser {
         .replaceAll(RegExp(r'\s'), '')
         .replaceAll(',', '')
         .replaceAll('ကျပ်', '')
-        .replaceAll(RegExp(r'(?i)mmk'), '')
-        .replaceAll(RegExp(r'[kK][sS]'), '');
+        .replaceAll(RegExp('mmk', caseSensitive: false), '')
+        .replaceAll(RegExp('ks', caseSensitive: false), '');
     if (cleaned.isEmpty) return null;
     // The whole value must be a plain decimal number. Partial text such as
     // "1e6" or "12abc" is rejected instead of reading only the digits.

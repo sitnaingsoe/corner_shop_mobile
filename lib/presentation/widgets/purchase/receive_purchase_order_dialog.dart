@@ -16,8 +16,10 @@ class _ReceivePurchaseOrderDialogState
 
   late final Map<String, TextEditingController> _qtyControllers;
   late final Map<String, TextEditingController> _costControllers;
+  final Map<String, DateTime?> _expiryDates = {};
   final _paidNowController = TextEditingController(text: '0');
   PaymentMethod _paymentMethod = PaymentMethod.cash;
+  bool _deductFromCashDrawer = true;
   final _refController = TextEditingController();
   final _noteController = TextEditingController();
   bool _submitting = false;
@@ -81,12 +83,54 @@ class _ReceivePurchaseOrderDialogState
           purchaseOrderItemId: item.id,
           receiveQty: qty,
           unitCostOverride: cost,
+          expiryDate: _expiryDates[item.id],
         ),
       );
     }
     if (inputs.isEmpty) {
       setState(() => _error = 'လက်ခံမည့် ပစ္စည်းအရေအတွက် ထည့်သွင်းပါ။');
       return;
+    }
+
+    final products = ref.read(catalogNotifierProvider).products;
+    final productById = {for (final p in products) p.id: p};
+    final costChanges = <_PoCostChangeInfo>[];
+    for (final input in inputs) {
+      final item = widget.order.items.firstWhere(
+        (i) => i.id == input.purchaseOrderItemId,
+      );
+      final prod = productById[item.productId];
+      final originalUnitCost = prod != null
+          ? (prod.costPrice * item.conversionToBase).round()
+          : item.unitCost;
+      final newUnitCost = input.unitCostOverride ?? item.unitCost;
+      int? retailUnitPrice;
+      if (prod != null) {
+        final matchedUnit = prod.units.where((u) => u.id == item.unitId);
+        retailUnitPrice = matchedUnit.isNotEmpty
+            ? matchedUnit.first.retailPrice
+            : (prod.defaultUnit.retailPrice * item.conversionToBase).round();
+      }
+      if (newUnitCost != originalUnitCost || newUnitCost != item.unitCost) {
+        costChanges.add(
+          _PoCostChangeInfo(
+            productName: item.productName,
+            unitName: item.unitName,
+            originalUnitCost: originalUnitCost,
+            newUnitCost: newUnitCost,
+            retailUnitPrice: retailUnitPrice,
+          ),
+        );
+      }
+    }
+    if (costChanges.isNotEmpty) {
+      final english = ref.read(appLanguageProvider) == AppLanguage.en;
+      final confirmed = await _showPoCostChangeAlertDialog(
+        context,
+        changes: costChanges,
+        english: english,
+      );
+      if (!confirmed || !mounted) return;
     }
 
     final paidNow = int.tryParse(_paidNowController.text.trim()) ?? 0;
@@ -104,6 +148,7 @@ class _ReceivePurchaseOrderDialogState
           paymentMethod: _paymentMethod,
           referenceNo: _refController.text.trim(),
           note: _noteController.text.trim(),
+          deductFromCashDrawer: _deductFromCashDrawer,
         );
     if (!mounted) return;
     if (res.error != null || res.order == null) {
@@ -115,6 +160,26 @@ class _ReceivePurchaseOrderDialogState
     }
     Navigator.of(context)
         .pop((order: res.order!, costUpdates: res.costUpdates));
+  }
+
+  Future<void> _pickItemExpiryDate(String itemId) async {
+    final now = DateTime.now();
+    final initial =
+        _expiryDates[itemId] ?? now.add(const Duration(days: 90));
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initial,
+      firstDate: DateTime(now.year - 1),
+      lastDate: DateTime(now.year + 15),
+    );
+    if (picked != null && mounted) {
+      setState(() => _expiryDates[itemId] = picked);
+    }
+  }
+
+  String _formatExpiry(DateTime d) {
+    final local = d.toLocal();
+    return '${local.day.toString().padLeft(2, '0')}/${local.month.toString().padLeft(2, '0')}/${local.year}';
   }
 
   @override
@@ -130,7 +195,8 @@ class _ReceivePurchaseOrderDialogState
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-      backgroundColor: PosColors.surface,
+      backgroundColor: PosColors.surfaceOf(context),
+      surfaceTintColor: Colors.transparent,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 640, maxHeight: 740),
@@ -142,12 +208,10 @@ class _ReceivePurchaseOrderDialogState
               title: english
                   ? 'Receive ${widget.order.poNumber}'
                   : '${widget.order.poNumber} ကုန်အဝင်လက်ခံရန်',
-              subtitle: english
-                  ? '${widget.order.supplierName} · ${remainingItems.length} items remaining'
-                  : '${widget.order.supplierName} · လက်ခံရန်ကျန် ${remainingItems.length} မျိုး',
+              subtitle: widget.order.supplierName,
               onClose: () => Navigator.of(context).pop(),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -160,9 +224,9 @@ class _ReceivePurchaseOrderDialogState
                         // Step 1: Items to receive
                         _PoStepSection(
                           step: '1',
-                          title: 'လက်ခံမည့် ပစ္စည်းများ',
-                          subtitle:
-                              'ရောက်ရှိလာသည့် အရေအတွက်နှင့် အရင်းဈေးကို စစ်ဆေးပါ',
+                          title: english
+                              ? 'Items (${remainingItems.length})'
+                              : 'ပစ္စည်းများ (${remainingItems.length})',
                           child: Column(
                             children: remainingItems.map((item) {
                               final product = byId[item.productId];
@@ -192,9 +256,11 @@ class _ReceivePurchaseOrderDialogState
                                 margin: const EdgeInsets.only(bottom: 10),
                                 padding: const EdgeInsets.all(12),
                                 decoration: BoxDecoration(
-                                  color: PosColors.surface,
+                                  color: PosColors.surfaceOf(context),
                                   borderRadius: BorderRadius.circular(12),
-                                  border: Border.all(color: PosColors.border),
+                                  border: Border.all(
+                                    color: PosColors.borderOf(context),
+                                  ),
                                 ),
                                 child: Column(
                                   crossAxisAlignment:
@@ -313,7 +379,7 @@ class _ReceivePurchaseOrderDialogState
                                           ),
                                         ],
                                       ),
-                                    if (isBulk) ...[
+                                      if (isBulk) ...[
                                       const SizedBox(height: 8),
                                       Text(
                                         english
@@ -326,10 +392,131 @@ class _ReceivePurchaseOrderDialogState
                                         ),
                                       ),
                                     ],
+                                    Builder(
+                                      builder: (_) {
+                                        final origCost = product != null
+                                            ? (product.costPrice *
+                                                      item.conversionToBase)
+                                                  .round()
+                                            : item.unitCost;
+                                        int? retailUnitPrice;
+                                        if (product != null) {
+                                          final matchedUnit = product.units
+                                              .where(
+                                                (u) => u.id == item.unitId,
+                                              );
+                                          retailUnitPrice =
+                                              matchedUnit.isNotEmpty
+                                              ? matchedUnit.first.retailPrice
+                                              : (product
+                                                            .defaultUnit
+                                                            .retailPrice *
+                                                        item.conversionToBase)
+                                                    .round();
+                                        }
+                                        final info = _PoCostChangeInfo(
+                                          productName: item.productName,
+                                          unitName: item.unitName,
+                                          originalUnitCost: origCost,
+                                          newUnitCost: unitCost,
+                                          retailUnitPrice: retailUnitPrice,
+                                        );
+                                        if (!info.hasChange) {
+                                          return const SizedBox.shrink();
+                                        }
+                                        return Padding(
+                                          padding: const EdgeInsets.only(
+                                            top: 8,
+                                          ),
+                                          child: _PoCostChangeBadge(
+                                            info: info,
+                                            english: english,
+                                          ),
+                                        );
+                                      },
+                                    ),
                                     const SizedBox(height: 8),
-                                    const Divider(
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.event_available_outlined,
+                                          size: 16,
+                                          color: _expiryDates[item.id] != null
+                                              ? PosColors.primaryDark
+                                              : PosColors.textSecondary,
+                                        ),
+                                        const SizedBox(width: 6),
+                                        Expanded(
+                                          child: Text(
+                                            _expiryDates[item.id] != null
+                                                ? (english
+                                                      ? 'EXP: ${_formatExpiry(_expiryDates[item.id]!)}'
+                                                      : 'သက်တမ်းကုန်ရက်: ${_formatExpiry(_expiryDates[item.id]!)}')
+                                                : (english
+                                                      ? 'Expiry date (optional)'
+                                                      : 'သက်တမ်းကုန်ရက် (ထည့်လိုပါက)'),
+                                            style: TextStyle(
+                                              fontSize: 12,
+                                              fontWeight:
+                                                  _expiryDates[item.id] != null
+                                                      ? FontWeight.w700
+                                                      : FontWeight.w500,
+                                              color:
+                                                  _expiryDates[item.id] != null
+                                                      ? PosColors.primaryDark
+                                                      : PosColors.textSecondary,
+                                            ),
+                                          ),
+                                        ),
+                                        if (_expiryDates[item.id] != null)
+                                          IconButton(
+                                            key: Key(
+                                              'clear_receive_expiry_${item.sku}',
+                                            ),
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            onPressed: () => setState(
+                                              () => _expiryDates.remove(item.id),
+                                            ),
+                                            icon: const Icon(
+                                              Icons.close,
+                                              size: 16,
+                                            ),
+                                          ),
+                                        TextButton.icon(
+                                          key: Key(
+                                            'pick_receive_expiry_${item.sku}',
+                                          ),
+                                          style: TextButton.styleFrom(
+                                            visualDensity:
+                                                VisualDensity.compact,
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                            ),
+                                          ),
+                                          onPressed: () =>
+                                              _pickItemExpiryDate(item.id),
+                                          icon: const Icon(
+                                            Icons.calendar_today_outlined,
+                                            size: 14,
+                                          ),
+                                          label: Text(
+                                            _expiryDates[item.id] == null
+                                                ? (english ? 'Set EXP' : 'ရွေးမည်')
+                                                : (english
+                                                      ? 'Change'
+                                                      : 'ပြောင်းမည်'),
+                                            style: const TextStyle(
+                                              fontSize: 12,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Divider(
                                       height: 1,
-                                      color: PosColors.border,
+                                      color: PosColors.borderOf(context),
                                     ),
                                     const SizedBox(height: 8),
                                     Wrap(
@@ -337,11 +524,10 @@ class _ReceivePurchaseOrderDialogState
                                       spacing: 8,
                                       runSpacing: 4,
                                       children: [
-                                        if (product != null)
+                                        if (product != null &&
+                                            newCost != product.costPrice)
                                           Text(
-                                            english
-                                                ? 'Avg cost (COGS): ${formatMmk(product.costPrice)} → ${formatMmk(newCost)} / ${product.baseUnitName}'
-                                                : 'COGS ပျမ်းမျှအရင်း: ${formatMmk(product.costPrice)} → ${formatMmk(newCost)} / ${product.baseUnitName}',
+                                            'Avg: ${formatMmk(product.costPrice)} → ${formatMmk(newCost)}',
                                             style: const TextStyle(
                                               fontSize: 11.5,
                                               fontWeight: FontWeight.w600,
@@ -349,9 +535,7 @@ class _ReceivePurchaseOrderDialogState
                                             ),
                                           ),
                                         Text(
-                                          english
-                                              ? 'Subtotal: ${formatMmk(incomingTotal)}'
-                                              : 'သင့်ငွေ: ${formatMmk(incomingTotal)}',
+                                          formatMmk(incomingTotal),
                                           style: const TextStyle(
                                             fontSize: 12.5,
                                             fontWeight: FontWeight.w800,
@@ -371,9 +555,7 @@ class _ReceivePurchaseOrderDialogState
                         // Step 2: Payment & note
                         _PoStepSection(
                           step: '2',
-                          title: 'ငွေပေးချေမှုနှင့် မှတ်ချက်',
-                          subtitle:
-                              'ယခုပေးငွေ ဖြည့်ပါ (မပေးသေးပါက 0 ထားနိုင်သည်)',
+                          title: english ? 'Payment' : 'ငွေပေးချေမှု',
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
@@ -469,6 +651,20 @@ class _ReceivePurchaseOrderDialogState
                                     ),
                                   ],
                                 ),
+                              if (_paymentMethod == PaymentMethod.cash &&
+                                  paidNow > 0) ...[
+                                const SizedBox(height: 10),
+                                _CashDrawerDeductToggle(
+                                  switchKey: const Key(
+                                    'receive_po_deduct_from_drawer_switch',
+                                  ),
+                                  value: _deductFromCashDrawer,
+                                  amount: paidNow,
+                                  onChanged: (v) => setState(
+                                    () => _deductFromCashDrawer = v,
+                                  ),
+                                ),
+                              ],
                               const SizedBox(height: 10),
                               TextField(
                                 controller: _noteController,
@@ -494,12 +690,12 @@ class _ReceivePurchaseOrderDialogState
                 },
               ),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Container(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                borderRadius: BorderRadius.vertical(
+              decoration: BoxDecoration(
+                color: PosColors.cardOf(context),
+                borderRadius: const BorderRadius.vertical(
                   bottom: Radius.circular(20),
                 ),
               ),
@@ -511,19 +707,23 @@ class _ReceivePurchaseOrderDialogState
                     runSpacing: 8,
                     children: [
                       _PoSummaryChip(
-                        label: 'လက်ခံတန်ဖိုး',
+                        label: english ? 'Total' : 'စုစုပေါင်း',
                         value: formatMmk(batchTotal),
                       ),
                       _PoSummaryChip(
-                        label: 'ယခုပေးငွေ',
+                        label: english ? 'Paid' : 'ပေးငွေ',
                         value: formatMmk(paidNow),
-                        valueColor: PosColors.primaryDark,
-                        backgroundColor: PosColors.primaryLight.withValues(
-                          alpha: 0.45,
-                        ),
+                        valueColor: PosColors.isDark(context)
+                            ? PosColors.darkPrimary
+                            : PosColors.primaryDark,
+                        backgroundColor: PosColors.primaryLightOf(
+                          context,
+                        ).withValues(alpha: 0.45),
                       ),
                       _PoSummaryChip(
-                        label: 'AP ပေးရန်ကျန်',
+                        label: apIncrease > 0
+                            ? (english ? 'AP Due' : 'ပေးရန်ကျန်')
+                            : (english ? 'Paid Full' : 'ရှင်းပြီး'),
                         value: formatMmk(apIncrease),
                         valueColor: apIncrease > 0
                             ? PosColors.danger
@@ -561,11 +761,12 @@ class _ReceivePurchaseOrderDialogState
                             : const Icon(Icons.task_alt_rounded, size: 18),
                         style: FilledButton.styleFrom(
                           backgroundColor: PosColors.primary,
+                          foregroundColor: Colors.white,
                         ),
                         label: Text(
                           _submitting
-                              ? 'လက်ခံနေသည်...'
-                              : 'ကုန်အဝင်လက်ခံ & COGS Update',
+                              ? (english ? 'Receiving...' : 'လက်ခံနေသည်...')
+                              : (english ? 'Receive Stock' : 'ကုန်အဝင်လက်ခံမည်'),
                         ),
                       ),
                     ],

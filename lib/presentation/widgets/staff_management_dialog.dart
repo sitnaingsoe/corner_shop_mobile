@@ -5,6 +5,7 @@ import '../../data/remote/dio_auth_api_client.dart';
 import '../../domain/entities/pos_enums.dart';
 import '../../domain/entities/shop_entities.dart';
 import '../../domain/errors/pos_failure.dart';
+import '../l10n/app_language.dart';
 import '../l10n/ui.dart';
 import '../providers/auth_provider.dart';
 import '../providers/di_providers.dart';
@@ -1493,25 +1494,28 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
   }
 
   InputDecoration _fieldDecoration({
+    required BuildContext context,
     required String label,
     required IconData icon,
     String? hint,
     Widget? suffixIcon,
   }) {
+    final borderColor = PosColors.borderOf(context);
     return InputDecoration(
       labelText: label,
       hintText: hint,
       filled: true,
-      fillColor: PosColors.surface,
+      fillColor: PosColors.surfaceMutedOf(context),
+      isDense: true,
       prefixIcon: Icon(icon, size: 20, color: PosColors.textMuted),
       suffixIcon: suffixIcon,
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: PosColors.border),
+        borderSide: BorderSide(color: borderColor),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: PosColors.border),
+        borderSide: BorderSide(color: borderColor),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
@@ -1522,8 +1526,9 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
 
   @override
   Widget build(BuildContext context) {
+    final english = ref.watch(appLanguageProvider) == AppLanguage.en;
     return Dialog(
-      backgroundColor: PosColors.card,
+      backgroundColor: PosColors.cardOf(context),
       surfaceTintColor: Colors.transparent,
       elevation: 12,
       insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
@@ -1536,24 +1541,24 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
           children: [
             // Modal header
             Padding(
-              padding: const EdgeInsets.fromLTRB(20, 18, 16, 14),
+              padding: const EdgeInsets.fromLTRB(20, 16, 14, 12),
               child: Row(
                 children: [
                   Container(
-                    width: 42,
-                    height: 42,
+                    width: 40,
+                    height: 40,
                     decoration: BoxDecoration(
-                      color: PosColors.primarySoft,
-                      borderRadius: BorderRadius.circular(13),
+                      color: PosColors.primarySoftOf(context),
+                      borderRadius: BorderRadius.circular(12),
                       border: Border.all(
-                        color: PosColors.primaryLight,
+                        color: PosColors.primaryLightOf(context),
                         width: 1.2,
                       ),
                     ),
                     child: const Icon(
                       Icons.person_add_alt_1_rounded,
                       color: PosColors.primary,
-                      size: 22,
+                      size: 21,
                     ),
                   ),
                   const SizedBox(width: 12),
@@ -1561,9 +1566,9 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'ဝန်ထမ်းအသစ် ထည့်သွင်းရန်',
-                          style: TextStyle(
+                        Text(
+                          english ? 'New Staff' : 'ဝန်ထမ်းအသစ်',
+                          style: const TextStyle(
                             fontSize: 17,
                             fontWeight: FontWeight.w800,
                             color: PosColors.textPrimary,
@@ -1584,12 +1589,12 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                     ),
                   ),
                   IconButton(
-                    tooltip: 'ပိတ်မည်',
+                    tooltip: english ? 'Close' : 'ပိတ်မည်',
                     onPressed: _submitting
                         ? null
                         : () => Navigator.of(context).pop(),
                     style: IconButton.styleFrom(
-                      backgroundColor: PosColors.surface,
+                      backgroundColor: PosColors.surfaceMutedOf(context),
                       minimumSize: const Size(36, 36),
                     ),
                     icon: const Icon(
@@ -1601,12 +1606,12 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                 ],
               ),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
 
             // Form content
             Flexible(
               child: SingleChildScrollView(
-                padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 14),
                 child: Form(
                   key: _formKey,
                   child: Column(
@@ -1617,49 +1622,59 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                         controller: _nameCtrl,
                         textInputAction: TextInputAction.next,
                         decoration: _fieldDecoration(
-                          label: 'အမည် *',
+                          context: context,
+                          label: english ? 'Name *' : 'အမည် *',
                           icon: Icons.person_outline_rounded,
                         ),
                         validator: (v) {
                           if (v == null || v.trim().length < 2) {
-                            return 'ဝန်ထမ်းအမည် အနည်းဆုံး ၂ လုံး ထည့်ပါ။';
+                            return english
+                                ? 'Enter at least 2 characters.'
+                                : 'ဝန်ထမ်းအမည် အနည်းဆုံး ၂ လုံး ထည့်ပါ။';
                           }
                           return null;
                         },
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       TextFormField(
                         controller: _emailCtrl,
                         keyboardType: TextInputType.emailAddress,
                         textInputAction: TextInputAction.next,
                         decoration: _fieldDecoration(
-                          label: 'အီးမေးလ် *',
+                          context: context,
+                          label: english ? 'Email *' : 'အီးမေးလ် *',
                           icon: Icons.email_outlined,
                         ),
                         validator: (v) {
                           final text = (v ?? '').trim();
                           if (text.isEmpty || !text.contains('@')) {
-                            return 'မှန်ကန်သော အီးမေးလ် ထည့်ပါ။';
+                            return english
+                                ? 'Enter a valid email address.'
+                                : 'မှန်ကန်သော အီးမေးလ် ထည့်ပါ။';
                           }
                           return null;
                         },
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       TextFormField(
                         controller: _phoneCtrl,
                         keyboardType: TextInputType.phone,
                         textInputAction: TextInputAction.next,
                         decoration: _fieldDecoration(
-                          label: 'ဖုန်းနံပါတ် (မဖြစ်မနေမဟုတ်)',
+                          context: context,
+                          label: english ? 'Phone' : 'ဖုန်းနံပါတ်',
                           icon: Icons.phone_outlined,
                         ),
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       TextFormField(
                         controller: _passwordCtrl,
                         obscureText: _obscurePassword,
                         decoration: _fieldDecoration(
-                          label: 'စကားဝှက် (အနည်းဆုံး ၈ လုံး) *',
+                          context: context,
+                          label: english
+                              ? 'Password (8+ chars) *'
+                              : 'စကားဝှက် (၈ လုံး+) *',
                           icon: Icons.lock_outline_rounded,
                           suffixIcon: IconButton(
                             onPressed: () => setState(
@@ -1676,12 +1691,14 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                         ),
                         validator: (v) {
                           if (v == null || v.length < 8) {
-                            return 'စကားဝှက် အနည်းဆုံး ၈ လုံး ထည့်ပါ။';
+                            return english
+                                ? 'Password must be at least 8 characters.'
+                                : 'စကားဝှက် အနည်းဆုံး ၈ လုံး ထည့်ပါ။';
                           }
                           return null;
                         },
                       ),
-                      const SizedBox(height: 12),
+                      const SizedBox(height: 10),
                       TextFormField(
                         controller: _pinCtrl,
                         obscureText: _obscurePin,
@@ -1691,9 +1708,12 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                           LengthLimitingTextInputFormatter(6),
                         ],
                         decoration: _fieldDecoration(
-                          label: 'ဝန်ထမ်း PIN (၄–၆ လုံး၊ မဖြစ်မနေမဟုတ်)',
+                          context: context,
+                          label: english
+                              ? 'Staff PIN (4–6 digits)'
+                              : 'ဝန်ထမ်း PIN (၄–၆ လုံး)',
                           icon: Icons.pin_outlined,
-                          hint: 'ဥပမာ - 1234',
+                          hint: english ? 'e.g. 1234' : 'ဥပမာ - 1234',
                           suffixIcon: IconButton(
                             onPressed: () =>
                                 setState(() => _obscurePin = !_obscurePin),
@@ -1710,15 +1730,17 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                           final text = (v ?? '').trim();
                           if (text.isEmpty) return null;
                           if (text.length < 4 || text.length > 6) {
-                            return 'PIN နံပါတ် ၄ လုံးမှ ၆ လုံးအတွင်း ထည့်ပါ။';
+                            return english
+                                ? 'PIN must be 4 to 6 digits.'
+                                : 'PIN နံပါတ် ၄ လုံးမှ ၆ လုံးအတွင်း ထည့်ပါ။';
                           }
                           return null;
                         },
                       ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'ရာထူး (Role)',
-                        style: TextStyle(
+                      const SizedBox(height: 14),
+                      Text(
+                        english ? 'Role' : 'ရာထူး',
+                        style: const TextStyle(
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: PosColors.textPrimary,
@@ -1727,8 +1749,10 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                       const SizedBox(height: 8),
                       _RoleOptionCard(
                         role: UserRole.cashier,
-                        title: 'ငွေကိုင် (Cashier)',
-                        subtitle: 'အရောင်းနှင့် ငွေရှင်းကောင်တာ အသုံးပြုရန်',
+                        title: english ? 'Cashier' : 'ငွေကိုင်',
+                        subtitle: english
+                            ? 'POS sales & checkout'
+                            : 'အရောင်းနှင့် ငွေရှင်းကောင်တာ',
                         selected: _role == UserRole.cashier,
                         onTap: _submitting
                             ? null
@@ -1737,8 +1761,12 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                       const SizedBox(height: 8),
                       _RoleOptionCard(
                         role: UserRole.inventoryStaff,
-                        title: 'ကုန်ပစ္စည်းဝန်ထမ်း (Inventory)',
-                        subtitle: 'ပစ္စည်းစာရင်းနှင့် လက်ကျန်စီမံရန်',
+                        title: english
+                            ? 'Inventory Staff'
+                            : 'ကုန်ပစ္စည်းဝန်ထမ်း',
+                        subtitle: english
+                            ? 'Products & stock management'
+                            : 'ပစ္စည်းစာရင်းနှင့် လက်ကျန်စီမံရန်',
                         selected: _role == UserRole.inventoryStaff,
                         onTap: _submitting
                             ? null
@@ -1749,8 +1777,10 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                       const SizedBox(height: 8),
                       _RoleOptionCard(
                         role: UserRole.branchManager,
-                        title: 'ဆိုင်မန်နေဂျာ (Branch Manager)',
-                        subtitle: 'လျှော့ဈေး၊ Void/Refund နှင့် အစီရင်ခံစာများ စီမံရန်',
+                        title: english ? 'Branch Manager' : 'ဆိုင်မန်နေဂျာ',
+                        subtitle: english
+                            ? 'Discounts, Void/Refund & reports'
+                            : 'လျှော့ဈေး၊ Void/Refund နှင့် အစီရင်ခံစာ',
                         selected: _role == UserRole.branchManager,
                         onTap: _submitting
                             ? null
@@ -1800,7 +1830,7 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
               ),
             ),
 
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             // Modal footer
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
@@ -1813,11 +1843,12 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                           : () => Navigator.of(context).pop(),
                       style: OutlinedButton.styleFrom(
                         padding: const EdgeInsets.symmetric(vertical: 13),
+                        side: BorderSide(color: PosColors.borderOf(context)),
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(13),
                         ),
                       ),
-                      child: const Text('မလုပ်တော့ပါ'),
+                      child: Text(english ? 'Cancel' : 'မလုပ်တော့ပါ'),
                     ),
                   ),
                   const SizedBox(width: 10),
@@ -1842,9 +1873,11 @@ class _AddStaffDialogState extends ConsumerState<_AddStaffDialog> {
                                 color: Colors.white,
                               ),
                             )
-                          : const Text(
-                              'ထည့်သွင်းမည်',
-                              style: TextStyle(fontWeight: FontWeight.w700),
+                          : Text(
+                              english ? 'Add Staff' : 'ထည့်သွင်းမည်',
+                              style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                              ),
                             ),
                     ),
                   ),
@@ -2314,11 +2347,13 @@ class _RoleOptionCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = _roleColor(role);
     return Material(
-      color: selected ? accent.withValues(alpha: 0.08) : PosColors.surface,
+      color: selected
+          ? accent.withValues(alpha: 0.12)
+          : PosColors.surfaceMutedOf(context),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(14),
         side: BorderSide(
-          color: selected ? accent : PosColors.border,
+          color: selected ? accent : PosColors.borderOf(context),
           width: selected ? 1.5 : 1,
         ),
       ),

@@ -82,6 +82,7 @@ class _TabletSplitRegisterLayout extends StatelessWidget {
                     searchController: searchController,
                     onScanPressed: onScanPressed,
                   ),
+                  _PinnedFavoritesBar(onTapProduct: onTapProduct),
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, catalogConstraints) {
@@ -129,6 +130,7 @@ class _PhoneRegisterLayout extends StatelessWidget {
           searchController: searchController,
           onScanPressed: onScanPressed,
         ),
+        _PinnedFavoritesBar(onTapProduct: onTapProduct),
         Expanded(
           child: LayoutBuilder(
             builder: (context, catalogConstraints) {
@@ -160,7 +162,7 @@ class _CatalogToolbar extends ConsumerWidget {
     final language = ref.watch(appLanguageProvider);
 
     return Container(
-      color: Colors.white,
+      color: PosColors.cardOf(context),
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: Column(
         children: [
@@ -242,6 +244,191 @@ class _CatalogToolbar extends ConsumerWidget {
   }
 }
 
+class _PinnedFavoritesBar extends ConsumerWidget {
+  const _PinnedFavoritesBar({required this.onTapProduct});
+
+  final void Function(Product product) onTapProduct;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final favorites = ref.watch(
+      catalogNotifierProvider.select((s) => s.favoriteProducts),
+    );
+    if (favorites.isEmpty) return const SizedBox.shrink();
+
+    final priceTier = ref.watch(
+      cartNotifierProvider.select((s) => s.priceTier),
+    );
+    final cartLines = ref.watch(cartNotifierProvider.select((s) => s.cart));
+    final cartQtyByProductId = <String, double>{};
+    for (final line in cartLines) {
+      cartQtyByProductId[line.product.id] =
+          (cartQtyByProductId[line.product.id] ?? 0) + line.baseQty;
+    }
+    final cartNotifier = ref.read(cartNotifierProvider.notifier);
+    final catalogNotifier = ref.read(catalogNotifierProvider.notifier);
+    final allowNegative = ref.watch(
+      authNotifierProvider.select(
+        (s) => s.session?.counter.allowNegativeStock ?? false,
+      ),
+    );
+    final isEnglish = ref.watch(appLanguageProvider) == AppLanguage.en;
+
+    return Container(
+      key: const Key('pinned_favorites_bar'),
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: PosColors.primarySoftOf(context),
+        border: Border(
+          top: BorderSide(color: PosColors.borderOf(context)),
+          bottom: BorderSide(color: PosColors.borderOf(context)),
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      child: Row(
+        children: [
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(
+                Icons.star_rounded,
+                size: 16,
+                color: PosColors.warning,
+              ),
+              const SizedBox(width: 4),
+              Text(
+                isEnglish ? 'Quick' : 'အမြန်ရောင်း',
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w800,
+                  color: PosColors.isDark(context)
+                      ? PosColors.darkPrimary
+                      : PosColors.primaryDark,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: SizedBox(
+              height: 36,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                itemCount: favorites.length,
+                separatorBuilder: (_, _) => const SizedBox(width: 8),
+                itemBuilder: (context, index) {
+                  final product = favorites[index];
+                  final remaining = cartNotifier.remainingBaseStock(product);
+                  final isOutOfStock =
+                      product.trackInventory && !allowNegative && remaining <= 0;
+                  final price = product.defaultUnit.priceFor(priceTier);
+                  final inCartQty = cartQtyByProductId[product.id] ?? 0;
+                  final inCart = inCartQty > 0;
+
+                  return Tooltip(
+                    message: isEnglish
+                        ? 'Tap to add • Long press to unpin'
+                        : 'နှိပ်၍ ဈေးခြင်းထည့်ပါ • ဖိထား၍ ဖြုတ်ပါ',
+                    child: Material(
+                      color: inCart
+                          ? PosColors.primary
+                          : isOutOfStock
+                          ? PosColors.surfaceMutedOf(context)
+                          : PosColors.cardOf(context),
+                      borderRadius: BorderRadius.circular(10),
+                      child: InkWell(
+                        key: Key('favorite_quick_tap_${product.sku}'),
+                        borderRadius: BorderRadius.circular(10),
+                        onTap: isOutOfStock ? null : () => onTapProduct(product),
+                        onLongPress: () =>
+                            catalogNotifier.toggleFavoriteProduct(product.id),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(
+                              color: inCart
+                                  ? PosColors.primary
+                                  : PosColors.borderStrongOf(context),
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              ConstrainedBox(
+                                constraints: const BoxConstraints(maxWidth: 130),
+                                child: Text(
+                                  product.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    fontWeight: FontWeight.w700,
+                                    color: inCart
+                                        ? Colors.white
+                                        : isOutOfStock
+                                        ? PosColors.textMuted
+                                        : PosColors.textPrimaryOf(context),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                isOutOfStock
+                                    ? (isEnglish ? 'Out' : 'ကုန်')
+                                    : formatMmk(price),
+                                style: TextStyle(
+                                  fontSize: 11.5,
+                                  fontWeight: FontWeight.w800,
+                                  color: inCart
+                                      ? Colors.white.withValues(alpha: 0.92)
+                                      : isOutOfStock
+                                      ? PosColors.danger
+                                      : PosColors.isDark(context)
+                                      ? PosColors.darkPrimary
+                                      : PosColors.primaryDark,
+                                ),
+                              ),
+                              if (inCart) ...[
+                                const SizedBox(width: 5),
+                                Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 5,
+                                    vertical: 1,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: Colors.white.withValues(alpha: 0.22),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                  child: Text(
+                                    formatQty(inCartQty),
+                                    style: const TextStyle(
+                                      fontSize: 10.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: Colors.white,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ProductGrid extends ConsumerWidget {
   const _ProductGrid({
     required this.availableWidth,
@@ -256,6 +443,11 @@ class _ProductGrid extends ConsumerWidget {
     final groups = ref.watch(
       catalogNotifierProvider.select((s) => s.groupedFilteredProducts),
     );
+    final favoriteIds = ref.watch(
+      catalogNotifierProvider.select((s) => s.favoriteProductIds),
+    );
+    final catalogNotifier = ref.read(catalogNotifierProvider.notifier);
+    final isEnglish = ref.watch(appLanguageProvider) == AppLanguage.en;
     final priceTier = ref.watch(
       cartNotifierProvider.select((s) => s.priceTier),
     );
@@ -386,18 +578,18 @@ class _ProductGrid extends ConsumerWidget {
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
                   color: inCart
-                      ? PosColors.primaryLight.withValues(alpha: 0.45)
-                      : Colors.white,
+                      ? PosColors.primaryLightOf(context).withValues(alpha: 0.45)
+                      : PosColors.cardOf(context),
                   borderRadius: BorderRadius.circular(16),
                   border: Border.all(
                     color: inCart
                         ? PosColors.primary
                         : isMulti
                         ? PosColors.primary.withValues(alpha: 0.35)
-                        : PosColors.border,
+                        : PosColors.borderOf(context),
                     width: inCart ? 1.6 : 1,
                   ),
-                  boxShadow: PosShadows.card,
+                  boxShadow: PosColors.isDark(context) ? null : PosShadows.card,
                 ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -427,6 +619,43 @@ class _ProductGrid extends ConsumerWidget {
                           ),
                           Positioned(
                             top: 6,
+                            left: 6,
+                            child: Material(
+                              color: PosColors.cardOf(
+                                context,
+                              ).withValues(alpha: 0.9),
+                              shape: const CircleBorder(),
+                              child: InkWell(
+                                key: Key('pin_favorite_${product.sku}'),
+                                customBorder: const CircleBorder(),
+                                onTap: () => catalogNotifier
+                                    .toggleFavoriteProduct(product.id),
+                                child: Tooltip(
+                                  message: favoriteIds.contains(product.id)
+                                      ? (isEnglish
+                                            ? 'Remove from Quick-Sell'
+                                            : 'အမြန်ရောင်းမှ ဖြုတ်မည်')
+                                      : (isEnglish
+                                            ? 'Pin to Quick-Sell'
+                                            : 'အမြန်ရောင်းတွင် တွဲထားမည်'),
+                                  child: Padding(
+                                    padding: const EdgeInsets.all(5),
+                                    child: Icon(
+                                      favoriteIds.contains(product.id)
+                                          ? Icons.star_rounded
+                                          : Icons.star_border_rounded,
+                                      size: 16,
+                                      color: favoriteIds.contains(product.id)
+                                          ? PosColors.warning
+                                          : PosColors.textMuted,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          Positioned(
+                            top: 6,
                             right: 6,
                             child: Container(
                               padding: const EdgeInsets.symmetric(
@@ -438,7 +667,9 @@ class _ProductGrid extends ConsumerWidget {
                                     ? PosColors.danger.withValues(alpha: 0.9)
                                     : isLowStock
                                     ? PosColors.warning.withValues(alpha: 0.92)
-                                    : Colors.white.withValues(alpha: 0.92),
+                                    : PosColors.cardOf(
+                                        context,
+                                      ).withValues(alpha: 0.92),
                                 borderRadius: BorderRadius.circular(6),
                               ),
                               child: Text(
@@ -465,10 +696,10 @@ class _ProductGrid extends ConsumerWidget {
                       group.displayName,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 13.5,
                         fontWeight: FontWeight.w600,
-                        color: PosColors.textPrimary,
+                        color: PosColors.textPrimaryOf(context),
                       ),
                     ),
                     Text(
@@ -572,11 +803,9 @@ class _MobileCartBar extends ConsumerWidget {
   const _MobileCartBar({
     super.key,
     required this.onTapCart,
-    required this.onChargePressed,
   });
 
   final VoidCallback onTapCart;
-  final VoidCallback onChargePressed;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -600,16 +829,18 @@ class _MobileCartBar extends ConsumerWidget {
 
     return Container(
       padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-      decoration: const BoxDecoration(
-        color: Colors.white,
-        border: Border(top: BorderSide(color: PosColors.border)),
-        boxShadow: [
-          BoxShadow(
-            color: Color(0x140F172A),
-            blurRadius: 16,
-            offset: Offset(0, -4),
-          ),
-        ],
+      decoration: BoxDecoration(
+        color: PosColors.cardOf(context),
+        border: Border(top: BorderSide(color: PosColors.borderOf(context))),
+        boxShadow: PosColors.isDark(context)
+            ? null
+            : const [
+                BoxShadow(
+                  color: Color(0x140F172A),
+                  blurRadius: 16,
+                  offset: Offset(0, -4),
+                ),
+              ],
       ),
       child: SafeArea(
         top: false,
@@ -689,26 +920,6 @@ class _MobileCartBar extends ConsumerWidget {
                 ),
               ),
             ),
-            if (hasItems) ...[
-              const SizedBox(width: 8),
-              FilledButton.icon(
-                key: const Key('mobile_quick_charge_button'),
-                onPressed: onChargePressed,
-                icon: const Icon(Icons.payments_outlined, size: 18),
-                label: const Text('ငွေရှင်းမည်'),
-                style: FilledButton.styleFrom(
-                  backgroundColor: PosColors.primary,
-                  elevation: 0,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 14,
-                    vertical: 14,
-                  ),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(16),
-                  ),
-                ),
-              ),
-            ],
           ],
         ),
       ),

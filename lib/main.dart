@@ -10,6 +10,7 @@ import 'presentation/providers/auth_provider.dart';
 import 'presentation/providers/di_providers.dart';
 import 'presentation/screens/login_screen.dart';
 import 'presentation/screens/pos_screen.dart';
+import 'presentation/theme/app_theme_mode.dart';
 import 'presentation/theme/pos_theme.dart';
 import 'presentation/widgets/backup_restore_dialog.dart';
 
@@ -30,6 +31,7 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
     super.initState();
     Future.microtask(() {
       ref.read(appLanguageProvider.notifier).load();
+      ref.read(appThemeModeProvider.notifier).load();
       ref.read(authNotifierProvider.notifier).initialize();
     });
   }
@@ -51,12 +53,16 @@ class _CornerShopPosAppState extends ConsumerState<CornerShopPosApp> {
       ),
     );
 
+    final themeMode = ref.watch(appThemeModeProvider);
+
     return ValueListenableBuilder<AppLanguage>(
       valueListenable: appLanguageListenable,
       builder: (context, _, _) => MaterialApp(
       title: 'MyshopPos',
       debugShowCheckedModeBanner: false,
       theme: buildPosTheme(),
+      darkTheme: buildPosDarkTheme(),
+      themeMode: themeMode,
       home: Builder(
         builder: (_) {
           final isCheckingAccess =

@@ -600,6 +600,8 @@ class _SearchableProductPickerDialogState
     extends ConsumerState<_SearchableProductPickerDialog> {
   final _searchController = TextEditingController();
   bool _lowStockOnly = false;
+  final Set<String> _selectedIds = <String>{};
+  final List<String> _selectedOrder = <String>[];
 
   @override
   void dispose() {
@@ -607,9 +609,32 @@ class _SearchableProductPickerDialogState
     super.dispose();
   }
 
+  void _toggleSelection(Product product) {
+    setState(() {
+      if (_selectedIds.contains(product.id)) {
+        _selectedIds.remove(product.id);
+        _selectedOrder.remove(product.id);
+      } else {
+        _selectedIds.add(product.id);
+        _selectedOrder.add(product.id);
+      }
+    });
+  }
+
+  void _confirmSelection() {
+    if (_selectedIds.isEmpty) return;
+    final byId = {for (final p in widget.products) p.id: p};
+    final result = <Product>[
+      for (final id in _selectedOrder)
+        if (byId.containsKey(id)) byId[id]!,
+    ];
+    Navigator.of(context).pop(result);
+  }
+
   @override
   Widget build(BuildContext context) {
     final english = ref.watch(appLanguageProvider) == AppLanguage.en;
+    final isDark = PosColors.isDark(context);
     final query = _searchController.text.trim().toLowerCase();
     final lowCount = widget.products
         .where((p) => p.stockOnHand <= 0 || p.isLowStock)
@@ -627,7 +652,7 @@ class _SearchableProductPickerDialogState
 
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 18),
-      backgroundColor: PosColors.surface,
+      backgroundColor: PosColors.surfaceOf(context),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520, maxHeight: 680),
@@ -636,15 +661,15 @@ class _SearchableProductPickerDialogState
           children: [
             _PoModalHeader(
               icon: Icons.add_shopping_cart_rounded,
-              title: english ? 'Select Product' : 'ပစ္စည်းရွေးချယ်ရန်',
+              title: english ? 'Select Products' : 'ပစ္စည်းများ ရွေးချယ်ရန်',
               subtitle: english
-                  ? 'Search by product name, SKU, or barcode'
-                  : 'ပစ္စည်းအမည်၊ SKU သို့မဟုတ် ဘားကုဒ်ဖြင့် ရှာဖွေပါ',
+                  ? 'Tap items to select multiple, then confirm'
+                  : 'ပစ္စည်းများကို တစ်ခုထက်ပို၍ ရွေးချယ်ပြီး ထည့်သွင်းပါ',
               onClose: () => Navigator.of(context).pop(),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Container(
-              color: Colors.white,
+              color: PosColors.cardOf(context),
               padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -683,6 +708,13 @@ class _SearchableProductPickerDialogState
                               : 'အားလုံး (${widget.products.length})',
                         ),
                         selected: !_lowStockOnly,
+                        backgroundColor: PosColors.surfaceMutedOf(context),
+                        selectedColor: PosColors.primaryLightOf(context),
+                        side: BorderSide(
+                          color: !_lowStockOnly
+                              ? PosColors.primary.withValues(alpha: 0.4)
+                              : PosColors.borderOf(context),
+                        ),
                         onSelected: (_) =>
                             setState(() => _lowStockOnly = false),
                       ),
@@ -700,7 +732,13 @@ class _SearchableProductPickerDialogState
                               : 'Stock နည်း/ကုန် ($lowCount)',
                         ),
                         selected: _lowStockOnly,
-                        selectedColor: PosColors.danger.withValues(alpha: 0.12),
+                        backgroundColor: PosColors.surfaceMutedOf(context),
+                        selectedColor: PosColors.danger.withValues(alpha: 0.16),
+                        side: BorderSide(
+                          color: _lowStockOnly
+                              ? PosColors.danger.withValues(alpha: 0.45)
+                              : PosColors.borderOf(context),
+                        ),
                         onSelected: (_) => setState(() => _lowStockOnly = true),
                       ),
                     ],
@@ -708,7 +746,7 @@ class _SearchableProductPickerDialogState
                 ],
               ),
             ),
-            const Divider(height: 1, color: PosColors.border),
+            Divider(height: 1, color: PosColors.borderOf(context)),
             Expanded(
               child: filtered.isEmpty
                   ? Center(
@@ -733,31 +771,41 @@ class _SearchableProductPickerDialogState
                         final alreadyAdded = widget.addedProductIds.contains(
                           p.id,
                         );
+                        final isSelected = _selectedIds.contains(p.id);
                         final stockColor = isOut
                             ? PosColors.danger
                             : isLow
                             ? PosColors.warning
-                            : PosColors.primaryDark;
+                            : (isDark
+                                  ? PosColors.darkPrimary
+                                  : PosColors.primaryDark);
                         final stockBg = isOut
-                            ? PosColors.danger.withValues(alpha: 0.1)
+                            ? PosColors.danger.withValues(alpha: 0.14)
                             : isLow
-                            ? PosColors.warning.withValues(alpha: 0.12)
-                            : PosColors.primaryLight.withValues(alpha: 0.6);
+                            ? PosColors.warning.withValues(alpha: 0.14)
+                            : PosColors.primaryLightOf(
+                                context,
+                              ).withValues(alpha: 0.6);
 
                         return Material(
-                          color: Colors.white,
+                          color: isSelected
+                              ? PosColors.primarySoftOf(context)
+                              : PosColors.cardOf(context),
                           shape: RoundedRectangleBorder(
                             borderRadius: BorderRadius.circular(12),
                             side: BorderSide(
-                              color: alreadyAdded
+                              color: isSelected
+                                  ? PosColors.primary
+                                  : alreadyAdded
                                   ? PosColors.primary.withValues(alpha: 0.45)
-                                  : PosColors.border,
+                                  : PosColors.borderOf(context),
+                              width: isSelected ? 1.5 : 1,
                             ),
                           ),
                           clipBehavior: Clip.antiAlias,
                           child: InkWell(
                             key: Key('po_pick_product_${p.sku}'),
-                            onTap: () => Navigator.of(context).pop(p),
+                            onTap: () => _toggleSelection(p),
                             child: Padding(
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 12,
@@ -765,24 +813,29 @@ class _SearchableProductPickerDialogState
                               ),
                               child: Row(
                                 children: [
-                                  Container(
-                                    width: 36,
-                                    height: 36,
+                                  AnimatedContainer(
+                                    duration: const Duration(milliseconds: 120),
+                                    width: 24,
+                                    height: 24,
                                     decoration: BoxDecoration(
-                                      color: alreadyAdded
-                                          ? PosColors.primaryLight
-                                          : PosColors.surfaceMuted,
-                                      borderRadius: BorderRadius.circular(10),
+                                      color: isSelected
+                                          ? PosColors.primary
+                                          : PosColors.surfaceMutedOf(context),
+                                      borderRadius: BorderRadius.circular(7),
+                                      border: Border.all(
+                                        color: isSelected
+                                            ? PosColors.primary
+                                            : PosColors.borderStrongOf(context),
+                                        width: 1.5,
+                                      ),
                                     ),
-                                    child: Icon(
-                                      alreadyAdded
-                                          ? Icons.check_circle_outline_rounded
-                                          : Icons.inventory_2_outlined,
-                                      size: 18,
-                                      color: alreadyAdded
-                                          ? PosColors.primaryDark
-                                          : PosColors.textSecondary,
-                                    ),
+                                    child: isSelected
+                                        ? const Icon(
+                                            Icons.check_rounded,
+                                            size: 16,
+                                            color: Colors.white,
+                                          )
+                                        : null,
                                   ),
                                   const SizedBox(width: 10),
                                   Expanded(
@@ -813,7 +866,10 @@ class _SearchableProductPickerDialogState
                                                       vertical: 2,
                                                     ),
                                                 decoration: BoxDecoration(
-                                                  color: PosColors.primaryLight,
+                                                  color:
+                                                      PosColors.primaryLightOf(
+                                                        context,
+                                                      ),
                                                   borderRadius:
                                                       BorderRadius.circular(5),
                                                 ),
@@ -821,11 +877,12 @@ class _SearchableProductPickerDialogState
                                                   english
                                                       ? 'In PO'
                                                       : 'ထည့်ပြီး',
-                                                  style: const TextStyle(
+                                                  style: TextStyle(
                                                     fontSize: 10,
                                                     fontWeight: FontWeight.w700,
-                                                    color:
-                                                        PosColors.primaryDark,
+                                                    color: isDark
+                                                        ? PosColors.darkPrimary
+                                                        : PosColors.primaryDark,
                                                   ),
                                                 ),
                                               ),
@@ -871,6 +928,96 @@ class _SearchableProductPickerDialogState
                         );
                       },
                     ),
+            ),
+            Divider(height: 1, color: PosColors.borderOf(context)),
+            Container(
+              padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
+              decoration: BoxDecoration(
+                color: PosColors.cardOf(context),
+                borderRadius: const BorderRadius.vertical(
+                  bottom: Radius.circular(20),
+                ),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _selectedIds.isEmpty
+                        ? Text(
+                            english
+                                ? 'No items selected'
+                                : 'ပစ္စည်း မရွေးရသေးပါ',
+                            style: const TextStyle(
+                              fontSize: 12.5,
+                              color: PosColors.textSecondary,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          )
+                        : Row(
+                            children: [
+                              Flexible(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 9,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: PosColors.primaryLightOf(context),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    english
+                                        ? '${_selectedIds.length} selected'
+                                        : '${_selectedIds.length} မျိုး ရွေးပြီး',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w700,
+                                      color: isDark
+                                          ? PosColors.darkPrimary
+                                          : PosColors.primaryDark,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              TextButton(
+                                onPressed: () => setState(() {
+                                  _selectedIds.clear();
+                                  _selectedOrder.clear();
+                                }),
+                                style: TextButton.styleFrom(
+                                  visualDensity: VisualDensity.compact,
+                                  minimumSize: Size.zero,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 8,
+                                    vertical: 6,
+                                  ),
+                                ),
+                                child: Text(english ? 'Clear' : 'ရှင်း'),
+                              ),
+                            ],
+                          ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    key: const Key('po_picker_confirm_button'),
+                    onPressed: _selectedIds.isEmpty ? null : _confirmSelection,
+                    icon: const Icon(Icons.check_rounded, size: 18),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: PosColors.primary,
+                      foregroundColor: Colors.white,
+                    ),
+                    label: Text(
+                      _selectedIds.isEmpty
+                          ? (english ? 'Add' : 'ထည့်မည်')
+                          : (english
+                                ? 'Add (${_selectedIds.length})'
+                                : 'ထည့်မည် (${_selectedIds.length})'),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ],
         ),
